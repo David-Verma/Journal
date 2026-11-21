@@ -1,0 +1,59 @@
+import React, { useState } from 'react';
+import Modal from '../../components/Modal.jsx';
+import { money, pnl } from '../../utils/trading.js';
+
+const today = () => {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
+
+export default function TradeModal({ onClose, onSave, initial, strategies }) {
+  const initialValues = initial?.prefill ? { ...initial, ...initial.prefill } : (initial || {});
+  const initialStatus = initialValues.status === 'Planned' ? 'Open' : (initialValues.status || 'Open');
+  const [values, setValues] = useState(() => ({
+    date: today(),
+    symbol: '',
+    tradeType: 'Intraday',
+    direction: 'Long',
+    entry: '',
+    sl: '',
+    target: '',
+    quantity: '',
+    charges: '0',
+    exit: '',
+    exitDate: today(),
+    exitReason: '',
+    strategy: strategies[0] || '',
+    notes: '',
+    ...initialValues,
+    status: initialStatus
+  }));
+  const set = (key, value) => setValues(current => ({ ...current, [key]: value }));
+  const valid = values.symbol?.trim() && Number(values.entry) > 0 && Number(values.quantity) > 0 && (values.status === 'Open' || Number(values.exit) > 0);
+
+  return (
+    <Modal title={initial ? 'Edit / close trade' : 'Record actual trade'} subtitle="Enter what actually happened, not just the original plan." onClose={onClose}>
+      <div className="form-grid">
+        <label>Stock / Symbol *<input autoFocus value={values.symbol || ''} onChange={event => set('symbol', event.target.value.toUpperCase())}/></label>
+        <label>Trade date *<input type="date" value={values.date || today()} onChange={event => set('date', event.target.value)}/></label>
+        <label>Trade type<select value={values.tradeType || 'Intraday'} onChange={event => set('tradeType', event.target.value)}><option>Intraday</option><option>Swing</option><option>Positional</option></select></label>
+        <label>Direction<select value={values.direction || 'Long'} onChange={event => set('direction', event.target.value)}><option>Long</option><option>Short</option></select></label>
+        <label>Actual entry *<input type="number" step="0.05" value={values.entry || ''} onChange={event => set('entry', event.target.value)}/></label>
+        <label>Stop loss<input type="number" step="0.05" value={values.sl || ''} onChange={event => set('sl', event.target.value)}/></label>
+        <label>Target<input type="number" step="0.05" value={values.target || ''} onChange={event => set('target', event.target.value)}/></label>
+        <label>Quantity *<input type="number" min="1" value={values.quantity || ''} onChange={event => set('quantity', event.target.value)}/></label>
+        <label>Strategy<select value={values.strategy || ''} onChange={event => set('strategy', event.target.value)}>{strategies.map(strategy => <option key={strategy}>{strategy}</option>)}</select></label>
+        <label>Charges (₹)<input type="number" min="0" step="0.01" value={values.charges ?? '0'} onChange={event => set('charges', event.target.value)}/></label>
+        <label>Trade status<select value={values.status || 'Open'} onChange={event => set('status', event.target.value)}><option>Open</option><option>Closed</option></select></label>
+        {values.status === 'Closed' && <>
+          <label>Exit price *<input type="number" step="0.05" value={values.exit || ''} onChange={event => set('exit', event.target.value)}/></label>
+          <label>Exit date<input type="date" value={values.exitDate || today()} onChange={event => set('exitDate', event.target.value)}/></label>
+          <label>Exit reason<select value={values.exitReason || ''} onChange={event => set('exitReason', event.target.value)}><option value="">Select reason</option><option>Target hit</option><option>Stop loss hit</option><option>Manual exit</option><option>Time-based exit</option><option>Other</option></select></label>
+        </>}
+      </div>
+      <label>Notes<textarea rows="2" value={values.notes || ''} onChange={event => set('notes', event.target.value)} placeholder="Trade rationale, execution quality, lessons..."/></label>
+      {values.status === 'Closed' && Number(values.entry) > 0 && Number(values.exit) > 0 && <div className="pnl-preview"><span>Estimated net P&amp;L</span><b className={pnl(values) >= 0 ? 'positive' : 'negative'}>{money(pnl(values))}</b></div>}
+      <div className="modal-actions"><button type="button" className="btn subtle" onClick={onClose}>Cancel</button><button type="button" className="btn primary" disabled={!valid} onClick={() => onSave({ ...values, status: values.status || 'Open' })}>Save trade</button></div>
+    </Modal>
+  );
+}
