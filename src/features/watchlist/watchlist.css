@@ -36,10 +36,7 @@
 .watchlist-card-heading span{color:var(--muted);font-size:10px}
 .watchlist-traded-date{display:block;max-width:100%;line-height:1.45}
 .watchlist-countdown{display:block;margin-top:3px;color:var(--green,#16c79a);font-size:10px;font-style:normal;font-weight:700}
-.open-stock-duration{color:var(--subtle);font-size:10px;font-weight:650}
-.open-duration-input{display:flex;align-items:center;gap:7px;max-width:150px}
-.open-duration-input input{width:62px;text-align:center}
-.open-duration-input i{color:var(--muted);font-style:normal}
+.result-time-open{font-size:10px;font-weight:700;white-space:nowrap;opacity:.82}
 .watchlist-traded-date b,.watchlist-created-date b{color:var(--text);font-weight:700}
 .watchlist-created-date{align-items:flex-start!important}
 .watchlist-created-date>span{line-height:1.4}

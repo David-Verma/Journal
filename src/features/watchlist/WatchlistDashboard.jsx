@@ -296,8 +296,7 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
             actualDirection: actualTrade.actualDirection,
             actualCharges: Number(actualTrade.actualCharges || 0),
             actualEntryTime: actualTrade.actualEntryTime,
-            actualExitTime: actualTrade.actualExitTime,
-            actualDurationMinutes: Number(actualTrade.actualDurationMinutes || 0)
+            actualExitTime: actualTrade.actualExitTime
           } : {})
         })
       });
@@ -329,8 +328,7 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
       actualDirection: item.actualDirection || 'Buy',
       actualCharges: item.actualCharges ?? '0',
       actualEntryTime: item.actualEntryTime || item.entryTime || indiaTime(),
-      actualExitTime: item.actualExitTime || indiaTime(),
-      actualDurationMinutes: item.actualDurationMinutes ?? 0
+      actualExitTime: item.actualExitTime || indiaTime()
     });
   }
 
