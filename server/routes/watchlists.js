@@ -223,7 +223,13 @@ router.delete('/watchlists/:watchlistId', async (req, res, next) => {
     const userId = userIdFor(req);
     const existing = await Watchlist.findOne({ _id: req.params.watchlistId, userId });
     if (!existing) return res.status(404).json({ error: 'Watchlist not found.' });
-    ensureFutureEditable(existing);
+    if (existing.tradingDate < todayInIndia()) {
+      if (req.body?.confirmationPhrase !== 'KON-BANEGA-ROAD-PATI') {
+        return res.status(400).json({ error: 'Type KON-BANEGA-ROAD-PATI exactly in uppercase to delete this past session.' });
+      }
+    } else {
+      ensureFutureEditable(existing);
+    }
     const watchlist = await Watchlist.findOneAndDelete({ _id: req.params.watchlistId, userId });
     await WatchlistItem.deleteMany({ userId, watchlistId: watchlist._id });
     res.json({ ok: true });
@@ -346,12 +352,16 @@ router.put('/watchlists/:watchlistId/items/:itemId/outcome', async (req, res, ne
         ? 0
         : Number(req.body.actualCharges);
       const actualDirection = String(req.body.actualDirection || '');
+      const actualEntryTime = String(req.body.actualEntryTime || '');
+      const actualExitTime = String(req.body.actualExitTime || '');
       if (!Number.isFinite(actualEntry) || actualEntry <= 0
         || !Number.isFinite(actualExit) || actualExit <= 0
         || !Number.isInteger(actualQuantity) || actualQuantity < 1
         || !Number.isFinite(actualCharges) || actualCharges < 0
-        || !['Buy', 'Sell'].includes(actualDirection)) {
-        return res.status(400).json({ error: 'Enter valid entry, exit, quantity, charges and Buy/Sell direction.' });
+        || !['Buy', 'Sell'].includes(actualDirection)
+        || !/^([01]\d|2[0-3]):[0-5]\d$/.test(actualEntryTime)
+        || !/^([01]\d|2[0-3]):[0-5]\d$/.test(actualExitTime)) {
+        return res.status(400).json({ error: 'Enter valid entry and exit times, prices, quantity, charges and Buy/Sell direction.' });
       }
       const actualNetPnl = (actualDirection === 'Sell' ? actualEntry - actualExit : actualExit - actualEntry)
         * actualQuantity - actualCharges;
@@ -362,7 +372,9 @@ router.put('/watchlists/:watchlistId/items/:itemId/outcome', async (req, res, ne
         actualExit,
         actualQuantity,
         actualDirection,
-        actualCharges
+        actualCharges,
+        actualEntryTime,
+        actualExitTime
       };
     } else {
       update.$unset = {
@@ -370,7 +382,9 @@ router.put('/watchlists/:watchlistId/items/:itemId/outcome', async (req, res, ne
         actualExit: 1,
         actualQuantity: 1,
         actualDirection: 1,
-        actualCharges: 1
+        actualCharges: 1,
+        actualEntryTime: 1,
+        actualExitTime: 1
       };
     }
     const item = await WatchlistItem.findOneAndUpdate(
@@ -592,7 +606,9 @@ router.post('/watchlist-backup/restore', async (req, res, next) => {
             actualExit,
             actualQuantity,
             actualDirection,
-            actualCharges
+            actualCharges,
+            ...(sourceItem.actualEntryTime ? { actualEntryTime: sourceItem.actualEntryTime } : {}),
+            ...(sourceItem.actualExitTime ? { actualExitTime: sourceItem.actualExitTime } : {})
           });
         }
         const itemBackupId = /^[\w-]{8,80}$/.test(String(sourceItem.backupId || '')) ? sourceItem.backupId : randomUUID();

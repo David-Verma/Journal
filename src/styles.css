@@ -520,7 +520,7 @@ footer span { padding: 0 6px; color: var(--border); }
 }
 
 /* Focused RECORD dashboard */
-.dashboard-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-bottom: 22px; }
+.dashboard-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-bottom: 22px; }
 .dashboard-stats .stat-card { min-height: 142px; padding: 23px 25px; }
 .dashboard-stats .stat-card > strong { margin-top: 20px; font-size: 34px; }
 .dashboard-focus-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
@@ -571,6 +571,7 @@ footer span { padding: 0 6px; color: var(--border); }
  .dashboard-stats { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
  .dashboard-stats .stat-card { min-height: 132px; padding: 15px; }
  .dashboard-stats .stat-card > strong { font-size: clamp(20px, 6vw, 27px); margin-top: 16px; }
+ .dashboard-stats > .stat-card:last-child { grid-column:1/-1; }
  .dashboard-focus-grid { grid-template-columns: 1fr; gap: 12px; }
  .dashboard-action-card { min-height: 0; padding: 19px; }
  .dashboard-card-copy { margin-top: 17px; }
@@ -802,8 +803,9 @@ body { overflow-x:hidden; }
 .open-stock-row.pending { grid-template-columns:minmax(0,1fr); }
 .open-stock-result-actions { display:flex;gap:6px;width:100%; }
 .open-stock-result-actions .result-btn { min-height:34px;flex:1;padding:6px 8px;font-size:10px; }
-.open-stock-row.completed { grid-template-columns:minmax(0,1fr) auto auto; }
-.open-stock-row.completed .open-stock-outcome { min-width:48px;text-align:right; }
+.open-stock-row.completed { grid-template-columns:minmax(0,1fr) auto; }
+.open-stock-row.completed .result-badge { gap:5px;white-space:nowrap; }
+.result-realized-amount { font-size:10px;font-weight:800;white-space:nowrap; }
 .history-loading { min-height:140px;display:flex;align-items:center;justify-content:center;gap:10px; }
 .history-loading .loading-ring { position:relative;inset:auto;width:20px;height:20px;flex:none; }
 .account-settings-page { display:grid; gap:15px; max-width:960px; margin:0 auto; }
@@ -857,6 +859,5 @@ body { overflow-x:hidden; }
  .settings-save-row { align-items:stretch;flex-direction:column; }
  .settings-save-row .btn { width:100%;justify-content:center; }
  .open-stock-row.completed { grid-template-columns:minmax(0,1fr) auto; }
- .open-stock-row.completed .open-stock-outcome { grid-column:1/-1;text-align:left; }
  .open-stock-result-actions .result-btn { min-height:40px; }
 }

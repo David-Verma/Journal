@@ -21,6 +21,8 @@ export default function OutcomeEntryForm({ entry, saving, onChange, onCancel, on
     <div><b>Record trade — {entry.item.symbol}</b><small>Net P&amp;L determines whether this is saved as a Win or Loss.</small></div>
     <div className="form-grid">
       <label>Trade direction<select value={entry.actualDirection} onChange={event => onChange('actualDirection', event.target.value)}><option value="Buy">Buy</option><option value="Sell">Sell</option></select></label>
+      <label>Entry time (IST)<input type="time" required value={entry.actualEntryTime || ''} onChange={event => onChange('actualEntryTime', event.target.value)}/></label>
+      <label>Exit time (IST)<input type="time" required value={entry.actualExitTime || ''} onChange={event => onChange('actualExitTime', event.target.value)}/></label>
       <label>Entry price (₹)<input type="number" min="0.01" step="0.01" required value={entry.actualEntry} onChange={event => onChange('actualEntry', event.target.value)}/></label>
       <label>Exit price (₹)<input type="number" min="0.01" step="0.01" required value={entry.actualExit} onChange={event => onChange('actualExit', event.target.value)}/></label>
       <label>Quantity / lot size<input type="number" min="1" step="1" required value={entry.actualQuantity} onChange={event => onChange('actualQuantity', event.target.value)}/></label>

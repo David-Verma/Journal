@@ -259,6 +259,7 @@ function Dashboard({trades,date,onWatchlistAction,onManageHolidays}){
  const [historyLoading,setHistoryLoading]=useState(true);
  const [showPnlBreakdown,setShowPnlBreakdown]=useState(false);
  const lifetime=useMemo(()=>lifetimeMetrics(trades,plannedStocks),[trades,plannedStocks]);
+ const todayPerformance=useMemo(()=>rangePerformance(trades,plannedStocks,{start:date,end:date}),[trades,plannedStocks,date]);
  useEffect(()=>{
   let active=true;
   const loadToday=async()=>{
@@ -291,7 +292,7 @@ function Dashboard({trades,date,onWatchlistAction,onManageHolidays}){
  },[date]);
  return <div className="record-dashboard">
   <Header eyebrow="YOUR TRADING WORKSPACE" title="Dashboard" sub="A clear view of your performance and plans for the trading day."/>
-  <div className="stat-grid dashboard-stats"><Stat label="All-time net realized P&L" value={money(lifetime.net)} sub={historyLoading?'Updating lifetime history…':'All recorded results, after charges'} icon={Wallet} tone={lifetime.net>=0?'green':'red'} onClick={()=>setShowPnlBreakdown(true)}/><Stat label="All-time win rate" value={lifetime.winRate.toFixed(1)+'%'} sub={historyLoading?'Updating lifetime history…':`${lifetime.wins} wins · ${lifetime.losses} losses`} icon={Target} tone="blue"/></div>
+  <div className="stat-grid dashboard-stats"><Stat label="All-time net realized P&L" value={money(lifetime.net)} sub={historyLoading?'Updating lifetime history…':'All recorded results, after charges'} icon={Wallet} tone={lifetime.net>=0?'green':'red'} onClick={()=>setShowPnlBreakdown(true)}/><Stat label="All-time win rate" value={lifetime.winRate.toFixed(1)+'%'} sub={historyLoading?'Updating lifetime history…':`${lifetime.wins} wins · ${lifetime.losses} losses`} icon={Target} tone="blue"/><Stat label="Today realized P&L" value={money(todayPerformance.net)} sub={historyLoading?'Updating today’s results…':'Today only · resets at IST midnight'} icon={CalendarDays} tone={todayPerformance.net>=0?'green':'red'}/></div>
   <section className="dashboard-focus-grid" aria-label="Trading day shortcuts">
    <article className="dashboard-action-card plan-card"><div className="dashboard-card-icon"><CalendarDays size={25}/></div><div className="dashboard-card-copy"><span className="eyebrow">PLAN AHEAD</span><h2>Add Stock for Next Trading Day</h2><p>Build your watchlist and get tomorrow’s ideas ready before the market opens.</p><span className="next-session-date"><CalendarDays size={14}/> Next session · {nextSession||displayIndiaDate(nextMarketDate(date))}</span></div><button className="btn primary dashboard-card-button" onClick={()=>onWatchlistAction('tomorrow')}>Add Stocks <ArrowUpRight size={18}/></button></article>
    <article className="dashboard-action-card today-card"><div className="dashboard-card-icon today-icon"><CandlestickChart size={25}/></div><div className="dashboard-card-copy"><span className="eyebrow">TODAY’S SESSION</span><h2>Today’s Stocks</h2><p>Keep track of the stocks planned for today and the results you’ve recorded.</p></div><div className="today-counts"><div><strong>{todayCounts.planned}</strong><span>Planned</span></div><div><strong>{trades.filter(trade=>trade.status==='Closed'&&(trade.exitDate||trade.date)===indiaDate()).length}</strong><span>Completed trades</span></div><div><strong>{todayCounts.pending}</strong><span>Pending</span></div></div><button className="btn subtle dashboard-card-button" onClick={()=>onWatchlistAction('today')}>View Today’s Stocks <ArrowUpRight size={18}/></button></article>
@@ -352,7 +353,7 @@ function OpenTradesPage({rows,earlierRows,date,setEditing,setModal,totalOpen,onO
  },[date]);
  const pending=planned.filter(item=>!['Win','Loss','No Trade'].includes(item.outcome));
  const executed=planned.filter(item=>['Win','Loss','No Trade'].includes(item.outcome));
- const outcomeTone=value=>value==='Win'?'positive':value==='Loss'?'negative':'neutral-value';
+ const executedResult=item=>{const realized=calculateRecordedStockPnl(item);return <span className={`result-badge ${(item.outcome||'Pending').toLowerCase().replaceAll(' ','-')}`}><span>{item.outcome}</span>{realized!==null&&item.outcome!=='No Trade'&&<b className="result-realized-amount">{realized>0?'+':'−'}{money(Math.abs(realized))}</b>}</span>;};
  function selectOutcome(item,outcome){
   setLoadError('');
   if(outcome==='No Trade'){
@@ -364,7 +365,7 @@ function OpenTradesPage({rows,earlierRows,date,setEditing,setModal,totalOpen,onO
     .finally(()=>setOutcomeSaving(false));
    return;
   }
-  setOutcomeEntry({item,outcome,actualEntry:item.actualEntry??item.entry??'',actualExit:item.actualExit??'',actualQuantity:item.actualQuantity??item.quantity??'',actualDirection:item.actualDirection||'Buy',actualCharges:item.actualCharges??'0'});
+  setOutcomeEntry({item,outcome,actualEntry:item.actualEntry??item.entry??'',actualExit:item.actualExit??'',actualQuantity:item.actualQuantity??item.quantity??'',actualDirection:item.actualDirection||'Buy',actualCharges:item.actualCharges??'0',actualEntryTime:item.actualEntryTime||item.entryTime||indiaTime(),actualExitTime:item.actualExitTime||indiaTime()});
  }
  function updateOutcomeEntry(key,value){setOutcomeEntry(current=>current?{...current,[key]:value}:current);}
  async function submitOutcomeEntry(event){
@@ -372,12 +373,12 @@ function OpenTradesPage({rows,earlierRows,date,setEditing,setModal,totalOpen,onO
   setOutcomeSaving(true);setLoadError('');
   try{
    const {item,outcome,...values}=outcomeEntry;
-   const result=await api(`/watchlists/${item.watchlistId}/items/${item._id}/outcome`,{method:'PUT',body:JSON.stringify({outcome,actualEntry:Number(values.actualEntry),actualExit:Number(values.actualExit),actualQuantity:Number(values.actualQuantity),actualDirection:values.actualDirection,actualCharges:Number(values.actualCharges||0)})});
+   const result=await api(`/watchlists/${item.watchlistId}/items/${item._id}/outcome`,{method:'PUT',body:JSON.stringify({outcome,actualEntry:Number(values.actualEntry),actualExit:Number(values.actualExit),actualQuantity:Number(values.actualQuantity),actualDirection:values.actualDirection,actualCharges:Number(values.actualCharges||0),actualEntryTime:values.actualEntryTime,actualExitTime:values.actualExitTime})});
    setPlanned(current=>current.map(row=>row._id===item._id?{...row,...result.item}:row));setOutcomeEntry(null);window.dispatchEvent(new Event('record:watchlists-refresh'));
   }catch(error){setLoadError(error.message||'Could not save this result.');}
   finally{setOutcomeSaving(false);}
  }
- const stockRows=(items,done=false)=><div className="open-stock-list">{items.map(item=><div className="open-stock-item-wrap" key={item._id}><article className={`open-stock-row ${done?'completed':'pending'}`}><div className="open-stock-symbol"><b>{item.stockName||item.symbol}</b><small>{item.symbol} · {item.tradingType||'Planned'}</small></div>{done?<><span className={`result-badge ${(item.outcome||'Pending').toLowerCase().replaceAll(' ','-')}`}>{item.outcome}</span><strong className={`open-stock-outcome ${outcomeTone(item.outcome)}`}>{item.outcome}</strong></>:<div className="open-stock-result-actions">{['Win','Loss','No Trade'].map(outcome=><button key={outcome} type="button" disabled={outcomeSaving} className={`result-btn ${outcome.toLowerCase()} ${outcomeEntry?.item._id===item._id&&outcomeEntry.outcome===outcome?'selected':''}`} onClick={()=>selectOutcome(item,outcome)}>{outcome}</button>)}</div>}</article>{outcomeEntry?.item._id===item._id&&<OutcomeEntryForm entry={outcomeEntry} saving={outcomeSaving} onChange={updateOutcomeEntry} onCancel={()=>setOutcomeEntry(null)} onSubmit={submitOutcomeEntry}/>}</div>)}</div>;
+ const stockRows=(items,done=false)=><div className="open-stock-list">{items.map(item=><div className="open-stock-item-wrap" key={item._id}><article className={`open-stock-row ${done?'completed':'pending'}`}><div className="open-stock-symbol"><b>{item.stockName||item.symbol}</b><small>{item.symbol} · {item.tradingType||'Planned'}</small></div>{done?executedResult(item):<div className="open-stock-result-actions">{['Win','Loss','No Trade'].map(outcome=><button key={outcome} type="button" disabled={outcomeSaving} className={`result-btn ${outcome.toLowerCase()} ${outcomeEntry?.item._id===item._id&&outcomeEntry.outcome===outcome?'selected':''}`} onClick={()=>selectOutcome(item,outcome)}>{outcome}</button>)}</div>}</article>{outcomeEntry?.item._id===item._id&&<OutcomeEntryForm entry={outcomeEntry} saving={outcomeSaving} onChange={updateOutcomeEntry} onCancel={()=>setOutcomeEntry(null)} onSubmit={submitOutcomeEntry}/>}</div>)}</div>;
  return <div className="trade-page">
   <Header eyebrow="LIVE SESSION · ASIA/KOLKATA" title="Open Trades" sub={`Follow today’s planned stocks until each has a result. Session date: ${date}.`} action={<button className="btn primary" onClick={()=>{setEditing(null);setModal({type:'trade'});}}><Plus size={17}/> Record trade</button>}/>
   <section className="trade-live-summary"><div className="trade-live-icon"><Activity size={20}/></div><div><span>Today’s open positions</span><strong>{totalOpen}</strong></div><small>{pending.length} stocks pending · {executed.length} completed</small></section>

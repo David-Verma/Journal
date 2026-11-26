@@ -8,7 +8,7 @@ import OutcomeEntryForm from './components/OutcomeEntryForm.jsx';
 import WatchlistFilters from './components/WatchlistFilters.jsx';
 import { dayForDate, displayCreatedDate, displayDate, localDate, STOCK_STATUSES, TRADING_TYPES } from './constants.js';
 import { calculateRecordedStockPnl } from '../../utils/calendarPerformance.js';
-import { indiaDate, nextTradingDate } from '../../utils/trading.js';
+import { indiaDate, indiaTime, nextTradingDate } from '../../utils/trading.js';
 import './watchlist.css';
 
 const emptyFilters = { search: '', type: '', date: '', from: '', to: '', marker: '', status: '', sort: 'date-desc' };
@@ -263,7 +263,9 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
             actualExit: Number(actualTrade.actualExit),
             actualQuantity: Number(actualTrade.actualQuantity),
             actualDirection: actualTrade.actualDirection,
-            actualCharges: Number(actualTrade.actualCharges || 0)
+            actualCharges: Number(actualTrade.actualCharges || 0),
+            actualEntryTime: actualTrade.actualEntryTime,
+            actualExitTime: actualTrade.actualExitTime
           } : {})
         })
       });
@@ -293,7 +295,9 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
       actualExit: item.actualExit ?? '',
       actualQuantity: item.actualQuantity ?? '',
       actualDirection: item.actualDirection || 'Buy',
-      actualCharges: item.actualCharges ?? '0'
+      actualCharges: item.actualCharges ?? '0',
+      actualEntryTime: item.actualEntryTime || item.entryTime || indiaTime(),
+      actualExitTime: item.actualExitTime || indiaTime()
     });
   }
 
@@ -351,10 +355,15 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
   }
 
   async function deleteWatchlist(list) {
-    if (!window.confirm(`Delete "${list.name}" and all ${list.stockCount || 0} stocks in it? Your permanent Stock Library will not be changed.`)) return;
+    const isPastSession = list.tradingDate < indiaDate();
+    let confirmationPhrase;
+    if (isPastSession) {
+      confirmationPhrase = window.prompt(`Delete "${list.name}" and all ${list.stockCount || 0} stocks in this past session?\n\nType this exact phrase in uppercase to continue:\nKON-BANEGA-ROAD-PATI`);
+      if (confirmationPhrase !== 'KON-BANEGA-ROAD-PATI') return;
+    } else if (!window.confirm(`Delete "${list.name}" and all ${list.stockCount || 0} stocks in it? Your permanent Stock Library will not be changed.`)) return;
     setError('');
     try {
-      await api(`/watchlists/${list._id}`, { method: 'DELETE' });
+      await api(`/watchlists/${list._id}`, { method: 'DELETE', ...(confirmationPhrase ? { body: JSON.stringify({ confirmationPhrase }) } : {}) });
       setWatchlists(current => current.filter(value => value._id !== list._id));
       if (workspace?._id === list._id) {
         setWorkspace(null);

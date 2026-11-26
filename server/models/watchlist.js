@@ -49,6 +49,8 @@ const watchlistItemSchema = new mongoose.Schema({
   actualQuantity: { type: Number, min: 1 },
   actualDirection: { type: String, enum: ['Buy', 'Sell'] },
   actualCharges: { type: Number, min: 0, default: 0 },
+  actualEntryTime: { type: String, match: /^([01]\d|2[0-3]):[0-5]\d$/ },
+  actualExitTime: { type: String, match: /^([01]\d|2[0-3]):[0-5]\d$/ },
   outcomeUpdatedAt: { type: Date },
   legacySourceId: { type: String, default: undefined },
   backupId: { type: String, default: () => randomUUID() }
