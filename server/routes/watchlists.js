@@ -356,13 +356,17 @@ router.put('/watchlists/:watchlistId/items/:itemId/outcome', async (req, res, ne
       const actualDirection = String(req.body.actualDirection || '');
       const actualEntryTime = String(req.body.actualEntryTime || '');
       const actualExitTime = String(req.body.actualExitTime || '');
+      const actualDurationMinutes = req.body.actualDurationMinutes === '' || req.body.actualDurationMinutes === undefined
+        ? 0
+        : Number(req.body.actualDurationMinutes);
       if (!Number.isFinite(actualEntry) || actualEntry <= 0
         || !Number.isFinite(actualExit) || actualExit <= 0
         || !Number.isInteger(actualQuantity) || actualQuantity < 1
         || !Number.isFinite(actualCharges) || actualCharges < 0
         || !['Buy', 'Sell'].includes(actualDirection)
         || !/^([01]\d|2[0-3]):[0-5]\d$/.test(actualEntryTime)
-        || !/^([01]\d|2[0-3]):[0-5]\d$/.test(actualExitTime)) {
+        || !/^([01]\d|2[0-3]):[0-5]\d$/.test(actualExitTime)
+        || !Number.isInteger(actualDurationMinutes) || actualDurationMinutes < 0) {
         return res.status(400).json({ error: 'Enter valid entry and exit times, prices, quantity, charges and Buy/Sell direction.' });
       }
       const actualNetPnl = (actualDirection === 'Sell' ? actualEntry - actualExit : actualExit - actualEntry)
@@ -376,7 +380,8 @@ router.put('/watchlists/:watchlistId/items/:itemId/outcome', async (req, res, ne
         actualDirection,
         actualCharges,
         actualEntryTime,
-        actualExitTime
+        actualExitTime,
+        actualDurationMinutes
       };
     } else {
       update.$unset = {
@@ -386,7 +391,8 @@ router.put('/watchlists/:watchlistId/items/:itemId/outcome', async (req, res, ne
         actualDirection: 1,
         actualCharges: 1,
         actualEntryTime: 1,
-        actualExitTime: 1
+        actualExitTime: 1,
+        actualDurationMinutes: 1
       };
     }
     const item = await WatchlistItem.findOneAndUpdate(
@@ -610,7 +616,8 @@ router.post('/watchlist-backup/restore', async (req, res, next) => {
             actualDirection,
             actualCharges,
             ...(sourceItem.actualEntryTime ? { actualEntryTime: sourceItem.actualEntryTime } : {}),
-            ...(sourceItem.actualExitTime ? { actualExitTime: sourceItem.actualExitTime } : {})
+            ...(sourceItem.actualExitTime ? { actualExitTime: sourceItem.actualExitTime } : {}),
+            actualDurationMinutes: Number.isInteger(Number(sourceItem.actualDurationMinutes)) && Number(sourceItem.actualDurationMinutes) >= 0 ? Number(sourceItem.actualDurationMinutes) : 0
           });
         }
         const itemBackupId = /^[\w-]{8,80}$/.test(String(sourceItem.backupId || '')) ? sourceItem.backupId : randomUUID();
