@@ -615,6 +615,7 @@ footer span { padding: 0 6px; color: var(--border); }
 .outcome-chip.loss { border-color:rgba(241,107,121,.3); background:var(--red-bg); color:var(--red); }
 .outcome-chip.neutral,.neutral-value { color:var(--amber); }
 .outcome-chip.neutral { border-color:rgba(243,187,88,.3); background:var(--amber-bg); }
+.outcome-chip.no-trade { border-color:rgba(243,187,88,.3);background:var(--amber-bg);color:var(--amber); }
 .trade-state { border-color:rgba(79,131,241,.25); background:rgba(79,131,241,.1); color:var(--blue-light); }
 .trade-state i { width:6px; height:6px; border-radius:50%; background:var(--blue-light); box-shadow:0 0 0 3px rgba(79,131,241,.14); }
 .trade-time { display:inline-flex; align-items:center; gap:6px; color:var(--subtle); font-variant-numeric:tabular-nums; }
@@ -796,6 +797,15 @@ body { overflow-x:hidden; }
 .pnl-period-net.positive strong { color:var(--green); }
 .pnl-period-net.negative strong { color:var(--red); }
 .pnl-period-net.neutral-value strong { color:var(--amber); }
+.portfolio-title-emoji { display:inline-block;margin:0 5px;font-family:Inter,sans-serif;font-size:15px;line-height:1;vertical-align:1px; }
+.daily-performance-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.open-stock-row.pending { grid-template-columns:minmax(0,1fr); }
+.open-stock-result-actions { display:flex;gap:6px;width:100%; }
+.open-stock-result-actions .result-btn { min-height:34px;flex:1;padding:6px 8px;font-size:10px; }
+.open-stock-row.completed { grid-template-columns:minmax(0,1fr) auto auto; }
+.open-stock-row.completed .open-stock-outcome { min-width:48px;text-align:right; }
+.history-loading { min-height:140px;display:flex;align-items:center;justify-content:center;gap:10px; }
+.history-loading .loading-ring { position:relative;inset:auto;width:20px;height:20px;flex:none; }
 .account-settings-page { display:grid; gap:15px; max-width:960px; margin:0 auto; }
 .account-settings-page .page-head { margin-bottom:4px; }
 .account-settings-page .settings-card { min-width:0; padding:22px; border:1px solid var(--border); border-radius:16px; background:var(--panel); }
@@ -825,6 +835,7 @@ body { overflow-x:hidden; }
 .pnl-loading-state .loading-ring { position:relative;inset:auto;width:22px;height:22px;flex:none; }
 @keyframes record-spin { to { transform:rotate(360deg); } }
 @media(max-width:700px) {
+ .portfolio-title-emoji { margin:0 3px;font-size:12px;vertical-align:0; }
  .interactive-stat { min-height:148px!important;padding:13px!important; }
  .interactive-stat .stat-top { align-items:flex-start;gap:6px;font-size:11px;line-height:1.35; }
  .interactive-stat .stat-top>span:first-child { max-width:118px; }
@@ -838,10 +849,14 @@ body { overflow-x:hidden; }
  .pnl-period-metrics>div { padding:11px; }
  .pnl-period-metrics b { font-size:18px; }
  .pnl-period-net { align-items:flex-start;flex-direction:column; }
+ .daily-performance-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
  .account-settings-page .settings-card { padding:16px; }
  .account-profile-layout { grid-template-columns:1fr;gap:17px; }
  .account-photo-control { align-items:center; }
  .account-profile-fields,.account-password-fields { grid-template-columns:1fr; }
  .settings-save-row { align-items:stretch;flex-direction:column; }
  .settings-save-row .btn { width:100%;justify-content:center; }
+ .open-stock-row.completed { grid-template-columns:minmax(0,1fr) auto; }
+ .open-stock-row.completed .open-stock-outcome { grid-column:1/-1;text-align:left; }
+ .open-stock-result-actions .result-btn { min-height:40px; }
 }
