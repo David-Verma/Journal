@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, BarChart3, BookOpen, CalendarDays, CalendarPlus, Check, ChevronDown, Download, Plus, RefreshCw, Search, X, Share2, FileUp, CalendarOff } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BarChart3, BookOpen, CalendarDays, CalendarPlus, Check, ChevronDown, Download, Plus, RefreshCw, Search, X, Share2, FileUp, CalendarOff, ImagePlus } from 'lucide-react';
 import { api } from '../../services/api.js';
 import StockCard from './components/StockCard.jsx';
 import StockQuickAdd from './components/StockQuickAdd.jsx';
@@ -9,14 +9,13 @@ import { dayForDate, displayDate, localDate, STOCK_STATUSES, TRADING_TYPES } fro
 import { calculateRecordedStockPnl } from '../../utils/calendarPerformance.js';
 import { indiaDate, nextTradingDate, shiftDateOnly } from '../../utils/trading.js';
 import './watchlist.css';
-import AccountSharing from './AccountSharing.jsx';
 
 const emptyFilters = { search: '', type: '', date: '', from: '', to: '', marker: '', status: '', sort: 'date-desc' };
 const errorText = error => error instanceof Error ? error.message : 'Something went wrong.';
 const shiftDate = (value, days) => shiftDateOnly(value, days);
 const csvCell = value => `"${String(value ?? '').replaceAll('"', '""')}"`;
 
-export default function WatchlistDashboard({ pro, strategies, trades, onRecordTrade, onOpenLibrary, onModeChange, initialAction, onActionHandled }) {
+export default function WatchlistDashboard({ pro, strategies, trades, onRecordTrade, onOpenLibrary, initialAction, onActionHandled }) {
   const [watchlists, setWatchlists] = useState([]);
   const [liveDate, setLiveDate] = useState(localDate());
   const [todayItems, setTodayItems] = useState([]);
@@ -35,11 +34,14 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
   const [library, setLibrary] = useState([]);
   const [selectedLibrary, setSelectedLibrary] = useState([]);
   const [bulkText, setBulkText] = useState('');
+  const [photoDraft, setPhotoDraft] = useState(null);
   const [form, setForm] = useState({ name: '', tradingDate: localDate(), tradingType: 'Intraday', description: '' });
   const [shareScope, setShareScope] = useState('day');
   const [shareBusy, setShareBusy] = useState(false);
   const [holidayDate, setHolidayDate] = useState(shiftDate(localDate(), 1));
   const [marketDays, setMarketDays] = useState([]);
+
+  useEffect(() => () => { if (photoDraft?.url) URL.revokeObjectURL(photoDraft.url); }, [photoDraft?.url]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setLiveDate(localDate()), 30000);
@@ -152,7 +154,15 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
 
 
   async function createTomorrowWatchlist() {
-    const holidaySet = new Set(marketDays.filter(day => day.isHoliday).map(day => day.date));
+    let currentMarketDays = marketDays;
+    try {
+      const result = await api('/market-days');
+      currentMarketDays = result.days || [];
+      setMarketDays(currentMarketDays);
+    } catch {
+      // Use the last loaded account calendar if the refresh is temporarily unavailable.
+    }
+    const holidaySet = new Set(currentMarketDays.filter(day => day.isHoliday).map(day => day.date));
     const tomorrow = nextTradingDate(liveDate, [...holidaySet]);
     const existing = watchlists.find(list => list.tradingDate === tomorrow && ["Tomorrow's Stocks", "Next Trading Day's Stocks", "Today's Stocks"].includes(list.name) && list.tradingType === 'Intraday');
     if (existing) {
@@ -233,6 +243,42 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
       const result = await api(`/watchlists/${workspace._id}/import`, { method: 'POST', body: JSON.stringify(payload) });
       await loadWorkspace(workspace._id); await loadWatchlists();
       setError(`Import complete: ${result.imported} added, ${result.skipped} duplicates skipped.`);
+    } catch (importError) { setError(errorText(importError)); }
+    finally { setSaving(false); }
+  }
+
+  async function selectStockPhoto(file) {
+    if (!file || !workspace) return;
+    if (!file.type.startsWith('image/')) { setError('Choose a photo image to continue.'); return; }
+    if (file.size > 12 * 1024 * 1024) { setError('Choose a photo smaller than 12 MB.'); return; }
+    const url = URL.createObjectURL(file);
+    setPhotoDraft({ url, name: file.name, text: '', recognizing: false, message: 'Review the image and enter one stock symbol per line.' });
+    if (!('TextDetector' in window) || typeof createImageBitmap !== 'function') return;
+    setPhotoDraft(current => current?.url === url ? { ...current, recognizing: true, message: 'Reading text from the photo…' } : current);
+    try {
+      const bitmap = await createImageBitmap(file);
+      const detector = new window.TextDetector();
+      const blocks = await detector.detect(bitmap);
+      bitmap.close?.();
+      const text = blocks.map(block => block.rawValue?.trim()).filter(Boolean).join('\n');
+      setPhotoDraft(current => current?.url === url ? { ...current, text, recognizing: false, message: text ? 'Text detected. Review symbols before adding them.' : 'No stock symbols were detected. Enter them below to continue.' } : current);
+    } catch {
+      setPhotoDraft(current => current?.url === url ? { ...current, recognizing: false, message: 'Text recognition is unavailable in this browser. Enter the symbols shown in the image below.' } : current);
+    }
+  }
+
+  async function importPhotoStocks() {
+    if (!photoDraft?.text.trim() || !workspace) return;
+    const rows = photoDraft.text.split(/[\r\n,;]+/).map(line => line.trim()).filter(Boolean).map(line => {
+      const [symbol, ...name] = line.split('|').map(value => value.trim());
+      return `${csvCell(symbol)},${csvCell(name.join(' '))}`;
+    });
+    setSaving(true); setError('');
+    try {
+      const result = await api(`/watchlists/${workspace._id}/import`, { method: 'POST', body: JSON.stringify({ format: 'csv', text: `Symbol,Stock Name\n${rows.join('\n')}` }) });
+      await loadWorkspace(workspace._id); await loadWatchlists();
+      setPhotoDraft(null);
+      setError(`Photo import complete: ${result.imported} added, ${result.skipped} duplicates skipped.`);
     } catch (importError) { setError(errorText(importError)); }
     finally { setSaving(false); }
   }
@@ -500,7 +546,6 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
       <div className="watchlist-workspace">
         <div className="watchlist-workspace-toolbar">
           <button className="btn subtle" type="button" onClick={() => { setWorkspace(null); setShowLibrary(false); }}><ArrowLeft size={16}/> All watchlists</button>
-          <span className={`mode-badge ${pro ? 'pro' : 'basic'}`}>{pro ? 'PRO MODE' : 'BASIC MODE'}</span>
           <button className="text-btn" type="button" onClick={() => createShare('watchlist', workspace)} disabled={shareBusy}><Share2 size={15}/> Share watchlist</button><button className="text-btn" type="button" onClick={onOpenLibrary}><BookOpen size={15}/> Stock Library</button>
         </div>
         <div className="watchlist-workspace-heading">
@@ -513,7 +558,8 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
         {pro && <section className="panel planned-actual-panel"><div className="panel-head"><div><h3><BarChart3 size={16}/> Planned vs actual</h3><p>Actual trades recorded from this workspace</p></div></div><div className="planned-actual-metrics"><div><small>Planned stocks</small><b>{items.length}</b></div><div><small>Trade records</small><b>{linkedTrades.length}</b></div><div><small>Closed trades</small><b>{closedTrades.length}</b></div><div><small>Linked realized P&amp;L</small><b className={linkedPnl >= 0 ? 'positive' : 'negative'}>{linkedPnl.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 })}</b></div></div></section>}
         {!isTodayWorkspace && !isPastWorkspace && <section className="panel workspace-add-panel">
           <div className="panel-head"><div><h3>Quick add stocks</h3><p>Date and {workspace.tradingType} type are inherited from this watchlist.</p></div><span className="pill">{items.length} saved</span></div>
-          <StockQuickAdd onAdd={addStock} busy={saving}/><label className="import-stock-file"><FileUp size={15}/> Import stocks from CSV or PDF<input type="file" accept=".csv,.pdf,text/csv,application/pdf" disabled={saving} onChange={event => { importStocksFile(event.target.files?.[0]); event.target.value = ''; }}/></label>
+          <StockQuickAdd onAdd={addStock} busy={saving}/><label className="import-stock-file"><FileUp size={15}/> Import stocks from CSV or PDF<input type="file" accept=".csv,.pdf,text/csv,application/pdf" disabled={saving} onChange={event => { importStocksFile(event.target.files?.[0]); event.target.value = ''; }}/></label><label className="import-stock-photo"><ImagePlus size={15}/> Add stocks from a photo<input type="file" accept="image/*" capture="environment" disabled={saving} onChange={event => { selectStockPhoto(event.target.files?.[0]); event.target.value = ''; }}/></label>
+          {photoDraft && <div className="photo-stock-import"><div className="photo-stock-preview"><img src={photoDraft.url} alt={`Stock list photo: ${photoDraft.name}`}/><button className="icon-btn" type="button" onClick={() => setPhotoDraft(null)} aria-label="Remove photo"><X size={15}/></button></div><div className="photo-stock-editor"><b>Review stocks from photo</b><small>{photoDraft.recognizing ? 'Reading text…' : photoDraft.message}</small><textarea rows="4" value={photoDraft.text} onChange={event => setPhotoDraft(current => ({ ...current, text: event.target.value }))} placeholder={'One symbol per line, e.g.\nRELIANCE\nTCS | Tata Consultancy Services'}/><button className="btn primary" type="button" onClick={importPhotoStocks} disabled={saving || photoDraft.recognizing || !photoDraft.text.trim()}>{saving ? 'Adding stocks…' : 'Add reviewed stocks'}</button></div></div>}
           {pro && <details className="bulk-stock-add"><summary><Plus size={14}/> Bulk add stocks <ChevronDown size={14}/></summary><form onSubmit={addBulkSymbols}><label>One symbol per line; optional name after a pipe (e.g. RELIANCE | Reliance Industries)<textarea rows="4" value={bulkText} onChange={event => setBulkText(event.target.value)} placeholder={'RELIANCE | Reliance Industries\\nTCS\\nINFY'} /></label><button className="btn subtle" type="submit" disabled={saving || !bulkText.trim()}>Add list</button></form></details>}
           <button className="library-toggle" type="button" onClick={toggleLibrary}><BookOpen size={15}/>{showLibrary ? 'Hide Stock Library' : 'Add from Stock Library'}<ArrowUpRight size={14}/></button>
           {showLibrary && <div className="workspace-library-picker">{library.length ? <><div className="workspace-library-list">{library.map(stock => <label key={stock._id}><input type="checkbox" checked={selectedLibrary.includes(stock._id)} onChange={event => setSelectedLibrary(value => event.target.checked ? [...value, stock._id] : value.filter(id => id !== stock._id))}/><b>{stock.symbol}</b><span>{stock.stockName}</span></label>)}</div><button className="btn primary" type="button" onClick={addSelectedLibrary} disabled={saving || !selectedLibrary.length}>Add {selectedLibrary.length} selected</button></> : <p className="muted">Your Stock Library is empty. <button className="text-btn" type="button" onClick={onOpenLibrary}>Save favourite stocks</button></p>}</div>}
@@ -539,9 +585,7 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
   const statusCounts = STOCK_STATUSES.map(status => ({ status, count: watchlists.reduce((total, list) => total + (list.statuses || []).filter(value => value === status).length, 0) }));
   return (
     <div className="watchlist-dashboard">
-      <div className="page-head"><div><div className="eyebrow">DATE-WISE WORKSPACES</div><h1>Watchlists</h1><p>Today is {displayDate(liveDate, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}. Plan the next trading day, then record only the result on the trading date.</p></div><div className="watchlist-header-actions"><button className="btn primary" type="button" disabled={saving} onClick={createTomorrowWatchlist}><CalendarPlus size={17}/> Add Stock for Next Trading Day</button><button className="btn subtle" type="button" onClick={() => setShowCreate(value => !value)}><Plus size={17}/>{showCreate ? 'Close form' : 'Create Watchlist'}</button></div></div>
-      <div className="watchlist-mode-callout"><span className={`mode-badge ${pro ? 'pro' : 'basic'}`}>{pro ? 'PRO MODE' : 'BASIC MODE'}</span><span>{pro ? 'Advanced filters, bulk tools, labels, planned levels and performance analytics are enabled.' : 'Simple date-wise planning with quick stock entry and colour bookmarks.'}</span><button type="button" className="text-btn" onClick={onModeChange}>Switch to {pro ? 'Basic' : 'Pro'} mode</button></div>
-      <AccountSharing/>
+      <div className="page-head"><div><div className="eyebrow">DATE-WISE WORKSPACES</div><h1>Watchlists</h1><p>Today is {displayDate(liveDate, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}. Plan the next trading day, then record only the result on the trading date. The next session is {displayDate(nextTradingDate(liveDate, marketDays.filter(day => day.isHoliday).map(day => day.date)), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.</p></div><div className="watchlist-header-actions"><button className="btn primary" type="button" disabled={saving} onClick={createTomorrowWatchlist}><CalendarPlus size={17}/> Add Stock for Next Trading Day</button><button className="btn subtle" type="button" onClick={() => setShowCreate(value => !value)}><Plus size={17}/>{showCreate ? 'Close form' : 'Create Watchlist'}</button></div></div>
       <section className="panel share-holiday-tools"><div><b><Share2 size={15}/> Share your trading records</b><p>Create a read-only link for your day, week or month. Anyone with the link can view that snapshot.</p><div className="share-controls"><select value={shareScope} onChange={event => setShareScope(event.target.value)}><option value="day">Today</option><option value="week">This week</option><option value="month">This month</option></select><button className="btn subtle" type="button" disabled={shareBusy} onClick={() => createShare(shareScope)}>{shareBusy ? 'Creating link…' : 'Create share link'}</button></div></div><div><b><CalendarOff size={15}/> Market holiday calendar</b><p>Weekends are skipped automatically. Mark an extra exchange holiday here.</p><div className="share-controls"><input type="date" value={holidayDate} onChange={event => setHolidayDate(event.target.value)}/><button className="btn subtle" type="button" onClick={toggleMarketHoliday}>{marketDays.some(day => day.date === holidayDate && day.isHoliday) ? 'Remove holiday' : 'Mark as holiday'}</button></div></div></section>
       <section className="panel today-stocks-panel" id="today-stocks">
         <div className="panel-head"><div><div className="eyebrow">LIVE DATE SYNC · {dayForDate(liveDate).toUpperCase()}</div><h3>Today's Stocks</h3><p>Stocks planned for today appear here automatically when the date changes.</p></div><button className="btn subtle" type="button" onClick={exportDailyResults}><Download size={15}/> Export all results</button></div>

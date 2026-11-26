@@ -10,6 +10,22 @@ export function pnl(trade) {
   return gross - (Number(trade.charges) || 0);
 }
 
+export function grossPnl(trade) {
+  const quantity = Number(trade.quantity) || 0;
+  const entry = Number(trade.entry) || 0;
+  const exit = Number(trade.exit) || 0;
+  return (trade.direction === 'Short' ? entry - exit : exit - entry) * quantity;
+}
+
+export function indiaTime(date = new Date()) {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  }).format(date);
+}
+
 export function indiaDate(date = new Date()) {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Kolkata',
