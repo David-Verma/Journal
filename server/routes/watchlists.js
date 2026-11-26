@@ -159,7 +159,9 @@ async function importLegacyWatchlists(userId) {
 router.get('/watchlists', async (req, res, next) => {
   try {
     const userId = userIdFor(req);
+    const today = todayInIndia();
     await importLegacyWatchlists(userId);
+    await Watchlist.updateMany({ userId, tradingDate: { $lt: today }, status: 'Active' }, { $set: { status: 'Completed' } });
     const lists = await Watchlist.find({ userId }).sort({ tradingDate: -1, createdAt: -1 }).lean();
     const counts = await WatchlistItem.aggregate([
       { $match: { userId, watchlistId: { $in: lists.map(list => list._id) } } },

@@ -14,6 +14,8 @@ import './watchlist.css';
 const emptyFilters = { search: '', type: '', date: '', from: '', to: '', marker: '', status: '', sort: 'date-desc' };
 const errorText = error => error instanceof Error ? error.message : 'Something went wrong.';
 const csvCell = value => `"${String(value ?? '').replaceAll('"', '""')}"`;
+const calendarTomorrow = date => { const [year, month, day] = date.split('-').map(Number); return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10); };
+const calendarDaysBetween = (from, to) => { const parts = value => value.split('-').map(Number); const [fy, fm, fd] = parts(from); const [ty, tm, td] = parts(to); return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86400000); };
 
 export default function WatchlistDashboard({ pro, strategies, trades, onRecordTrade, onOpenLibrary, initialAction, onActionHandled }) {
   const [watchlists, setWatchlists] = useState([]);
@@ -37,6 +39,7 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
   const [photoDraft, setPhotoDraft] = useState(null);
   const [form, setForm] = useState({ name: '', tradingDate: localDate(), tradingType: 'Intraday', description: '' });
   const [marketDays, setMarketDays] = useState([]);
+  const [holidaySaving, setHolidaySaving] = useState(false);
 
   useEffect(() => () => { if (photoDraft?.url) URL.revokeObjectURL(photoDraft.url); }, [photoDraft?.url]);
 
@@ -77,7 +80,7 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
   useEffect(() => {
     loadWatchlists();
     api('/market-days').then(result => setMarketDays(result.days || [])).catch(() => {});
-  }, [loadWatchlists]);
+  }, [loadWatchlists, liveDate]);
 
   useEffect(() => {
     let cancelled = false;
@@ -179,6 +182,34 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
       setError(errorText(createError));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function setTomorrowHoliday(isHoliday) {
+    const date = calendarTomorrow(liveDate);
+    setHolidaySaving(true);
+    setError('');
+    try {
+      await api(`/market-days/${date}`, { method: 'PUT', body: JSON.stringify({ isHoliday, note: 'Holiday marked from Watchlists' }) });
+      const result = await api('/market-days');
+      const updatedMarketDays = result.days || [];
+      setMarketDays(updatedMarketDays);
+      const updatedHolidayDates = updatedMarketDays.filter(day => day.isHoliday).map(day => day.date);
+      const targetDate = nextTradingDate(liveDate, updatedHolidayDates);
+      const sourceDate = isHoliday ? date : nextSessionDate;
+      const standardPlanNames = ["Tomorrow's Stocks", "Next Trading Day's Stocks", "Today's Stocks"];
+      const plan = watchlists.find(list => list.tradingDate === sourceDate && standardPlanNames.includes(list.name) && list.tradingType === 'Intraday');
+      const targetAlreadyPlanned = watchlists.some(list => list.tradingDate === targetDate && standardPlanNames.includes(list.name) && list.tradingType === 'Intraday');
+      if (plan && targetDate !== sourceDate && !targetAlreadyPlanned) {
+        const moved = await api(`/watchlists/${plan._id}`, { method: 'PUT', body: JSON.stringify({ tradingDate: targetDate }) });
+        setWatchlists(current => current.map(list => list._id === plan._id ? { ...list, ...moved.watchlist } : list));
+        setWorkspace(current => current?._id === plan._id ? { ...current, ...moved.watchlist } : current);
+      }
+      window.dispatchEvent(new Event('record:market-days-refresh'));
+    } catch (saveError) {
+      setError(errorText(saveError));
+    } finally {
+      setHolidaySaving(false);
     }
   }
 
@@ -557,9 +588,14 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
   const totalStocks = watchlists.reduce((total, list) => total + (list.stockCount || 0), 0);
   const totalActual = trades.filter(trade => trade.watchlistId).length;
   const statusCounts = STOCK_STATUSES.map(status => ({ status, count: watchlists.reduce((total, list) => total + (list.statuses || []).filter(value => value === status).length, 0) }));
+  const holidayDates = marketDays.filter(day => day.isHoliday).map(day => day.date);
+  const nextSessionDate = nextTradingDate(liveDate, holidayDates);
+  const nextSessionDaysLeft = calendarDaysBetween(liveDate, nextSessionDate);
+  const tomorrowDate = calendarTomorrow(liveDate);
+  const tomorrowIsHoliday = holidayDates.includes(tomorrowDate);
   return (
     <div className="watchlist-dashboard">
-      <div className="page-head"><div><div className="eyebrow">DATE-WISE WORKSPACES</div><h1>Watchlists</h1><p>Plan stocks today for the next trading session. Each plan shows when it was created and the day it is for. The next session is {displayDate(nextTradingDate(liveDate, marketDays.filter(day => day.isHoliday).map(day => day.date)), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.</p></div><div className="watchlist-header-actions"><button className="btn subtle" type="button" onClick={() => setShowCreate(value => !value)}><Plus size={17}/>{showCreate ? 'Close form' : 'Create Watchlist'}</button></div></div>
+      <div className="page-head"><div><div className="eyebrow">DATE-WISE WORKSPACES</div><h1>Watchlists</h1><p>Plan stocks today for the next trading session. Each plan shows when it was created and the day it is for. Next session: {displayDate(nextSessionDate, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · {nextSessionDaysLeft === 1 ? '1 day' : `${nextSessionDaysLeft} days`} left.</p></div><div className="watchlist-header-actions"><label className="tomorrow-holiday-toggle"><input type="checkbox" checked={tomorrowIsHoliday} disabled={holidaySaving} onChange={event => setTomorrowHoliday(event.target.checked)}/><span>Tomorrow ({displayDate(tomorrowDate, { day: 'numeric', month: 'short' })}) is a holiday</span></label><button className="btn subtle" type="button" onClick={() => setShowCreate(value => !value)}><Plus size={17}/>{showCreate ? 'Close form' : 'Create Watchlist'}</button></div></div>
       <section className="panel today-stocks-panel" id="today-stocks">
         <div className="panel-head"><div><div className="eyebrow">LIVE DATE SYNC · {dayForDate(liveDate).toUpperCase()}</div><h3>Today's Stocks</h3><p>Stocks planned for today appear here automatically when the date changes.</p></div><button className="btn subtle" type="button" onClick={exportDailyResults}><Download size={15}/> Export all results</button></div>
         {todayItems.length > 0 && <div className="today-result-counts"><span><b>{todayItems.filter(item => item.outcome === 'Win').length}</b> Wins</span><span><b>{todayItems.filter(item => item.outcome === 'Loss').length}</b> Losses</span><span><b>{todayItems.filter(item => item.outcome === 'No Trade').length}</b> No Trade</span><span><b>{todayItems.filter(item => !item.outcome || item.outcome === 'Pending').length}</b> Pending</span></div>}

@@ -35,6 +35,7 @@
 .watchlist-card-heading h3{overflow:hidden;margin:0 0 4px;font:700 13px Manrope;text-overflow:ellipsis;white-space:nowrap}
 .watchlist-card-heading span{color:var(--muted);font-size:10px}
 .watchlist-traded-date{display:block;max-width:100%;line-height:1.45}
+.watchlist-countdown{display:block;margin-top:3px;color:var(--green,#16c79a);font-size:10px;font-style:normal;font-weight:700}
 .watchlist-traded-date b,.watchlist-created-date b{color:var(--text);font-weight:700}
 .watchlist-created-date{align-items:flex-start!important}
 .watchlist-created-date>span{line-height:1.4}
@@ -181,6 +182,8 @@
 
 /* Daily plan -> live result workflow */
 .watchlist-header-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.tomorrow-holiday-toggle{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 12px;border:1px solid var(--border);border-radius:9px;background:var(--panel);color:var(--text);font-size:12px;font-weight:650;cursor:pointer}
+.tomorrow-holiday-toggle input{width:16px;height:16px;accent-color:var(--green,#16c79a)}
 .today-stocks-panel{margin:18px 0 22px}
 .today-stock-chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
 .today-stock-chip{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--surface,rgba(255,255,255,.02))}
