@@ -27,7 +27,7 @@
 .watchlist-results-heading span,.stock-list-heading>div>span{color:var(--muted);font-size:10px}
 .watchlist-results-heading .text-btn{display:flex;align-items:center;gap:6px}
 .watchlist-workspace-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
-.watchlist-workspace-card{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:17px;background:var(--panel);border:1px solid var(--border);border-radius:13px;box-shadow:var(--shadow);transition:border-color .15s,transform .15s}
+.watchlist-workspace-card{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:17px;background:var(--panel);border:1px solid var(--border);border-radius:13px;box-shadow:var(--shadow);transition:border-color .15s,transform .15s;cursor:pointer}
 .watchlist-workspace-card:hover{border-color:#526f9f;transform:translateY(-1px)}
 .watchlist-card-main{min-width:0;padding:0;border:0;background:none;color:inherit;text-align:left;cursor:pointer}
 .watchlist-card-heading{display:flex;align-items:center;gap:11px}

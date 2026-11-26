@@ -11,8 +11,8 @@ export default function WatchlistCard({ watchlist, pro, onOpen, onStatus, onDele
     ? watchlist.tradingDate === indiaDate() ? "Today's Stocks" : watchlist.tradingDate > indiaDate() ? "Next Trading Day's Stocks" : 'Past Session Stocks'
     : watchlist.name;
   return (
-    <article className="watchlist-workspace-card">
-      <button className="watchlist-card-main" type="button" onClick={() => onOpen(watchlist)}>
+    <article className="watchlist-workspace-card" onClick={() => onOpen(watchlist)}>
+      <button className="watchlist-card-main" type="button" onClick={event => { event.stopPropagation(); onOpen(watchlist); }}>
         <div className="watchlist-card-heading">
           <div className="watchlist-date-icon"><CalendarDays size={17}/></div>
           <div><h3>{displayName}</h3><span className="watchlist-traded-date"><b>Traded on</b> {tradedOn}</span></div>
@@ -25,7 +25,7 @@ export default function WatchlistCard({ watchlist, pro, onOpen, onStatus, onDele
           <span className="watchlist-created-date"><Clock3 size={13}/><span><b>Created on</b> {createdOn}</span></span>
         </div>
       </button>
-      <div className="watchlist-card-controls">
+      <div className="watchlist-card-controls" onClick={event => event.stopPropagation()}>
         <label><span className="sr-only">Watchlist status</span><select value={watchlist.status} onChange={event => onStatus(watchlist, event.target.value)} aria-label={`Status for ${watchlist.name}`}><option>Active</option><option>Completed</option><option>Archived</option></select></label>
         <button className="mini-action danger" type="button" onClick={() => onDelete(watchlist)} aria-label={`Delete ${watchlist.name}`}><Trash2 size={15}/></button>
       </div>
