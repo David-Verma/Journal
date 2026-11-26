@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, BarChart3, BookOpen, CalendarDays, Check, ChevronDown, Download, Plus, RefreshCw, Search, X, FileUp, ImagePlus } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BarChart3, BookOpen, CalendarDays, Check, ChevronDown, Clock3, Download, Plus, RefreshCw, Search, X, FileUp, ImagePlus } from 'lucide-react';
 import { api } from '../../services/api.js';
 import StockCard from './components/StockCard.jsx';
 import StockQuickAdd from './components/StockQuickAdd.jsx';
