@@ -25,3 +25,10 @@ export function displayDate(value, options = { day: 'numeric', month: 'long', ye
   if (!value) return '—';
   return new Date(`${value}T00:00:00.000Z`).toLocaleDateString('en-IN', { ...options, timeZone: 'UTC' });
 }
+
+export function displayCreatedDate(value) {
+  if (!value) return 'Creation date unavailable';
+  const date = new Date(value);
+  if (Number.isNaN(date.valueOf())) return 'Creation date unavailable';
+  return date.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}

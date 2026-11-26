@@ -45,6 +45,7 @@ const userSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 80 },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   accountNumber: { type: String, unique: true, index: true },
+  avatarDataUrl: { type: String, default: '', maxlength: 1200000 },
   passwordHash: { type: String, required: true },
   createdAt: { type: Date, default: Date.now }
 });
@@ -220,6 +221,7 @@ app.post('/api/auth/signup/verify', authLimit, async (req, res) => {
       user: {
         name: user.name,
         email: user.email,
+        avatarDataUrl: user.avatarDataUrl || '',
         accountNumber: user.accountNumber
       }
     });
@@ -245,6 +247,7 @@ app.post('/api/auth/login', authLimit, async (req, res) => {
       user: {
         name: user.name,
         email: user.email,
+        avatarDataUrl: user.avatarDataUrl || '',
         accountNumber: user.accountNumber
       }
     });
@@ -316,9 +319,43 @@ app.get('/api/me', requireAuth, (req, res) => {
     user: {
       name: req.user.name,
       email: req.user.email,
+      avatarDataUrl: req.user.avatarDataUrl || '',
       accountNumber: req.user.accountNumber
     }
   });
+});
+
+app.patch('/api/me', requireAuth, async (req, res) => {
+  const name = String(req.body.name || '').trim();
+  const avatar = req.body.avatarDataUrl;
+  if (!name || name.length > 80) return res.status(400).json({ error: 'Enter a name with up to 80 characters.' });
+  if (avatar !== undefined && avatar !== null && avatar !== ''
+    && (typeof avatar !== 'string' || avatar.length > 1200000 || !/^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(avatar))) {
+    return res.status(400).json({ error: 'Choose a valid profile image smaller than 1 MB.' });
+  }
+  req.user.name = name;
+  if (avatar !== undefined) req.user.avatarDataUrl = avatar || '';
+  try {
+    await req.user.save();
+    res.json({ user: { name: req.user.name, email: req.user.email, avatarDataUrl: req.user.avatarDataUrl || '', accountNumber: req.user.accountNumber } });
+  } catch (error) {
+    res.status(400).json({ error: error.message || 'Could not update your profile.' });
+  }
+});
+
+app.post('/api/me/password', requireAuth, async (req, res) => {
+  const currentPassword = String(req.body.currentPassword || '');
+  const newPassword = String(req.body.newPassword || '');
+  if (newPassword.length < 8) return res.status(400).json({ error: 'Your new password must contain at least 8 characters.' });
+  if (!(await bcrypt.compare(currentPassword, req.user.passwordHash))) return res.status(400).json({ error: 'Your current password is incorrect.' });
+  if (await bcrypt.compare(newPassword, req.user.passwordHash)) return res.status(400).json({ error: 'Choose a password different from your current one.' });
+  try {
+    req.user.passwordHash = await bcrypt.hash(newPassword, 12);
+    await req.user.save();
+    res.json({ message: 'Password updated successfully.' });
+  } catch (error) {
+    res.status(500).json({ error: 'Could not update your password.' });
+  }
 });
 
 app.get('/api/data', requireAuth, async (req, res) => {

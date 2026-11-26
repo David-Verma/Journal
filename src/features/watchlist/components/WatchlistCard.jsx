@@ -1,27 +1,28 @@
 import React from 'react';
 import { CalendarDays, ChevronRight, Clock3, Trash2 } from 'lucide-react';
-import { displayDate } from '../constants.js';
+import { displayCreatedDate, displayDate } from '../constants.js';
 import { indiaDate } from '../../../utils/trading.js';
 
 export default function WatchlistCard({ watchlist, pro, onOpen, onStatus, onDelete }) {
-  const displayName = watchlist.tradingDate === indiaDate() && ["Tomorrow's Stocks", "Next Trading Day's Stocks", "Today's Stocks"].includes(watchlist.name)
-    ? "Today's Stocks"
-    : watchlist.tradingDate > indiaDate() && ["Tomorrow's Stocks", "Next Trading Day's Stocks"].includes(watchlist.name)
-      ? "Next Trading Day's Stocks"
-      : watchlist.name;
+  const createdOn = displayCreatedDate(watchlist.createdAt);
+  const tradedOn = displayDate(watchlist.tradingDate, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const isStandardPlan = ["Tomorrow's Stocks", "Next Trading Day's Stocks", "Today's Stocks"].includes(watchlist.name);
+  const displayName = isStandardPlan
+    ? watchlist.tradingDate === indiaDate() ? "Today's Stocks" : watchlist.tradingDate > indiaDate() ? "Next Trading Day's Stocks" : 'Past Session Stocks'
+    : watchlist.name;
   return (
     <article className="watchlist-workspace-card">
       <button className="watchlist-card-main" type="button" onClick={() => onOpen(watchlist)}>
         <div className="watchlist-card-heading">
           <div className="watchlist-date-icon"><CalendarDays size={17}/></div>
-          <div><h3>{displayName}</h3><span>{displayDate(watchlist.tradingDate, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></div>
+          <div><h3>{displayName}</h3><span className="watchlist-traded-date"><b>Traded on</b> {tradedOn}</span></div>
           <ChevronRight className="watchlist-card-arrow" size={19}/>
         </div>
         {watchlist.description && <p className="watchlist-card-description">{watchlist.description}</p>}
         <div className="watchlist-card-meta">
           <span className="type-pill">{watchlist.tradingType}</span>
           <span><b>{watchlist.stockCount || 0}</b> stocks</span>
-          <span><Clock3 size={13}/> Created {new Date(watchlist.createdAt).toLocaleDateString('en-IN')}</span>
+          <span className="watchlist-created-date"><Clock3 size={13}/><span><b>Created on</b> {createdOn}</span></span>
         </div>
       </button>
       <div className="watchlist-card-controls">

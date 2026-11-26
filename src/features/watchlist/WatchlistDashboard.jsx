@@ -1,18 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, BarChart3, BookOpen, CalendarDays, CalendarPlus, Check, ChevronDown, Download, Plus, RefreshCw, Search, X, Share2, FileUp, CalendarOff, ImagePlus } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BarChart3, BookOpen, CalendarDays, Check, ChevronDown, Download, Plus, RefreshCw, Search, X, FileUp, ImagePlus } from 'lucide-react';
 import { api } from '../../services/api.js';
 import StockCard from './components/StockCard.jsx';
 import StockQuickAdd from './components/StockQuickAdd.jsx';
 import WatchlistCard from './components/WatchlistCard.jsx';
 import WatchlistFilters from './components/WatchlistFilters.jsx';
-import { dayForDate, displayDate, localDate, STOCK_STATUSES, TRADING_TYPES } from './constants.js';
+import { dayForDate, displayCreatedDate, displayDate, localDate, STOCK_STATUSES, TRADING_TYPES } from './constants.js';
 import { calculateRecordedStockPnl } from '../../utils/calendarPerformance.js';
-import { indiaDate, nextTradingDate, shiftDateOnly } from '../../utils/trading.js';
+import { indiaDate, nextTradingDate } from '../../utils/trading.js';
 import './watchlist.css';
 
 const emptyFilters = { search: '', type: '', date: '', from: '', to: '', marker: '', status: '', sort: 'date-desc' };
 const errorText = error => error instanceof Error ? error.message : 'Something went wrong.';
-const shiftDate = (value, days) => shiftDateOnly(value, days);
 const csvCell = value => `"${String(value ?? '').replaceAll('"', '""')}"`;
 
 export default function WatchlistDashboard({ pro, strategies, trades, onRecordTrade, onOpenLibrary, initialAction, onActionHandled }) {
@@ -36,9 +35,6 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
   const [bulkText, setBulkText] = useState('');
   const [photoDraft, setPhotoDraft] = useState(null);
   const [form, setForm] = useState({ name: '', tradingDate: localDate(), tradingType: 'Intraday', description: '' });
-  const [shareScope, setShareScope] = useState('day');
-  const [shareBusy, setShareBusy] = useState(false);
-  const [holidayDate, setHolidayDate] = useState(shiftDate(localDate(), 1));
   const [marketDays, setMarketDays] = useState([]);
 
   useEffect(() => () => { if (photoDraft?.url) URL.revokeObjectURL(photoDraft.url); }, [photoDraft?.url]);
@@ -197,37 +193,6 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
     }
     runInitialAction();
   }, [initialAction, loading]);
-
-  async function createShare(scope, list = null) {
-    setShareBusy(true); setError('');
-    try {
-      const payload = list ? { scope: 'watchlist', watchlistId: list._id } : (() => {
-        let start = liveDate, end = liveDate;
-        if (scope === 'week') {
-          const date = new Date(`${liveDate}T12:00:00`); const weekday = (date.getDay() + 6) % 7;
-          start = shiftDate(liveDate, -weekday); end = shiftDate(start, 6);
-        } else if (scope === 'month') {
-          start = `${liveDate.slice(0,7)}-01`;
-          const date = new Date(`${start}T12:00:00`); date.setMonth(date.getMonth()+1); date.setDate(0);
-          end = `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
-        }
-        return { scope, startDate: start, endDate: end };
-      })();
-      const result = await api('/shares', { method: 'POST', body: JSON.stringify(payload) });
-      try { await navigator.clipboard.writeText(result.url); } catch {}
-      window.prompt('Share this read-only RECORD link:', result.url);
-    } catch (shareError) { setError(errorText(shareError)); }
-    finally { setShareBusy(false); }
-  }
-
-  async function toggleMarketHoliday() {
-    const existing = marketDays.find(day => day.date === holidayDate && day.isHoliday);
-    try {
-      await api(`/market-days/${holidayDate}`, { method: 'PUT', body: JSON.stringify({ isHoliday: !existing, note: 'User-marked market holiday' }) });
-      const result = await api('/market-days'); setMarketDays(result.days || []);
-      setError('');
-    } catch (holidayError) { setError(errorText(holidayError)); }
-  }
 
   async function importStocksFile(file) {
     if (!file || !workspace) return;
@@ -529,11 +494,10 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
   if (workspace) {
     const isTodayWorkspace = workspace.tradingDate === liveDate;
     const isPastWorkspace = workspace.tradingDate < liveDate;
-    const workspaceName = isTodayWorkspace && ["Tomorrow's Stocks", "Next Trading Day's Stocks", "Today's Stocks"].includes(workspace.name)
-      ? "Today's Stocks"
-      : workspace.tradingDate > liveDate && ["Tomorrow's Stocks", "Next Trading Day's Stocks"].includes(workspace.name)
-        ? "Next Trading Day's Stocks"
-        : workspace.name;
+    const standardPlanName = ["Tomorrow's Stocks", "Next Trading Day's Stocks", "Today's Stocks"].includes(workspace.name);
+    const workspaceName = standardPlanName
+      ? isTodayWorkspace ? "Today's Stocks" : workspace.tradingDate > liveDate ? "Next Trading Day's Stocks" : 'Past Session Stocks'
+      : workspace.name;
     const linkedTrades = trades.filter(trade => String(trade.watchlistId || '') === String(workspace._id));
     const closedTrades = linkedTrades.filter(trade => trade.status === 'Closed');
     const linkedPnl = closedTrades.reduce((total, trade) => {
@@ -546,10 +510,10 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
       <div className="watchlist-workspace">
         <div className="watchlist-workspace-toolbar">
           <button className="btn subtle" type="button" onClick={() => { setWorkspace(null); setShowLibrary(false); }}><ArrowLeft size={16}/> All watchlists</button>
-          <button className="text-btn" type="button" onClick={() => createShare('watchlist', workspace)} disabled={shareBusy}><Share2 size={15}/> Share watchlist</button><button className="text-btn" type="button" onClick={onOpenLibrary}><BookOpen size={15}/> Stock Library</button>
+          <button className="text-btn" type="button" onClick={onOpenLibrary}><BookOpen size={15}/> Stock Library</button>
         </div>
         <div className="watchlist-workspace-heading">
-          <div><div className="eyebrow">{workspace.tradingType} · {workspace.day}</div><h1>{workspaceName}</h1><p><CalendarDays size={15}/>{displayDate(workspace.tradingDate, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>{workspace.description && <span>{workspace.description}</span>}</div>
+          <div><div className="eyebrow">{workspace.tradingType} · {workspace.day}</div><h1>{workspaceName}</h1><div className="watchlist-workspace-dates"><span><CalendarDays size={14}/><b>Traded on</b> {displayDate(workspace.tradingDate, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span><span><Clock3 size={14}/><b>Created on</b> {displayCreatedDate(workspace.createdAt)}</span></div>{workspace.description && <span>{workspace.description}</span>}</div>
           <div className="watchlist-workspace-total"><strong>{items.length}</strong><span>STOCKS</span></div>
         </div>
         {isTodayWorkspace && <section className="panel daily-result-lock"><div><b>Today's stocks — result entry only</b><p>This list was prepared earlier. You cannot add, edit or remove stocks today. Mark each one as Win, Loss or No Trade.</p></div><span className="pill locked-pill">LOCKED FOR EDITING</span></section>}
@@ -585,8 +549,7 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
   const statusCounts = STOCK_STATUSES.map(status => ({ status, count: watchlists.reduce((total, list) => total + (list.statuses || []).filter(value => value === status).length, 0) }));
   return (
     <div className="watchlist-dashboard">
-      <div className="page-head"><div><div className="eyebrow">DATE-WISE WORKSPACES</div><h1>Watchlists</h1><p>Today is {displayDate(liveDate, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}. Plan the next trading day, then record only the result on the trading date. The next session is {displayDate(nextTradingDate(liveDate, marketDays.filter(day => day.isHoliday).map(day => day.date)), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.</p></div><div className="watchlist-header-actions"><button className="btn primary" type="button" disabled={saving} onClick={createTomorrowWatchlist}><CalendarPlus size={17}/> Add Stock for Next Trading Day</button><button className="btn subtle" type="button" onClick={() => setShowCreate(value => !value)}><Plus size={17}/>{showCreate ? 'Close form' : 'Create Watchlist'}</button></div></div>
-      <section className="panel share-holiday-tools"><div><b><Share2 size={15}/> Share your trading records</b><p>Create a read-only link for your day, week or month. Anyone with the link can view that snapshot.</p><div className="share-controls"><select value={shareScope} onChange={event => setShareScope(event.target.value)}><option value="day">Today</option><option value="week">This week</option><option value="month">This month</option></select><button className="btn subtle" type="button" disabled={shareBusy} onClick={() => createShare(shareScope)}>{shareBusy ? 'Creating link…' : 'Create share link'}</button></div></div><div><b><CalendarOff size={15}/> Market holiday calendar</b><p>Weekends are skipped automatically. Mark an extra exchange holiday here.</p><div className="share-controls"><input type="date" value={holidayDate} onChange={event => setHolidayDate(event.target.value)}/><button className="btn subtle" type="button" onClick={toggleMarketHoliday}>{marketDays.some(day => day.date === holidayDate && day.isHoliday) ? 'Remove holiday' : 'Mark as holiday'}</button></div></div></section>
+      <div className="page-head"><div><div className="eyebrow">DATE-WISE WORKSPACES</div><h1>Watchlists</h1><p>Plan stocks today for the next trading session. Each plan shows when it was created and the day it is for. The next session is {displayDate(nextTradingDate(liveDate, marketDays.filter(day => day.isHoliday).map(day => day.date)), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.</p></div><div className="watchlist-header-actions"><button className="btn subtle" type="button" onClick={() => setShowCreate(value => !value)}><Plus size={17}/>{showCreate ? 'Close form' : 'Create Watchlist'}</button></div></div>
       <section className="panel today-stocks-panel" id="today-stocks">
         <div className="panel-head"><div><div className="eyebrow">LIVE DATE SYNC · {dayForDate(liveDate).toUpperCase()}</div><h3>Today's Stocks</h3><p>Stocks planned for today appear here automatically when the date changes.</p></div><button className="btn subtle" type="button" onClick={exportDailyResults}><Download size={15}/> Export all results</button></div>
         {todayItems.length > 0 && <div className="today-result-counts"><span><b>{todayItems.filter(item => item.outcome === 'Win').length}</b> Wins</span><span><b>{todayItems.filter(item => item.outcome === 'Loss').length}</b> Losses</span><span><b>{todayItems.filter(item => item.outcome === 'No Trade').length}</b> No Trade</span><span><b>{todayItems.filter(item => !item.outcome || item.outcome === 'Pending').length}</b> Pending</span></div>}

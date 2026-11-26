@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { LayoutDashboard, ListPlus, CandlestickChart, History, CalendarDays, CalendarOff, ChartNoAxesCombined, BookOpen, Settings, Search, Plus, Download, Upload, Moon, Sun, Menu, X, ChevronDown, Trash2, Pencil, Eye, TrendingUp, TrendingDown, Wallet, Target, ShieldCheck, CircleHelp, LogOut, FileSpreadsheet, Filter, Check, AlertTriangle, Bot, Send, LockKeyhole, ArrowUpRight, Clock3, Activity } from 'lucide-react';
+import { LayoutDashboard, ListPlus, CandlestickChart, History, CalendarDays, CalendarOff, ChartNoAxesCombined, BookOpen, Settings, Search, Plus, Download, Upload, Moon, Sun, Menu, X, ChevronDown, ChevronLeft, ChevronRight, Trash2, Pencil, Eye, TrendingUp, TrendingDown, Wallet, Target, ShieldCheck, CircleHelp, LogOut, FileSpreadsheet, Filter, Check, AlertTriangle, Bot, Send, LockKeyhole, ArrowUpRight, Clock3, Activity, Camera, KeyRound, Save } from 'lucide-react';
 import { api } from './services/api.js';
 import Modal from './components/Modal.jsx';
 import WatchlistDashboard from './features/watchlist/WatchlistDashboard.jsx';
@@ -16,6 +16,83 @@ const seed = {
   watchlists: [], trades: [], strategies: ['Breakout','Pullback','Reversal','Support / Resistance','Other'],
   profile: {name:'Trader', email:'local@record.app'}
 };
+function lifetimeMetrics(trades, stocks) {
+  const closedTrades = trades.filter(trade => trade.status === 'Closed');
+  let net = 0, wins = 0, losses = 0, decided = 0;
+  for (const trade of closedTrades) {
+    const result = pnl(trade);
+    net += result;
+    decided += 1;
+    if (result > 0) wins += 1;
+    else if (result < 0) losses += 1;
+  }
+  for (const stock of stocks) {
+    if (!['Win', 'Loss'].includes(stock.outcome)) continue;
+    const linkedTrade = closedTrades.some(trade => planMatchesTrade(stock, trade));
+    if (linkedTrade) continue;
+    decided += 1;
+    const result = calculateRecordedStockPnl(stock);
+    if (result !== null) {
+      net += result;
+      if (result > 0) wins += 1;
+      else if (result < 0) losses += 1;
+    } else if (stock.outcome === 'Win') wins += 1;
+    else losses += 1;
+  }
+  return { net, wins, losses, winRate: decided ? wins / decided * 100 : 0 };
+}
+function planMatchesTrade(stock, trade) {
+  if (stock._id && trade.watchlistItemId && String(stock._id) === String(trade.watchlistItemId)) return true;
+  if (String(stock.symbol || '').toUpperCase() !== String(trade.symbol || '').toUpperCase()) return false;
+  if (stock.watchlistId && trade.watchlistId && String(stock.watchlistId) !== String(trade.watchlistId)) return false;
+  const date = stock.date || stock.tradingDate;
+  return !date || trade.date === date || trade.exitDate === date;
+}
+const keyDate = date => new Date(`${date}T12:00:00.000Z`);
+const dateKey = date => date.toISOString().slice(0, 10);
+function periodRange(period, anchor) {
+  const current = keyDate(anchor);
+  if (period === 'month') {
+    const start = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), 1, 12));
+    const end = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth() + 1, 0, 12));
+    return { start: dateKey(start), end: dateKey(end) };
+  }
+  const start = new Date(current);
+  start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
+  const end = new Date(start);
+  end.setUTCDate(end.getUTCDate() + 6);
+  return { start: dateKey(start), end: dateKey(end) };
+}
+function shiftPeriod(period, anchor, amount) {
+  const next = keyDate(anchor);
+  if (period === 'month') {
+    const day = next.getUTCDate();
+    next.setUTCDate(1);
+    next.setUTCMonth(next.getUTCMonth() + amount);
+    const lastDay = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
+    next.setUTCDate(Math.min(day, lastDay));
+  } else next.setUTCDate(next.getUTCDate() + amount * 7);
+  return dateKey(next);
+}
+function rangePerformance(trades, stocks, { start, end }) {
+  const closed = trades.filter(trade => trade.status === 'Closed' && (trade.exitDate || trade.date) >= start && (trade.exitDate || trade.date) <= end);
+  let net = 0, wins = 0, losses = 0, neutral = 0, noTrades = 0;
+  for (const trade of closed) {
+    const result = pnl(trade); net += result;
+    if (result > 0) wins += 1; else if (result < 0) losses += 1; else neutral += 1;
+  }
+  for (const stock of stocks) {
+    const date = stock.date || stock.tradingDate;
+    if (!date || date < start || date > end || !['Win', 'Loss', 'No Trade'].includes(stock.outcome)) continue;
+    if (trades.some(trade => trade.status === 'Closed' && planMatchesTrade(stock, trade))) continue;
+    if (stock.outcome === 'No Trade') { noTrades += 1; continue; }
+    const result = calculateRecordedStockPnl(stock);
+    if (result === null) { if (stock.outcome === 'Win') wins += 1; else losses += 1; }
+    else { net += result; if (result > 0) wins += 1; else if (result < 0) losses += 1; else neutral += 1; }
+  }
+  const totalTrades = wins + losses + neutral;
+  return { totalTrades, wins, losses, neutral, noTrades, net, winRate: totalTrades ? wins / totalTrades * 100 : 0 };
+}
 function load(){ try { return {...seed,...JSON.parse(localStorage.getItem('record-data')||'{}')}; } catch { return seed; } }
 const navGroups = [
   ['WORKSPACE', [['Dashboard',LayoutDashboard],['Watchlists',ListPlus]]],
@@ -25,23 +102,38 @@ function App(){
  const [db,setDb]=useState(seed), [page,setPage]=useState('Dashboard'), [query,setQuery]=useState(''), [dark,setDark]=useState(()=>localStorage.getItem('record-theme')!=='light'), [mobile,setMobile]=useState(false), [modal,setModal]=useState(null), [editing,setEditing]=useState(null), [notice,setNotice]=useState(''), [watchlistAction,setWatchlistAction]=useState(null), [marketDate,setMarketDate]=useState(indiaDate()), [historyDate,setHistoryDate]=useState(indiaDate());
  const [month,setMonth]=useState(today().slice(0,7));
  const [token,setToken]=useState(localStorage.getItem('record-token')||''),[authReady,setAuthReady]=useState(false),[user,setUser]=useState(null),[syncError,setSyncError]=useState('');
- useEffect(()=>{let active=true;(async()=>{if(!token){setAuthReady(true);return;}try{const me=await api('/me');const remote=await api('/data');if(!active)return;setUser(me.user);setDb({...seed,...remote.data,profile:{...remote.data.profile,...me.user}});setAuthReady(true);}catch(e){localStorage.removeItem('record-token');setToken('');setUser(null);setAuthReady(true);}})();return()=>{active=false};},[token]);
+ useEffect(()=>{let active=true;(async()=>{if(!token){setAuthReady(true);return;}try{const me=await api('/me');const remote=await api('/data');if(!active)return;setUser(me.user);const {avatarDataUrl,...accountProfile}=me.user;setDb({...seed,...remote.data,profile:{...remote.data.profile,...accountProfile}});setAuthReady(true);}catch(e){localStorage.removeItem('record-token');setToken('');setUser(null);setAuthReady(true);}})();return()=>{active=false};},[token]);
  useEffect(()=>{const timer=window.setInterval(()=>{const next=indiaDate();setMarketDate(current=>current===next?current:next);},30000);return()=>window.clearInterval(timer);},[]);
  useEffect(()=>{localStorage.setItem('record-theme',dark?'dark':'light');},[dark]);
  useEffect(()=>setHistoryDate(marketDate),[marketDate]);
  useEffect(()=>{if(!token||!authReady)return;const t=setTimeout(()=>{api('/data',{method:'PUT',body:JSON.stringify({data:db})}).then(()=>setSyncError('')).catch(e=>setSyncError(e.message));},500);return()=>clearTimeout(t);},[db,token,authReady]);
  useEffect(()=>{if(notice){const t=setTimeout(()=>setNotice(''),2600);return()=>clearTimeout(t)}},[notice]);
  function signOut(){localStorage.removeItem('record-token');setToken('');setUser(null);setDb(seed);setPage('Dashboard');setAuthReady(true);}
+ function onUserUpdated(updated){setUser(updated);const {avatarDataUrl,...accountProfile}=updated;setDb(current=>({...current,profile:{...current.profile,...accountProfile}}));}
  function onAuthenticated(result){localStorage.setItem('record-token',result.token);setUser(result.user);setToken(result.token);setAuthReady(false);}
- if(!authReady)return <div className="auth-screen"><div className="auth-card"><div className="brand-mark">R</div><h2>Loading your RECORD</h2><p>Connecting securely to your private workspace…</p></div></div>;
+ if(!authReady)return <div className="auth-screen"><div className="auth-card"><div className="loading-brand"><span className="brand-mark">R</span><i className="loading-ring"/></div><h2>Loading your RECORD</h2><p>Preparing your trading workspace…</p></div></div>;
  if(!token)return <AuthScreen onAuthenticated={onAuthenticated}/>;
-  const closed=db.trades.filter(t=>t.status==='Closed'), open=db.trades.filter(t=>t.status==='Open');
+  const open=db.trades.filter(t=>t.status==='Open');
   const todayOpen=open.filter(trade=>tradeDate(trade)===marketDate), earlierOpen=open.filter(trade=>tradeDate(trade)!==marketDate);
- const total=closed.reduce((a,t)=>a+pnl(t),0), wins=closed.filter(t=>pnl(t)>0).length, losses=closed.filter(t=>pnl(t)<0).length;
- const winRate=closed.length?wins/closed.length*100:0;
  const update=(key,value)=>setDb(d=>({...d,[key]:value}));
  function addWatch(item){if(modal?.editId){update('watchlists',db.watchlists.map(w=>w.id===modal.editId?{...w,...item}:w));setNotice('Watchlist idea updated');}else{update('watchlists',[{...item,id:id(),createdAt:new Date().toISOString(),status:'Planned'},...db.watchlists]);setNotice('Stock saved for that date');}setModal(null);}
-  function saveTrade(item){const now=new Date(),time=indiaTime(now),wasClosed=editing?.status==='Closed';const trade={...item,stockName:item.stockName||item.symbol,entryTime:item.entryTime||time,entryAt:editing?.entryAt||now.toISOString(),...(item.status==='Closed'?{exitDate:item.exitDate||marketDate,exitTime:item.exitTime||editing?.exitTime||(editing?'':time),exitAt:wasClosed?(editing?.exitAt||null):now.toISOString()}:{exit:'',exitTime:'',exitAt:null})};if(editing){update('trades',db.trades.map(t=>t.id===editing.id?{...t,...trade}:t));}else{update('trades',[{...trade,id:id(),createdAt:now.toISOString()},...db.trades]);}if(item.watchlistItemId&&item.watchlistId){api(`/watchlists/${item.watchlistId}/items/${item.watchlistItemId}`,{method:'PUT',body:JSON.stringify({status:'Trade Taken'})}).then(()=>window.dispatchEvent(new Event('record:watchlists-refresh'))).catch(e=>setNotice(`Trade saved; watchlist status could not sync: ${e.message}`));}else if(item.watchlistId){update('watchlists',db.watchlists.map(w=>w.id===item.watchlistId?{...w,status:'Executed'}:w));}setModal(null);setEditing(null);setNotice('Trade saved successfully');}
+  function saveTrade(item){
+    const now=new Date(),time=indiaTime(now),wasClosed=editing?.status==='Closed';
+    const trade={...item,stockName:item.stockName||item.symbol,entryTime:item.entryTime||time,entryAt:editing?.entryAt||now.toISOString(),...(item.status==='Closed'?{exitDate:item.exitDate||marketDate,exitTime:item.exitTime||editing?.exitTime||(editing?'':time),exitAt:wasClosed?(editing?.exitAt||null):now.toISOString()}:{exit:'',exitTime:'',exitAt:null})};
+    if(editing){update('trades',db.trades.map(t=>t.id===editing.id?{...t,...trade}:t));}
+    else{update('trades',[{...trade,id:id(),createdAt:now.toISOString()},...db.trades]);}
+    if(item.watchlistItemId&&item.watchlistId){
+      api(`/watchlists/${item.watchlistId}/items/${item.watchlistItemId}`,{method:'PUT',body:JSON.stringify({status:'Trade Taken'})}).then(()=>window.dispatchEvent(new Event('record:watchlists-refresh'))).catch(e=>setNotice(`Trade saved; watchlist status could not sync: ${e.message}`));
+      if(item.status==='Closed'&&trade.exitDate===marketDate){
+        const net=pnl(trade),outcome=net>0?'Win':net<0?'Loss':'No Trade';
+        const resultBody=outcome==='No Trade'?{outcome}:{outcome,actualEntry:Number(trade.entry),actualExit:Number(trade.exit),actualQuantity:Number(trade.quantity),actualDirection:trade.direction==='Short'?'Sell':'Buy',actualCharges:Number(trade.charges||0)};
+        api(`/watchlists/${item.watchlistId}/items/${item.watchlistItemId}/outcome`,{method:'PUT',body:JSON.stringify(resultBody)})
+          .then(()=>window.dispatchEvent(new Event('record:watchlists-refresh')))
+          .catch(e=>setNotice(`Trade saved; daily stock result could not sync: ${e.message}`));
+      }
+    }else if(item.watchlistId){update('watchlists',db.watchlists.map(w=>w.id===item.watchlistId?{...w,status:'Executed'}:w));}
+    setModal(null);setEditing(null);setNotice('Trade saved successfully');
+  }
  function changeWatch(idv,patch){update('watchlists',db.watchlists.map(w=>w.id===idv?{...w,...patch}:w));}
  function openWatchlistAction(action){setWatchlistAction({action,requestId:id()});setPage('Watchlists');}
  function removeWatch(idv){if(confirm('Delete this planned stock?'))update('watchlists',db.watchlists.filter(w=>w.id!==idv));}
@@ -55,26 +147,27 @@ function App(){
  return <div className={dark?'app dark':'app light'}>
   <aside className={'sidebar '+(mobile?'show':'')}>
    <div className="brand"><button type="button" className="brand-home" aria-label="Go to Dashboard" onClick={()=>{setPage('Dashboard');setMobile(false);}}><span className="brand-mark">R</span><span><b>RECORD</b><small>TRADING JOURNAL</small></span></button><button className="icon-btn close-nav" onClick={()=>setMobile(false)}><X size={18}/></button></div>
-   <div className="workspace"><span className="avatar">{(user?.name||'T').slice(0,1).toUpperCase()}</span><div><b>{user?.name||'Personal Workspace'}</b><small>Private cloud workspace</small></div><ShieldCheck size={15}/></div>
+   <div className="workspace"><UserAvatar user={user}/><div><b>{user?.name||'Personal Workspace'}</b><small>Trading account</small></div><ShieldCheck size={15}/></div>
    <nav>{navGroups.map(([groupLabel,items]) => <div className="nav-group" key={groupLabel}>
      <div className="nav-label">{groupLabel}</div>
       {items.map(([label,Icon]) => <button key={label} className={page===label?'nav-item active':'nav-item'} onClick={()=>{setPage(label);setMobile(false)}}><Icon size={18}/><span>{label}</span>{label==='Open Trades'&&todayOpen.length>0&&<em>{todayOpen.length}</em>}</button>)}
    </div>)}</nav>
-   <div className="sidebar-bottom"><div className="storage-note"><ShieldCheck size={17}/><div><b>Private cloud sync</b><small>Account-owned database</small></div></div><div className="profile"><span className="avatar">{(user?.name||'T').slice(0,1).toUpperCase()}</span><div><b>{user?.name||'Trader'}</b><small>{user?.email}</small></div><button className="icon-btn" title="Sign out" onClick={signOut}><LogOut size={17}/></button></div></div>
+   <div className="sidebar-bottom"><div className="sidebar-account"><div className="nav-label">ACCOUNT</div><button className={page==='Account Settings'?'nav-item active':'nav-item'} type="button" onClick={()=>{setPage('Account Settings');setMobile(false);}}><Settings size={18}/><span>Settings</span></button></div><div className="profile"><UserAvatar user={user}/><div><b>{user?.name||'Trader'}</b><small>{user?.email}</small></div><button className="icon-btn" title="Sign out" onClick={signOut}><LogOut size={17}/></button></div></div>
   </aside>
   {mobile&&<div className="scrim" onClick={()=>setMobile(false)}></div>}
   <main className="main">
-   <header className="topbar"><div className="top-left"><button className="icon-btn menu-btn" onClick={()=>setMobile(true)} aria-label="Open navigation"><Menu/></button><div className="portfolio-heading"><span className="portfolio-logo">R</span><div><b>{firstName(user?.name)} Portfolio</b><small>{page==='Dashboard'?'Your trading overview':page}</small></div></div></div><div className="top-actions"><button className="icon-btn theme-toggle" onClick={()=>setDark(!dark)} title={dark?'Switch to light mode':'Switch to dark mode'} aria-label={dark?'Switch to light mode':'Switch to dark mode'}>{dark?<Sun size={18}/>:<Moon size={18}/>}</button><button className="btn subtle signout-btn" onClick={signOut}><LogOut size={15}/> Sign out</button><span className="top-avatar">{(user?.name||'T').slice(0,1).toUpperCase()}</span></div></header>
+   <header className="topbar"><div className="top-left"><button className="icon-btn menu-btn" onClick={()=>setMobile(true)} aria-label="Open navigation"><Menu/></button><div className="portfolio-heading"><span className="portfolio-logo">R</span><div><b>{firstName(user?.name)} Portfolio</b><small>{page==='Dashboard'?'Your trading overview':page}</small></div></div></div><div className="top-actions"><button className="icon-btn theme-toggle" onClick={()=>setDark(!dark)} title={dark?'Switch to light mode':'Switch to dark mode'} aria-label={dark?'Switch to light mode':'Switch to dark mode'}>{dark?<Sun size={18}/>:<Moon size={18}/>}</button><button className="btn subtle signout-btn" onClick={signOut}><LogOut size={15}/> Sign out</button><UserAvatar user={user} className="top-avatar"/></div></header>
    <div className="content">
-    {page==='Dashboard'&&<Dashboard total={total} wins={wins} losses={losses} winRate={winRate} trades={db.trades} date={marketDate} onWatchlistAction={openWatchlistAction}/>}
+    {page==='Dashboard'&&<Dashboard trades={db.trades} date={marketDate} onWatchlistAction={openWatchlistAction} onManageHolidays={()=>setPage('Holidays')}/>}
     {page==='Watchlists'&&<WatchlistDashboard pro={true} strategies={db.strategies||[]} trades={db.trades} onRecordTrade={executeWatchlistItem} onOpenLibrary={()=>setPage('Stock Library')} initialAction={watchlistAction} onActionHandled={()=>setWatchlistAction(null)}/>}
     {page==='Stock Library'&&<StockLibraryPage pro={true}/>}
-    {page==='Open Trades'&&<Trades rows={todayOpen} earlierRows={earlierOpen} date={marketDate} setEditing={setEditing} setModal={setModal} totalOpen={todayOpen.length}/>}
+    {page==='Open Trades'&&<OpenTradesPage rows={todayOpen} earlierRows={earlierOpen} date={marketDate} setEditing={setEditing} setModal={setModal} totalOpen={todayOpen.length} onOpenTodayStocks={()=>openWatchlistAction('today')}/>}
     {page==='Trade History'&&<HistoryPage allRows={db.trades} date={historyDate} setDate={setHistoryDate} query={query} setQuery={setQuery} setEditing={setEditing} setModal={setModal}/>}
     {page==='Calendar'&&<CalendarPage db={db} month={month} setMonth={setMonth} basic={false}/>}
     {page==='Holidays'&&<HolidayCalendarPage/>}
+    {page==='Account Settings'&&<AccountSettingsPage user={user} onUserUpdated={onUserUpdated}/>}
    </div>
-    <footer>RECORD <span>•</span> Private trading journal <span>•</span> {syncError?`Sync issue: ${syncError}`:'Cloud sync enabled'}</footer>
+    <footer>RECORD <span>•</span> Private trading journal <span>•</span> {syncError?`Save issue: ${syncError}`:'Your account is up to date'}</footer>
   </main>
   {modal?.type==='watch'&&<WatchModal onClose={()=>setModal(null)} onSave={addWatch} strategies={db.strategies} initial={modal.prefill}/>}
   {modal?.type==='trade'&&<TradeModal onClose={()=>{setModal(null);setEditing(null)}} onSave={saveTrade} initial={editing||modal.prefill||null} strategies={db.strategies}/>}
@@ -82,6 +175,63 @@ function App(){
  </div>
 }
 export default App;
+function UserAvatar({user,className='avatar'}){
+ return <span className={className}>{user?.avatarDataUrl?<img src={user.avatarDataUrl} alt=""/>:(user?.name||'T').slice(0,1).toUpperCase()}</span>;
+}
+function AccountSettingsPage({user,onUserUpdated}){
+ const [name,setName]=useState(user?.name||'');
+ const [photo,setPhoto]=useState(user?.avatarDataUrl||'');
+ const [photoBusy,setPhotoBusy]=useState(false),[profileBusy,setProfileBusy]=useState(false),[passwordBusy,setPasswordBusy]=useState(false);
+ const [currentPassword,setCurrentPassword]=useState(''),[newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState('');
+ const [error,setError]=useState(''),[message,setMessage]=useState('');
+ useEffect(()=>{setName(user?.name||'');setPhoto(user?.avatarDataUrl||'');},[user?.name,user?.avatarDataUrl]);
+ async function choosePhoto(file){
+  if(!file)return;
+  setError('');setMessage('');
+  if(!file.type.startsWith('image/')){setError('Choose an image file.');return;}
+  if(file.size>10*1024*1024){setError('Choose an image smaller than 10 MB.');return;}
+  setPhotoBusy(true);const url=URL.createObjectURL(file);
+  try{
+   const image=new Image();const loaded=new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(new Error('Could not read this photo.'));});image.src=url;if(image.decode)await image.decode();else await loaded;
+   const scale=Math.min(1,512/Math.max(image.naturalWidth,image.naturalHeight));
+   const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+   canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+   let data=canvas.toDataURL('image/webp',0.78);
+   if(data.length>1150000)data=canvas.toDataURL('image/jpeg',0.62);
+   if(data.length>1200000)throw new Error('This photo is too detailed to save. Choose a smaller image.');
+   setPhoto(data);
+  }catch(photoError){setError(photoError.message||'Could not read this photo.');}
+  finally{URL.revokeObjectURL(url);setPhotoBusy(false);}
+ }
+ async function saveProfile(event){
+  event.preventDefault();setProfileBusy(true);setError('');setMessage('');
+  try{const result=await api('/me',{method:'PATCH',body:JSON.stringify({name,avatarDataUrl:photo})});onUserUpdated(result.user);setMessage('Profile updated.');}
+  catch(saveError){setError(saveError.message||'Could not update your profile.');}
+  finally{setProfileBusy(false);}
+ }
+ async function updatePassword(event){
+  event.preventDefault();setError('');setMessage('');
+  if(newPassword!==confirmPassword){setError('The new passwords do not match.');return;}
+  setPasswordBusy(true);
+  try{const result=await api('/me/password',{method:'POST',body:JSON.stringify({currentPassword,newPassword})});setCurrentPassword('');setNewPassword('');setConfirmPassword('');setMessage(result.message||'Password updated.');}
+  catch(passwordError){setError(passwordError.message||'Could not update your password.');}
+  finally{setPasswordBusy(false);}
+ }
+ return <div className="account-settings-page">
+  <Header eyebrow="ACCOUNT" title="Settings" sub="Manage the profile details and sign-in security for your RECORD account."/>
+  {error&&<div className="watchlist-error" role="alert">{error}</div>}{message&&<div className="settings-success" role="status">{message}</div>}
+  <form className="panel settings-card account-profile-card" onSubmit={saveProfile}>
+   <div className="settings-card-heading"><div><span className="eyebrow">PROFILE</span><h2>Personal details</h2><p>Keep your portfolio name and profile photo up to date.</p></div></div>
+   <div className="account-profile-layout"><div className="account-photo-control"><UserAvatar user={{...user,name,avatarDataUrl:photo}} className="account-photo-preview"/><label className="btn subtle account-photo-button"><Camera size={16}/>{photoBusy?'Preparing photo…':'Change photo'}<input type="file" accept="image/*" disabled={photoBusy} onChange={event=>{choosePhoto(event.target.files?.[0]);event.target.value='';}}/></label>{photo&&<button className="text-btn" type="button" onClick={()=>setPhoto('')}>Remove photo</button>}</div><div className="account-profile-fields"><label>Full name<input required maxLength="80" value={name} onChange={event=>setName(event.target.value)}/></label><label>Email address<input value={user?.email||''} readOnly/><small>Email address is read-only.</small></label><label>Account ID<input value={user?.accountNumber||'—'} readOnly/></label></div></div>
+   <div className="settings-save-row"><span>Your profile photo is resized before it is saved to your account.</span><button className="btn primary" disabled={profileBusy||photoBusy||!name.trim()}><Save size={16}/>{profileBusy?'Saving…':'Save profile'}</button></div>
+  </form>
+  <form className="panel settings-card account-password-card" onSubmit={updatePassword}>
+   <div className="settings-card-heading"><div><span className="eyebrow">SECURITY</span><h2>Change password</h2><p>Confirm your current password before setting a new one.</p></div><span className="settings-security-icon"><KeyRound size={19}/></span></div>
+   <div className="account-password-fields"><label>Current password<input type="password" autoComplete="current-password" required value={currentPassword} onChange={event=>setCurrentPassword(event.target.value)}/></label><label>New password<input type="password" autoComplete="new-password" minLength="8" required value={newPassword} onChange={event=>setNewPassword(event.target.value)}/></label><label>Confirm new password<input type="password" autoComplete="new-password" minLength="8" required value={confirmPassword} onChange={event=>setConfirmPassword(event.target.value)}/></label></div>
+   <div className="settings-save-row"><span>Use at least 8 characters.</span><button className="btn primary" disabled={passwordBusy}><KeyRound size={16}/>{passwordBusy?'Updating…':'Update password'}</button></div>
+  </form>
+ </div>;
+}
 function AuthScreen({onAuthenticated}){
  const [mode,setMode]=useState('login'),[step,setStep]=useState('details'),[name,setName]=useState(''),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[code,setCode]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
  async function submit(e){e.preventDefault();setBusy(true);setError('');setMessage('');try{
@@ -100,26 +250,32 @@ function AuthScreen({onAuthenticated}){
  <div className="auth-bottom">{step!=='details'?<button className="auth-link" onClick={()=>{setStep('details');setCode('');setError('');}}>← Back</button>:mode==='login'?<span>New to RECORD? <button className="auth-link" onClick={()=>changeMode('signup')}>Create account</button></span>:<span>Already have an account? <button className="auth-link" onClick={()=>changeMode('login')}>Log in</button></span>}</div><div className="auth-secure"><LockKeyhole size={14}/> Passwords are securely hashed. Email OTP is required for new account verification.</div></div></div>
 }
 function Header({eyebrow,title,sub,action}){return <div className="page-head"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{sub}</p></div>{action}</div>}
-function Stat({label,value,sub,icon:Icon,tone='neutral'}){return <div className="stat-card"><div className="stat-top"><span>{label}</span><span className={'stat-icon '+tone}><Icon size={18}/></span></div><strong>{value}</strong><small>{sub}</small></div>}
-function Dashboard({total,wins,losses,winRate,trades,date,onWatchlistAction}){
+function Stat({label,value,sub,icon:Icon,tone='neutral',onClick}){const Tag=onClick?'button':'div';return <Tag className={`stat-card ${onClick?'interactive-stat':''}`} onClick={onClick} type={onClick?'button':undefined} aria-haspopup={onClick?'dialog':undefined}><div className="stat-top"><span>{label}</span><span className={'stat-icon '+tone}><Icon size={18}/></span></div><strong>{value}</strong><small>{sub}</small>{onClick&&<span className="stat-action-hint">View weekly & monthly results</span>}</Tag>}
+function Dashboard({trades,date,onWatchlistAction,onManageHolidays}){
  const [todayCounts,setTodayCounts]=useState({planned:0,pending:0});
  const [nextSession,setNextSession]=useState('');
+ const [plannedStocks,setPlannedStocks]=useState([]);
+ const [historyLoading,setHistoryLoading]=useState(true);
+ const [showPnlBreakdown,setShowPnlBreakdown]=useState(false);
+ const lifetime=useMemo(()=>lifetimeMetrics(trades,plannedStocks),[trades,plannedStocks]);
  useEffect(()=>{
   let active=true;
   const loadToday=async()=>{
+   setHistoryLoading(true);
    try{
     const today=indiaDate();
-    const {watchlists=[]}=await api('/watchlists');
-    const lists=watchlists.filter(list=>list.tradingDate===today);
-    const details=await Promise.all(lists.map(list=>api(`/watchlists/${list._id}`)));
-    const items=details.flatMap(result=>result.items||[]);
-    if(active)setTodayCounts({planned:items.length,pending:items.filter(item=>!item.outcome||item.outcome==='Pending').length});
-   }catch{if(active)setTodayCounts({planned:0,pending:0});}
+    const {watchlists=[]}=await api('/watchlist-backup');
+    const items=watchlists.flatMap(list=>(list.items||[]).map(item=>({...item,watchlistId:list._id,date:list.tradingDate,tradingDate:list.tradingDate})));
+    if(active)setPlannedStocks(items);
+    const todayItems=items.filter(item=>item.tradingDate===today);
+    if(active)setTodayCounts({planned:todayItems.length,pending:todayItems.filter(item=>!item.outcome||item.outcome==='Pending').length});
+   }catch{if(active){setTodayCounts({planned:0,pending:0});setPlannedStocks([]);}}
+   finally{if(active)setHistoryLoading(false);}
   };
   loadToday();
   window.addEventListener('record:watchlists-refresh',loadToday);
   return()=>{active=false;window.removeEventListener('record:watchlists-refresh',loadToday);};
- },[]);
+ },[date,trades]);
  useEffect(()=>{
   let active=true;
   const loadNextSession=async()=>{
@@ -134,12 +290,29 @@ function Dashboard({total,wins,losses,winRate,trades,date,onWatchlistAction}){
  },[date]);
  return <div className="record-dashboard">
   <Header eyebrow="YOUR TRADING WORKSPACE" title="Dashboard" sub="A clear view of your performance and plans for the trading day."/>
-  <div className="stat-grid dashboard-stats"><Stat label="Net realized P&L" value={money(total)} sub="Closed trades, after charges" icon={Wallet} tone={total>=0?'green':'red'}/><Stat label="Win rate" value={winRate.toFixed(1)+'%'} sub={`${wins} wins · ${losses} losses`} icon={Target} tone="blue"/></div>
+  <div className="stat-grid dashboard-stats"><Stat label="All-time net realized P&L" value={money(lifetime.net)} sub={historyLoading?'Updating lifetime history…':'All recorded results, after charges'} icon={Wallet} tone={lifetime.net>=0?'green':'red'} onClick={()=>setShowPnlBreakdown(true)}/><Stat label="All-time win rate" value={lifetime.winRate.toFixed(1)+'%'} sub={historyLoading?'Updating lifetime history…':`${lifetime.wins} wins · ${lifetime.losses} losses`} icon={Target} tone="blue"/></div>
   <section className="dashboard-focus-grid" aria-label="Trading day shortcuts">
    <article className="dashboard-action-card plan-card"><div className="dashboard-card-icon"><CalendarDays size={25}/></div><div className="dashboard-card-copy"><span className="eyebrow">PLAN AHEAD</span><h2>Add Stock for Next Trading Day</h2><p>Build your watchlist and get tomorrow’s ideas ready before the market opens.</p><span className="next-session-date"><CalendarDays size={14}/> Next session · {nextSession||displayIndiaDate(nextMarketDate(date))}</span></div><button className="btn primary dashboard-card-button" onClick={()=>onWatchlistAction('tomorrow')}>Add Stocks <ArrowUpRight size={18}/></button></article>
    <article className="dashboard-action-card today-card"><div className="dashboard-card-icon today-icon"><CandlestickChart size={25}/></div><div className="dashboard-card-copy"><span className="eyebrow">TODAY’S SESSION</span><h2>Today’s Stocks</h2><p>Keep track of the stocks planned for today and the results you’ve recorded.</p></div><div className="today-counts"><div><strong>{todayCounts.planned}</strong><span>Planned</span></div><div><strong>{trades.filter(trade=>trade.status==='Closed'&&(trade.exitDate||trade.date)===indiaDate()).length}</strong><span>Completed trades</span></div><div><strong>{todayCounts.pending}</strong><span>Pending</span></div></div><button className="btn subtle dashboard-card-button" onClick={()=>onWatchlistAction('today')}>View Today’s Stocks <ArrowUpRight size={18}/></button></article>
   </section>
+  <section className="dashboard-holiday-shortcut"><div className="holiday-shortcut-icon"><CalendarOff size={18}/></div><div><b>Market holidays</b><span>Mark exchange holidays so next session planning stays accurate.</span></div><button className="btn subtle" type="button" onClick={onManageHolidays}>Manage holidays <ArrowUpRight size={16}/></button></section>
+  {showPnlBreakdown&&<PnlPerformanceDialog trades={trades} stocks={plannedStocks} loading={historyLoading} onClose={()=>setShowPnlBreakdown(false)}/>}
  </div>;
+}
+function PnlPerformanceDialog({trades,stocks,loading,onClose}){
+ const [period,setPeriod]=useState('month'),[anchor,setAnchor]=useState(indiaDate());
+ const range=periodRange(period,anchor),summary=rangePerformance(trades,stocks,range);
+ const label=period==='month'
+  ? new Date(`${anchor}T12:00:00+05:30`).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',month:'long',year:'numeric'})
+  : `${displayIndiaDate(range.start)} – ${displayIndiaDate(range.end)}`;
+ return <Modal title="P&L performance" subtitle="Review results by week or month. All values include saved trades and recorded stock outcomes." onClose={onClose}>
+  {loading?<div className="pnl-loading-state"><i className="loading-ring"/><span>Loading your complete trading history…</span></div>:<div className="pnl-period-dialog">
+   <div className="pnl-period-tabs" role="tablist" aria-label="P&L reporting period"><button type="button" role="tab" aria-selected={period==='week'} className={period==='week'?'active':''} onClick={()=>setPeriod('week')}>Weekly</button><button type="button" role="tab" aria-selected={period==='month'} className={period==='month'?'active':''} onClick={()=>setPeriod('month')}>Monthly</button></div>
+   <div className="pnl-period-navigation"><button className="icon-btn" type="button" aria-label="Previous period" onClick={()=>setAnchor(value=>shiftPeriod(period,value,-1))}><ChevronLeft size={18}/></button><b>{label}</b><button className="icon-btn" type="button" aria-label="Next period" onClick={()=>setAnchor(value=>shiftPeriod(period,value,1))}><ChevronRight size={18}/></button></div>
+   <div className="pnl-period-metrics"><div><span>Total trades</span><b>{summary.totalTrades}</b></div><div className="positive"><span>Wins</span><b>{summary.wins}</b></div><div className="negative"><span>Losses</span><b>{summary.losses}</b></div><div className="neutral-value"><span>No trade</span><b>{summary.noTrades}</b></div><div><span>Neutral</span><b>{summary.neutral}</b></div><div><span>Win rate</span><b>{summary.winRate.toFixed(1)}%</b></div></div>
+   <div className={`pnl-period-net ${summary.net>0?'positive':summary.net<0?'negative':'neutral-value'}`}><span>Net realized P&amp;L</span><strong>{money(summary.net)}</strong></div>
+  </div>}
+ </Modal>;
 }
 function Empty({icon:Icon,title,text}){return <div className="empty"><span><Icon size={22}/></span><b>{title}</b><p>{text}</p></div>}
 const tradeTime = (trade, field) => {
@@ -156,13 +329,37 @@ function OpenTradeRows({rows,showDate=false,setEditing,setModal}) {
  return <div className="table-wrap"><table className="journal-table"><thead><tr>{showDate&&<th>Trade date</th>}<th>Stock</th><th>Position</th><th>Entry</th><th>Quantity / lots</th><th>Stop loss</th><th>Target</th><th>Entry time</th><th>State</th><th>Action</th></tr></thead><tbody>{rows.map(trade=><tr key={trade.id}>{showDate&&<td>{tradeDate(trade)}</td>}<td><b>{trade.stockName||trade.symbol}</b><small className="trade-symbol">{trade.symbol}</small></td><td><span className={`position-chip ${directionLabel(trade).toLowerCase()}`}>{directionLabel(trade)}</span></td><td>{money(trade.entry)}</td><td>{trade.quantity||'—'}</td><td>{trade.sl ? money(trade.sl) : '—'}</td><td>{trade.target ? money(trade.target) : '—'}</td><td><span className="trade-time"><Clock3 size={13}/>{tradeTime(trade,'entryTime')}</span></td><td><span className="trade-state"><i/>Active · Pending exit</span></td><td><button className="mini-action success" onClick={()=>{setEditing(trade);setModal({type:'trade'});}}>Record exit</button></td></tr>)}</tbody></table></div>;
 }
 
-function Trades({rows,earlierRows,date,setEditing,setModal,totalOpen}) {
+function OpenTradesPage({rows,earlierRows,date,setEditing,setModal,totalOpen,onOpenTodayStocks}) {
+ const [planned,setPlanned]=useState([]),[loading,setLoading]=useState(true),[loadError,setLoadError]=useState('');
+ useEffect(()=>{
+  let active=true;
+  const load=async()=>{
+   setLoading(true);setLoadError('');setPlanned([]);
+   try{
+    const {watchlists=[]}=await api('/watchlists');
+    const todayLists=watchlists.filter(list=>list.tradingDate===date);
+    const details=await Promise.all(todayLists.map(list=>api(`/watchlists/${list._id}`)));
+    const items=details.flatMap(result=>(result.items||[]).map(item=>({...item,watchlistId:result.watchlist._id,watchlistName:result.watchlist.name,tradingType:result.watchlist.tradingType})));
+    if(active)setPlanned(items);
+   }catch(error){if(active)setLoadError(error.message||'Could not load today’s planned stocks.');}
+   finally{if(active)setLoading(false);}
+  };
+  load();window.addEventListener('record:watchlists-refresh',load);
+  return()=>{active=false;window.removeEventListener('record:watchlists-refresh',load);};
+ },[date]);
+ const pending=planned.filter(item=>!['Win','Loss','No Trade'].includes(item.outcome));
+ const executed=planned.filter(item=>['Win','Loss','No Trade'].includes(item.outcome));
+ const outcomeTone=value=>value==='Win'?'positive':value==='Loss'?'negative':'neutral-value';
+ const stockRows=(items,done=false)=><div className="open-stock-list">{items.map(item=><article className="open-stock-row" key={item._id}><div className="open-stock-symbol"><b>{item.stockName||item.symbol}</b><small>{item.symbol} · {item.tradingType||'Planned'}</small></div><span className={`result-badge ${(item.outcome||'Pending').toLowerCase().replaceAll(' ','-')}`}>{item.outcome||'Pending'}</span>{done&&<strong className={`open-stock-outcome ${outcomeTone(item.outcome)}`}>{item.outcome}</strong>}</article>)}</div>;
  return <div className="trade-page">
-  <Header eyebrow="LIVE SESSION · ASIA/KOLKATA" title="Open Trades" sub={`Active positions opened on ${date}. Older open positions stay with their original trading date.`} action={<button className="btn primary" onClick={()=>{setEditing(null);setModal({type:'trade'});}}><Plus size={17}/> Record trade</button>}/>
-  <section className="trade-live-summary"><div className="trade-live-icon"><Activity size={20}/></div><div><span>Today’s open positions</span><strong>{totalOpen}</strong></div><small>{totalOpen === 1 ? 'position awaiting an exit' : 'positions awaiting an exit'}</small></section>
-  <section className="panel table-panel journal-table-panel">
-   {rows.length ? <OpenTradeRows rows={rows} setEditing={setEditing} setModal={setModal}/> : <Empty icon={CandlestickChart} title="No active trades today" text="Trades opened today will appear here. Earlier open positions remain separate below."/>}
-  </section>
+  <Header eyebrow="LIVE SESSION · ASIA/KOLKATA" title="Open Trades" sub={`Follow today’s planned stocks until each has a result. Session date: ${date}.`} action={<button className="btn primary" onClick={()=>{setEditing(null);setModal({type:'trade'});}}><Plus size={17}/> Record trade</button>}/>
+  <section className="trade-live-summary"><div className="trade-live-icon"><Activity size={20}/></div><div><span>Today’s open positions</span><strong>{totalOpen}</strong></div><small>{pending.length} stocks pending · {executed.length} completed</small></section>
+  {loadError&&<div className="watchlist-error" role="alert">{loadError}</div>}
+  <div className="open-stock-sections">
+   <section className="panel open-stock-panel"><div className="panel-head"><div><h3>Pending</h3><p>Today’s planned stocks waiting for Win, Loss or No Trade.</p></div><span className="pill">{pending.length}</span></div>{loading?<p className="muted">Loading today’s stocks…</p>:pending.length?stockRows(pending):<Empty icon={CandlestickChart} title="Nothing pending" text="Unmarked stocks planned for today will appear here."/>}<button className="text-btn open-results-link" type="button" onClick={onOpenTodayStocks}>Update today’s stock results <ArrowUpRight size={15}/></button></section>
+   <section className="panel open-stock-panel executed-panel"><div className="panel-head"><div><h3>Executed</h3><p>Stocks marked Win, Loss or No Trade.</p></div><span className="pill">{executed.length}</span></div>{loading?<p className="muted">Loading today’s stocks…</p>:executed.length?stockRows(executed,true):<Empty icon={Check} title="No results recorded" text="Completed stock results will appear here."/>}</section>
+  </div>
+  <section className="panel table-panel journal-table-panel active-positions-panel"><div className="panel-head"><div><h3>Active trade positions</h3><p>Open positions remain here until you record an exit.</p></div><span className="pill">{rows.length} active</span></div>{rows.length?<OpenTradeRows rows={rows} setEditing={setEditing} setModal={setModal}/>:<p className="muted">No active trade positions today.</p>}</section>
   {earlierRows.length>0&&<details className="older-open-panel"><summary><span>Earlier open positions</span><b>{earlierRows.length}</b><small>Original trade dates shown separately</small></summary><div className="panel table-panel journal-table-panel"><OpenTradeRows rows={earlierRows} showDate setEditing={setEditing} setModal={setModal}/></div></details>}
  </div>;
 }
@@ -202,8 +399,8 @@ function HolidayCalendarPage() {
    <section className="panel holiday-calendar-panel">
     <div className="holiday-calendar-header"><div><span className="eyebrow">EXCHANGE DAYS</span><h2>{new Date(year,monthNumber-1,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</h2></div><div><button className="btn subtle" aria-label="Previous month" onClick={()=>shiftMonth(-1)}>‹</button><button className="btn subtle" aria-label="Next month" onClick={()=>shiftMonth(1)}>›</button></div></div>
     <div className="holiday-calendar-grid holiday-weekdays">{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(day=><span key={day}>{day}</span>)}</div>
-    <div className="holiday-calendar-grid">{cells.map((day,index)=>{if(!day)return <span className="holiday-blank" key={`blank-${index}`}/>;const date=`${month}-${String(day).padStart(2,'0')}`,marked=holidayDates.includes(date),isWeekend=(index+1)%7===0||(index+1)%7===6;return <button key={date} type="button" className={`holiday-day ${selected===date?'selected':''} ${marked?'marked':''} ${isWeekend?'weekend':''}`} onClick={()=>setSelected(date)} aria-pressed={selected===date}><b>{day}</b>{marked&&<i/>}</button>;})}</div>
-    <div className="holiday-legend"><span><i className="holiday-mark-dot"/> Marked exchange holiday</span><span><i className="weekend-mark-dot"/> Weekend (skipped automatically)</span></div>
+    <div className="holiday-calendar-grid">{cells.map((day,index)=>{if(!day)return <span className="holiday-blank" key={`blank-${index}`}/>;const date=`${month}-${String(day).padStart(2,'0')}`,marked=holidayDates.includes(date),isWeekend=(index+1)%7===0||(index+1)%7===6;return <button key={date} type="button" className={`holiday-day ${selected===date?'selected':''} ${marked?'marked':''} ${isWeekend?'weekend':'trading-day'}`} onClick={()=>setSelected(date)} aria-pressed={selected===date}><b>{day}</b>{marked&&<i/>}</button>;})}</div>
+    <div className="holiday-legend"><span><i className="trading-mark-dot"/> Trading day</span><span><i className="holiday-mark-dot"/> Weekend or marked holiday</span></div>
    </section>
    <section className="panel holiday-editor"><div className="holiday-editor-icon"><CalendarOff size={21}/></div><div><span className="eyebrow">HOLIDAY OVERRIDE</span><h2>{selectedHoliday?'Remove holiday':'Mark as holiday'}</h2><p>{selectedHoliday?`${displayIndiaDate(selected)} is currently skipped when planning the next trading day.`:`Mark ${displayIndiaDate(selected)} as a non-trading day for your account.`}</p></div><label>Holiday label<input value={selectedHoliday?.note||note} onChange={event=>setNote(event.target.value)} maxLength={200} placeholder="e.g. Exchange holiday"/></label><button className={`btn ${selectedHoliday?'subtle':'primary'}`} disabled={busy||loading} onClick={toggleHoliday}>{busy?'Saving…':selectedHoliday?'Remove holiday':'Mark selected date'}</button><small>Changes sync with Watchlists and are applied to “Add Stock for Next Trading Day”.</small></section>
   </div>
@@ -367,7 +564,7 @@ function CalendarPage({ db, month, setMonth, basic }) {
       <span><i className="calendar-legend-dot green"/> Profit</span>
       <span><i className="calendar-legend-dot red"/> Loss</span>
       <span><i className="calendar-legend-dot neutral"/> Neutral</span>
-      <span><i className="calendar-legend-dot empty"/> No trade / no result</span>
+      <span><i className="calendar-legend-dot no-result"/> No trade / no result</span>
     </div>
     <div className="calendar-layout">
       <section className="panel calendar-panel">

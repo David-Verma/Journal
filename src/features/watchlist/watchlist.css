@@ -34,6 +34,10 @@
 .watchlist-date-icon{width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--border);border-radius:10px;background:var(--panel2);color:var(--blue)}
 .watchlist-card-heading h3{overflow:hidden;margin:0 0 4px;font:700 13px Manrope;text-overflow:ellipsis;white-space:nowrap}
 .watchlist-card-heading span{color:var(--muted);font-size:10px}
+.watchlist-traded-date{display:block;max-width:100%;line-height:1.45}
+.watchlist-traded-date b,.watchlist-created-date b{color:var(--text);font-weight:700}
+.watchlist-created-date{align-items:flex-start!important}
+.watchlist-created-date>span{line-height:1.4}
 .watchlist-card-arrow{flex:none;margin-left:auto;color:var(--muted)}
 .watchlist-card-description{margin:12px 0 0 47px;color:var(--muted);font-size:10px;line-height:1.5}
 .watchlist-card-meta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:15px 0 0 47px;color:var(--muted);font-size:10px}
@@ -65,6 +69,10 @@
 .watchlist-workspace-heading .eyebrow{margin-bottom:8px}
 .watchlist-workspace-heading h1{margin:0;font:800 25px Manrope;letter-spacing:-.5px}
 .watchlist-workspace-heading p{display:flex;align-items:center;gap:7px;margin:9px 0 0;color:var(--muted);font-size:11px}
+.watchlist-workspace-dates{display:grid;gap:7px;margin-top:12px;color:var(--muted);font-size:12px}
+.watchlist-workspace-dates>span{display:flex;align-items:flex-start;gap:7px;line-height:1.45}
+.watchlist-workspace-dates svg{flex:none;margin-top:1px;color:var(--blue)}
+.watchlist-workspace-dates b{color:var(--text)}
 .watchlist-workspace-heading>div>span{display:block;margin-top:8px;color:var(--subtle);font-size:11px}
 .watchlist-workspace-total{min-width:88px;display:grid;justify-items:center;gap:3px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--panel)}
 .watchlist-workspace-total strong{font:800 26px Manrope}
