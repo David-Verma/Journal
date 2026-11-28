@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { BookOpen, Check, Plus, Search, Trash2, X } from 'lucide-react';
 import { api } from '../../services/api.js';
 import { displayDate } from './constants.js';
+import StockAutocomplete from '../../components/StockAutocomplete.jsx';
 
 const messageFor = error => error instanceof Error ? error.message : 'Something went wrong.';
 
@@ -11,6 +12,7 @@ export default function StockLibraryPage({ pro }) {
   const [selected, setSelected] = useState([]);
   const [targetId, setTargetId] = useState('');
   const [symbol, setSymbol] = useState('');
+  const [selectedName, setSelectedName] = useState('');
   const [search, setSearch] = useState('');
   const [bulkText, setBulkText] = useState('');
   const [showBulk, setShowBulk] = useState(false);
@@ -45,6 +47,7 @@ export default function StockLibraryPage({ pro }) {
       const result = await api('/stock-library', { method: 'POST', body: JSON.stringify({ stocks: rows }) });
       setStocks(result.stocks);
       setSymbol('');
+      setSelectedName('');
       setBulkText('');
       symbolRef.current?.focus();
     } catch (addError) {
@@ -61,7 +64,7 @@ export default function StockLibraryPage({ pro }) {
     const hasName = enteredValue.includes(' ');
     await addStocks([{
       symbol: (hasName ? enteredValue.split(/\s+/)[0] : enteredValue).toUpperCase(),
-      stockName: hasName ? enteredValue : ''
+      stockName: selectedName || (hasName ? enteredValue : '')
     }]);
   }
 
@@ -108,7 +111,7 @@ export default function StockLibraryPage({ pro }) {
       <section className="panel library-add-panel">
         <div className="panel-head"><div><h3><BookOpen size={16}/> Save a favourite stock</h3><p>Add it once, then select it for any dated watchlist.</p></div></div>
         <form className="stock-quick-add" onSubmit={submitSingle}>
-          <label className="quick-add-symbol"><span>Stock Symbol / Name</span><input ref={symbolRef} autoFocus value={symbol} onChange={event => setSymbol(event.target.value)} placeholder="e.g. RELIANCE or Reliance Industries" autoComplete="off"/></label>
+          <label className="quick-add-symbol"><span>Stock Symbol / Name</span><StockAutocomplete ref={symbolRef} autoFocus value={symbol} onChange={event => { setSymbol(event.target.value); setSelectedName(''); }} onSelect={stock => { setSymbol(stock.symbol); setSelectedName(stock.name); }} placeholder="Type a company name or symbol" autoComplete="off"/></label>
           <button className="btn primary" type="submit" disabled={saving || !symbol.trim()}><Plus size={16}/>{saving ? 'Saving…' : 'Save to Library'}</button>
         </form>
         {pro && <details className="bulk-stock-add library-bulk"><summary><Plus size={14}/> Bulk save stocks</summary><form onSubmit={submitBulk}><label>One symbol per line; optional name after a pipe<textarea rows="3" value={bulkText} onChange={event => setBulkText(event.target.value)} placeholder={'RELIANCE | Reliance Industries\\nTCS\\nINFY'} /></label><button className="btn subtle" disabled={saving || !bulkText.trim()}>Save list</button></form></details>}

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { FileSpreadsheet, Plus, Pencil, Trash2, X, RefreshCw } from 'lucide-react';
 import { api } from '../../services/api.js';
 import { indiaDate } from '../../utils/trading.js';
+import StockAutocomplete from '../../components/StockAutocomplete.jsx';
 import './sheets.css';
 
 const emptyForm = () => ({ symbol: '', date: indiaDate(), entry: '', tp: '', sl: '', quantity: '', result: 'Pending' });
@@ -140,7 +141,7 @@ export default function SheetsPage() {
     <form className="panel sheets-entry-form" onSubmit={saveEntry}>
       <div className="panel-head"><div><h2>{editingId ? 'Update stock' : 'Add a stock'}</h2><p>Enter entry, TP, SL, and quantity. Later, choose TP Hit or SL Hit to calculate the result.</p></div>{editingId && <button className="icon-btn" type="button" onClick={() => { setEditingId(''); setForm(emptyForm()); }} aria-label="Cancel edit"><X size={17}/></button>}</div>
       <div className="sheets-form-grid">
-        <label>Stock name / symbol<input autoComplete="off" required maxLength="30" value={form.symbol} onChange={event => updateForm('symbol', event.target.value)} placeholder="e.g. RELIANCE"/></label>
+        <label>Stock name / symbol<StockAutocomplete required maxLength="30" value={form.symbol} onChange={event => updateForm('symbol', event.target.value)} placeholder="Type a company name or symbol" autoComplete="off"/></label>
         <label>Date<input type="date" required value={form.date} onChange={event => updateForm('date', event.target.value)}/></label>
         <label>Entry price<input type="number" required min="0.01" step="0.01" value={form.entry} onChange={event => updateForm('entry', event.target.value)} placeholder="0.00"/></label>
         <label>Target price (TP)<input type="number" required min="0.01" step="0.01" value={form.tp} onChange={event => updateForm('tp', event.target.value)} placeholder="0.00"/></label>

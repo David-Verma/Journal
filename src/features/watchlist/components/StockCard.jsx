@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Pencil, Trash2, TrendingUp } from 'lucide-react';
 import BookmarkPicker from './BookmarkPicker.jsx';
+import StockAutocomplete from '../../../components/StockAutocomplete.jsx';
 import { STOCK_LABELS, STOCK_STATUSES } from '../constants.js';
 
 const editableFields = [
@@ -75,7 +76,7 @@ export default function StockCard({ item, pro, strategies, onUpdate, onDelete, o
       {editing && (
         <div className="stock-edit-panel">
           <div className="form-grid">
-            <label>Symbol<input value={draft.symbol || ''} onChange={event => setDraft(value => ({ ...value, symbol: event.target.value }))} /></label>
+            <label>Symbol<StockAutocomplete value={draft.symbol || ''} onChange={event => setDraft(value => ({ ...value, symbol: event.target.value }))} onSelect={stock => setDraft(value => ({ ...value, symbol: stock.symbol, stockName: stock.name }))} /></label>
             <label>Stock name<input value={draft.stockName || ''} onChange={event => setDraft(value => ({ ...value, stockName: event.target.value }))} /></label>
             {pro && editableFields.map(([key, label, type]) => (
               <label key={key}>{label}
