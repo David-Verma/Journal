@@ -1,0 +1,14 @@
+import mongoose from 'mongoose';
+
+const sheetEntrySchema = new mongoose.Schema({
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  symbol: { type: String, required: true, trim: true, uppercase: true, maxlength: 30 },
+  date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
+  tp: { type: Number, required: true, min: 0.01 },
+  sl: { type: Number, required: true, min: 0.01 },
+  result: { type: String, enum: ['Pending', 'Win', 'Loss', 'No Trade'], default: 'Pending' }
+}, { timestamps: true });
+
+sheetEntrySchema.index({ userId: 1, date: -1, createdAt: -1 });
+
+export const SheetEntry = mongoose.models.SheetEntry || mongoose.model('SheetEntry', sheetEntrySchema);

@@ -13,6 +13,7 @@ import nodemailer from 'nodemailer';
 import crypto from 'crypto';
 
 import watchlistRoutes from './routes/watchlists.js';
+import sheetRoutes from './routes/sheets.js';
 import { UserData } from './models/userData.js';
 import { SharedSnapshot } from './models/share.js';
 import { AccountShare } from './models/accountShare.js';
@@ -666,7 +667,7 @@ app.get('/api/shared/:token', async (req, res) => {
   }
 });
 
-app.use('/api', requireAuth, watchlistRoutes);
+app.use('/api', requireAuth, watchlistRoutes, sheetRoutes);
 
 // GROK AI CHAT
 app.post('/api/ai/chat', requireAuth, async (req, res) => {

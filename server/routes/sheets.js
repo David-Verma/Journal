@@ -1,0 +1,67 @@
+import express from 'express';
+import mongoose from 'mongoose';
+import { SheetEntry } from '../models/sheetEntry.js';
+
+const router = express.Router();
+const userIdFor = req => req.user._id;
+const isDate = value => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value;
+};
+const entryFields = body => {
+  const symbol = String(body?.symbol || '').trim().toUpperCase();
+  const date = String(body?.date || '');
+  const tp = Number(body?.tp);
+  const sl = Number(body?.sl);
+  const result = String(body?.result || 'Pending');
+  if (!symbol || symbol.length > 30) throw new Error('Enter a stock symbol with up to 30 characters.');
+  if (!isDate(date)) throw new Error('Choose a valid trading date.');
+  if (!Number.isFinite(tp) || tp <= 0 || !Number.isFinite(sl) || sl <= 0) throw new Error('Enter a positive target price and stop loss.');
+  if (!['Pending', 'Win', 'Loss', 'No Trade'].includes(result)) throw new Error('Choose a valid result.');
+  return { symbol, date, tp, sl, result };
+};
+
+router.get('/sheets', async (req, res, next) => {
+  try {
+    const entries = await SheetEntry.find({ userId: userIdFor(req) }).sort({ date: -1, createdAt: -1 }).lean();
+    res.json({ entries });
+  } catch (error) { next(error); }
+});
+
+router.post('/sheets', async (req, res, next) => {
+  try {
+    const entry = await SheetEntry.create({ userId: userIdFor(req), ...entryFields(req.body) });
+    res.status(201).json({ entry });
+  } catch (error) {
+    if (error instanceof Error && error.name !== 'ValidationError') return res.status(400).json({ error: error.message });
+    next(error);
+  }
+});
+
+router.put('/sheets/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid sheet entry.' });
+    const entry = await SheetEntry.findOneAndUpdate(
+      { _id: req.params.id, userId: userIdFor(req) },
+      { $set: entryFields(req.body) },
+      { new: true, runValidators: true }
+    );
+    if (!entry) return res.status(404).json({ error: 'Sheet entry not found.' });
+    res.json({ entry });
+  } catch (error) {
+    if (error instanceof Error && error.name !== 'ValidationError') return res.status(400).json({ error: error.message });
+    next(error);
+  }
+});
+
+router.delete('/sheets/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid sheet entry.' });
+    const result = await SheetEntry.deleteOne({ _id: req.params.id, userId: userIdFor(req) });
+    if (!result.deletedCount) return res.status(404).json({ error: 'Sheet entry not found.' });
+    res.json({ ok: true });
+  } catch (error) { next(error); }
+});
+
+export default router;

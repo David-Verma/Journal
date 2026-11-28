@@ -3,6 +3,7 @@ import { LayoutDashboard, ListPlus, CandlestickChart, History, CalendarDays, Cal
 import { api } from './services/api.js';
 import Modal from './components/Modal.jsx';
 import WatchlistDashboard from './features/watchlist/WatchlistDashboard.jsx';
+import SheetsPage from './features/sheets/SheetsPage.jsx';
 import OutcomeEntryForm from './features/watchlist/components/OutcomeEntryForm.jsx';
 import StockLibraryPage from './features/watchlist/StockLibraryPage.jsx';
 import TradeModal from './features/trading/TradeModal.jsx';
@@ -110,7 +111,7 @@ function rangePerformance(trades, stocks, { start, end }) {
 }
 function load(){ try { return {...seed,...JSON.parse(localStorage.getItem('record-data')||'{}')}; } catch { return seed; } }
 const navGroups = [
-  ['WORKSPACE', [['Dashboard',LayoutDashboard],['Watchlists',ListPlus]]],
+  ['WORKSPACE', [['Dashboard',LayoutDashboard],['Watchlists',ListPlus],['Sheets',FileSpreadsheet]]],
   ['TRADING', [['Open Trades',CandlestickChart],['Trade History',History],['Calendar',CalendarDays],['Holidays',CalendarOff]]]
 ];
 function App(){
@@ -175,6 +176,7 @@ function App(){
    <div className="content">
     {page==='Dashboard'&&<Dashboard trades={db.trades} date={marketDate} onWatchlistAction={openWatchlistAction} onManageHolidays={()=>setPage('Holidays')}/>}
     {page==='Watchlists'&&<WatchlistDashboard pro={true} strategies={db.strategies||[]} trades={db.trades} onRecordTrade={executeWatchlistItem} onOpenLibrary={()=>setPage('Stock Library')} initialAction={watchlistAction} onActionHandled={()=>setWatchlistAction(null)}/>}
+    {page==='Sheets'&&<SheetsPage/>}
     {page==='Stock Library'&&<StockLibraryPage pro={true}/>}
     {page==='Open Trades'&&<OpenTradesPage rows={todayOpen} earlierRows={earlierOpen} date={marketDate} setEditing={setEditing} setModal={setModal} totalOpen={todayOpen.length} onOpenTodayStocks={()=>openWatchlistAction('today')}/>}
     {page==='Trade History'&&<HistoryPage allRows={db.trades} date={historyDate} setDate={setHistoryDate} query={query} setQuery={setQuery} setEditing={setEditing} setModal={setModal}/>}
