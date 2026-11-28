@@ -8,7 +8,7 @@ const editableFields = [
   ['entry', 'Planned entry', 'number'],
   ['stopLoss', 'Stop loss', 'number'],
   ['target', 'Target', 'number'],
-  ['quantity', 'Quantity', 'number'],
+  ['quantity', 'Quantity (F&O lot auto-fills)', 'number'],
   ['strategy', 'Strategy', 'text'],
   ['reason', 'Reason for selection', 'text'],
   ['notes', 'Personal notes', 'textarea']
@@ -76,7 +76,7 @@ export default function StockCard({ item, pro, strategies, onUpdate, onDelete, o
       {editing && (
         <div className="stock-edit-panel">
           <div className="form-grid">
-            <label>Symbol<StockAutocomplete value={draft.symbol || ''} onChange={event => setDraft(value => ({ ...value, symbol: event.target.value }))} onSelect={stock => setDraft(value => ({ ...value, symbol: stock.symbol, stockName: stock.name }))} /></label>
+            <label>Symbol<StockAutocomplete value={draft.symbol || ''} onChange={event => setDraft(value => ({ ...value, symbol: event.target.value }))} onSelect={stock => setDraft(value => ({ ...value, symbol: stock.symbol, stockName: stock.name, quantity: stock.lotSize ? String(stock.lotSize) : '' }))} /></label>
             <label>Stock name<input value={draft.stockName || ''} onChange={event => setDraft(value => ({ ...value, stockName: event.target.value }))} /></label>
             {pro && editableFields.map(([key, label, type]) => (
               <label key={key}>{label}

@@ -37,7 +37,7 @@ export default function TradeModal({ onClose, onSave, initial, strategies }) {
     <Modal title={initial ? 'Edit / close trade' : 'Record actual trade'} subtitle="Enter what actually happened, not just the original plan." onClose={onClose}>
       <div className="form-grid">
         <label>Stock name<input value={values.stockName || ''} onChange={event => set('stockName', event.target.value)}/></label>
-        <label>Stock / Symbol *<StockAutocomplete autoFocus value={values.symbol || ''} onChange={event => { set('symbol', event.target.value.toUpperCase()); set('stockName', ''); }} onSelect={stock => set('stockName', stock.name)} placeholder="Type a company name or symbol"/></label>
+        <label>Stock / Symbol *<StockAutocomplete autoFocus value={values.symbol || ''} onChange={event => { set('symbol', event.target.value.toUpperCase()); set('stockName', ''); }} onSelect={stock => setValues(current => ({ ...current, stockName: stock.name, quantity: stock.lotSize ? String(stock.lotSize) : '' }))} placeholder="Type a company name or symbol"/></label>
         <label>Trade date *<input type="date" value={values.date || today()} onChange={event => set('date', event.target.value)}/></label>
         <label>Entry time (IST)<input type="time" value={values.entryTime || ''} onChange={event => set('entryTime', event.target.value)}/></label>
         <label>Trade type<select value={values.tradeType || 'Intraday'} onChange={event => set('tradeType', event.target.value)}><option>Intraday</option><option>Swing</option><option>Positional</option></select></label>
@@ -45,7 +45,7 @@ export default function TradeModal({ onClose, onSave, initial, strategies }) {
         <label>Actual entry *<input type="number" step="0.05" value={values.entry || ''} onChange={event => set('entry', event.target.value)}/></label>
         <label>Stop loss<input type="number" step="0.05" value={values.sl || ''} onChange={event => set('sl', event.target.value)}/></label>
         <label>Target<input type="number" step="0.05" value={values.target || ''} onChange={event => set('target', event.target.value)}/></label>
-        <label>Quantity *<input type="number" min="1" value={values.quantity || ''} onChange={event => set('quantity', event.target.value)}/></label>
+        <label title="Selecting an NSE F&O stock prefills its current lot size; you can edit it.">Quantity * · F&amp;O lot auto-fills<input type="number" min="1" value={values.quantity || ''} onChange={event => set('quantity', event.target.value)}/></label>
         <label>Strategy<select value={values.strategy || ''} onChange={event => set('strategy', event.target.value)}>{strategies.map(strategy => <option key={strategy}>{strategy}</option>)}</select></label>
         <label>Charges (₹)<input type="number" min="0" step="0.01" value={values.charges ?? '0'} onChange={event => set('charges', event.target.value)}/></label>
         <label>Trade status<select value={values.status || 'Open'} onChange={event => { const status = event.target.value; setValues(current => ({ ...current, status, ...(status === 'Closed' && current.status !== 'Closed' ? { exitDate: today(), exitTime: indiaTime() } : {}) })); }}><option>Open</option><option>Closed</option></select></label>

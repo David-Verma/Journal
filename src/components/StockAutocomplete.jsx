@@ -1,8 +1,10 @@
 import React, { forwardRef, useMemo, useRef, useState } from 'react';
 import directory from '../data/nseStocks.json';
+import futuresDirectory from '../data/nseFuturesLots.json';
 import './stock-autocomplete.css';
 
 const stocks = directory.stocks || [];
+const futuresLots = new Map((futuresDirectory.stocks || []).map(stock => [stock.symbol, stock.lotSize]));
 
 const StockAutocomplete = forwardRef(function StockAutocomplete({ value = '', onChange, onSelect, onKeyDown, ...inputProps }, forwardedRef) {
   const [open, setOpen] = useState(false);
@@ -21,7 +23,7 @@ const StockAutocomplete = forwardRef(function StockAutocomplete({ value = '', on
 
   function choose(stock) {
     onChange?.({ target: { value: stock.symbol } });
-    onSelect?.(stock);
+    onSelect?.({ ...stock, lotSize: futuresLots.get(stock.symbol) || null });
     setOpen(false);
   }
 
@@ -49,9 +51,9 @@ const StockAutocomplete = forwardRef(function StockAutocomplete({ value = '', on
     <input {...inputProps} ref={forwardedRef} value={value} role="combobox" aria-autocomplete="list" aria-expanded={open && suggestions.length > 0} onChange={event => { onChange?.(event); setActiveIndex(0); setOpen(true); }} onFocus={() => { if (query) setOpen(true); }} onBlur={() => { blurTimer.current = window.setTimeout(() => setOpen(false), 140); }} onKeyDown={handleKeyDown} />
     {open && suggestions.length > 0 && <div className="stock-autocomplete-menu" role="listbox" aria-label="NSE stock suggestions">
       {suggestions.map((stock, index) => <button key={stock.symbol} type="button" role="option" aria-selected={index === activeIndex} className={`stock-autocomplete-option${index === activeIndex ? ' active' : ''}`} onMouseDown={event => event.preventDefault()} onClick={() => { window.clearTimeout(blurTimer.current); choose(stock); }}>
-        <strong>{stock.symbol}</strong><span>{stock.name}</span>
+        <strong>{stock.symbol}</strong><span>{stock.name}</span>{futuresLots.has(stock.symbol) && <small>F&amp;O lot {futuresLots.get(stock.symbol).toLocaleString('en-IN')}</small>}
       </button>)}
-      <div className="stock-autocomplete-foot">NSE Nifty 500 · custom symbols are allowed</div>
+      <div className="stock-autocomplete-foot">F&amp;O quantity uses the NSE Dec-26 lot and stays editable. Custom symbols are allowed.</div>
     </div>}
   </div>;
 });

@@ -1,8 +1,9 @@
 .stock-autocomplete{position:relative;width:100%;min-width:0}
 .stock-autocomplete>input{width:100%}
 .stock-autocomplete-menu{position:absolute;z-index:1000;top:calc(100% + 5px);left:0;right:0;max-height:min(340px,55vh);overflow:auto;padding:5px;border:1px solid var(--border);border-radius:11px;background:var(--panel);box-shadow:0 14px 38px rgba(0,0,0,.28)}
-.stock-autocomplete-option{display:flex;width:100%;align-items:center;justify-content:space-between;gap:14px;padding:10px 11px;border:0;border-radius:7px;background:transparent;color:var(--text);text-align:left;cursor:pointer}
+.stock-autocomplete-option{display:flex;width:100%;align-items:center;gap:14px;padding:10px 11px;border:0;border-radius:7px;background:transparent;color:var(--text);text-align:left;cursor:pointer}
 .stock-autocomplete-option strong{flex:none;font-size:12px;letter-spacing:.02em}
 .stock-autocomplete-option span{overflow:hidden;color:var(--muted);font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.stock-autocomplete-option small{flex:none;margin-left:auto;color:var(--green);font-size:10px;font-weight:700;white-space:nowrap}
 .stock-autocomplete-option:hover,.stock-autocomplete-option.active{background:var(--panel2)}
 .stock-autocomplete-foot{padding:7px 10px 5px;border-top:1px solid var(--border-subtle);color:var(--muted);font-size:10px}
