@@ -19,8 +19,10 @@ const optionalNumber = (value, name) => {
 function optionFields(body = {}) {
   const symbol = String(body.symbol || '').trim().toUpperCase();
   const stockName = String(body.stockName || '').trim().slice(0, 120);
+  const contractSymbol = String(body.contractSymbol || '').trim().toUpperCase().slice(0, 60);
   const date = String(body.date || '');
   const expiry = String(body.expiry || '');
+  const expiryTimestamp = String(body.expiryTimestamp || '').slice(0, 20);
   const action = String(body.action || '');
   const optionType = String(body.optionType || '');
   const strike = Number(body.strike);
@@ -29,10 +31,12 @@ function optionFields(body = {}) {
   const lotSize = Number(body.lotSize);
   const quantity = lots * lotSize;
   const result = String(body.result || 'Pending');
-  const exit = optionalNumber(body.exit, 'Exit price');
+  let exit = optionalNumber(body.exit, 'Exit price');
   const target = optionalNumber(body.target, 'Target');
   const stopLoss = optionalNumber(body.stopLoss, 'Stop loss');
   const charges = optionalNumber(body.charges, 'Charges') ?? 0;
+  if (result === 'TP Hit' && !(exit > 0) && target > 0) exit = target;
+  if (result === 'SL Hit' && !(exit > 0) && stopLoss > 0) exit = stopLoss;
   if (!symbol || symbol.length > 30) throw new Error('Enter a valid stock or index symbol.');
   if (!validDate(date) || !date) throw new Error('Choose a valid trade date.');
   if (!validDate(expiry)) throw new Error('Choose a valid expiry date.');
@@ -40,9 +44,9 @@ function optionFields(body = {}) {
   if (!['CE', 'PE'].includes(optionType)) throw new Error('Choose CE or PE.');
   if (!Number.isFinite(strike) || strike <= 0 || !Number.isFinite(entry) || entry <= 0) throw new Error('Enter a valid strike and entry premium.');
   if (!Number.isInteger(lots) || lots < 1 || !Number.isInteger(lotSize) || lotSize < 1 || !Number.isSafeInteger(quantity)) throw new Error('Enter valid whole lots and lot size.');
-  if (!['Pending', 'Win', 'Loss', 'No Trade'].includes(result)) throw new Error('Choose a valid result.');
-  if (['Win', 'Loss'].includes(result) && !(exit > 0)) throw new Error('Enter the exit premium to close this option trade.');
-  return { symbol, stockName, date, action, optionType, strike, expiry: expiry || undefined, entry, target, stopLoss, lots, lotSize, quantity, investmentAmount: entry * quantity, exit, result, charges };
+  if (!['Pending', 'TP Hit', 'SL Hit', 'Win', 'Loss', 'No Trade'].includes(result)) throw new Error('Choose a valid result.');
+  if (['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(result) && !(exit > 0)) throw new Error('Enter an exit premium or set a target/stop loss before closing this option trade.');
+  return { symbol, stockName, contractSymbol, date, action, optionType, expiryTimestamp, strike, expiry: expiry || undefined, entry, target, stopLoss, lots, lotSize, quantity, investmentAmount: entry * quantity, exit, result, charges };
 }
 
 router.get('/options', async (req, res, next) => {

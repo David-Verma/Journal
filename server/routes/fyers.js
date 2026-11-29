@@ -6,7 +6,7 @@ import { FyersSession } from '../models/fyersSession.js';
 const router = express.Router();
 const fyersApiBase = 'https://api-t1.fyers.in';
 const fyersFoMasterUrl = 'https://public.fyers.in/sym_details/NSE_FO_sym_master.json';
-let futuresMasterCache = { expiresAt: 0, contracts: new Map() };
+let futuresMasterCache = { expiresAt: 0, contracts: new Map(), optionLots: new Map() };
 const indexSymbols = { NIFTY50: 'NSE:NIFTY50-INDEX', BANKNIFTY: 'NSE:NIFTYBANK-INDEX' };
 const indexHistoryCache = new Map();
 
@@ -80,9 +80,13 @@ async function nearestFuturesContracts(symbols) {
     const master = await response.json();
     const now = Date.now();
     const contracts = new Map();
+    const optionLots = new Map();
     for (const [ticker, details] of Object.entries(master || {})) {
       const symbol = String(details?.symTicker || ticker).toUpperCase();
-      if (!symbol.startsWith('NSE:') || !symbol.endsWith('FUT') || Number(details?.tradeStatus ?? 1) !== 1) continue;
+      if (!symbol.startsWith('NSE:') || Number(details?.tradeStatus ?? 1) !== 1) continue;
+      const lotSize = Number(details?.minLotSize);
+      if (/(CE|PE)$/.test(symbol) && Number.isInteger(lotSize) && lotSize > 0) optionLots.set(symbol, lotSize);
+      if (!symbol.endsWith('FUT')) continue;
       const expiry = expiryMilliseconds(details?.expiryDate);
       // FYERS expiry timestamps can point to midnight at the start of expiry day;
       // keep that contract available for the full NSE trading session.
@@ -90,7 +94,6 @@ async function nearestFuturesContracts(symbols) {
       const underlying = normalizedUnderlying(details?.underSym || details?.exSymName);
       if (!underlying) continue;
       const current = contracts.get(underlying);
-      const lotSize = Number(details?.minLotSize);
       if (!current || expiry < current.expiry) contracts.set(underlying, {
         symbol,
         expiry,
@@ -98,20 +101,23 @@ async function nearestFuturesContracts(symbols) {
         underlyingSymbol: String(details?.underSym || details?.exSymName || '').replace(/^NSE:/i, '').replace(/-EQ$/i, '').trim().toUpperCase()
       });
     }
-    futuresMasterCache = { expiresAt: now + 6 * 60 * 60 * 1000, contracts };
+    futuresMasterCache = { expiresAt: now + 6 * 60 * 60 * 1000, contracts, optionLots };
   } catch (error) {
     // A missing/stale public symbol master must not interrupt equity quote fallback.
-    futuresMasterCache = { expiresAt: Date.now() + 60 * 1000, contracts: new Map() };
+    futuresMasterCache = { expiresAt: Date.now() + 60 * 1000, contracts: new Map(), optionLots: new Map() };
   }
   return futuresMasterCache.contracts;
 }
 
 async function quotePairs(symbols) {
-  const stockSymbols = symbols.filter(symbol => !indexSymbols[symbol]);
+  const isOptionContract = symbol => /^NSE:[A-Z0-9&_.-]+(?:CE|PE)$/.test(symbol);
+  const optionSymbols = new Set(symbols.filter(isOptionContract));
+  const stockSymbols = symbols.filter(symbol => !indexSymbols[symbol] && !optionSymbols.has(symbol));
   const contracts = stockSymbols.length ? await nearestFuturesContracts(stockSymbols) : new Map();
   return symbols.map(symbol => {
     const indexSymbol = indexSymbols[symbol];
     if (indexSymbol) return { symbol, primary: indexSymbol, fallback: null, expiry: null, instrumentType: 'Index' };
+    if (optionSymbols.has(symbol)) return { symbol, primary: symbol, fallback: null, expiry: null, instrumentType: 'Options' };
     const underlying = normalizedUnderlying(symbol === 'SOLARIND' ? 'SOLARINDS' : symbol);
     const future = contracts.get(underlying);
     return {
@@ -220,6 +226,71 @@ router.get('/quote', async (req, res, next) => {
     }
     if (!item || !Number.isFinite(Number(item.lp))) return res.status(404).json({ error: 'No live quote is available for this symbol.' });
     res.json({ quote: formatQuote(pair, item, type) });
+  } catch (error) { next(error); }
+});
+
+router.get('/options-chain', async (req, res, next) => {
+  try {
+    if (!configured()) return res.status(503).json({ error: 'FYERS is not configured on the server.' });
+    const requestedSymbol = String(req.query.symbol || '').trim().toUpperCase();
+    const symbol = indexSymbols[requestedSymbol] || fyersSymbol(requestedSymbol);
+    if (!symbol) return res.status(400).json({ error: 'Search for a valid NSE stock or index first.' });
+    const credentials = await sessionFor(req.user._id);
+    if (!credentials) return res.status(401).json({ error: 'Connect FYERS to load option-chain data.' });
+
+    const url = new URL(`${fyersApiBase}/data/options-chain-v3`);
+    url.searchParams.set('symbol', symbol);
+    url.searchParams.set('strikecount', '50');
+    url.searchParams.set('greeks', '1');
+    const timestamp = String(req.query.expiry || '').trim();
+    if (timestamp) url.searchParams.set('timestamp', timestamp);
+    const response = await fetch(url, {
+      headers: { Authorization: `${process.env.FYERS_APP_ID}:${credentials.accessToken}` },
+      signal: AbortSignal.timeout(15000)
+    });
+    const body = await response.json().catch(() => ({}));
+    const data = body.data || body;
+    if (!response.ok || body.s === 'error' || data.s === 'error') {
+      return res.status(response.status === 401 ? 401 : 502).json({ error: body.message || data.message || 'FYERS could not load this option chain.' });
+    }
+
+    const today = istDateKey(Date.now());
+    const expiries = (Array.isArray(data.expiryData) ? data.expiryData : [])
+      .map(item => {
+        const [day, month, year] = String(item.date || '').split('-');
+        const date = year && month && day ? `${year}-${month}-${day}` : '';
+        return { date, label: String(item.date || ''), timestamp: String(item.expiry || '') };
+      })
+      .filter(item => item.date && item.date >= today && item.timestamp)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    if (!expiries.length) return res.status(404).json({ error: 'FYERS has no upcoming option expiry for this stock or index.' });
+
+    const selectedExpiry = timestamp ? expiries.find(item => item.timestamp === timestamp) : expiries[0];
+    if (!selectedExpiry) return res.status(400).json({ error: 'That expiry is no longer available. Refresh the option chain.' });
+    await nearestFuturesContracts([]);
+    const contracts = (Array.isArray(data.optionsChain) ? data.optionsChain : [])
+      .filter(item => ['CE', 'PE'].includes(String(item.option_type || '').toUpperCase()) && item.symbol && Number(item.strike_price) > 0)
+      .map(item => {
+        const contractSymbol = String(item.symbol).toUpperCase();
+        return {
+          symbol: contractSymbol,
+          strike: Number(item.strike_price),
+          optionType: String(item.option_type).toUpperCase(),
+          ltp: Number(item.ltp) || 0,
+          bid: Number(item.bid) || 0,
+          ask: Number(item.ask) || 0,
+          change: Number(item.ltpch) || 0,
+          changePercent: Number(item.ltpchp) || 0,
+          openInterest: Number(item.oi) || 0,
+          volume: Number(item.volume) || 0,
+          lotSize: futuresMasterCache.optionLots.get(contractSymbol) || null,
+          greeks: item.greeks || null
+        };
+      })
+      .sort((a, b) => a.strike - b.strike || a.optionType.localeCompare(b.optionType));
+    if (!contracts.length) return res.status(404).json({ error: 'No option contracts were returned for this expiry.' });
+    res.set('Cache-Control', 'private, max-age=5');
+    res.json({ underlying: requestedSymbol, underlyingQuote: (data.optionsChain || []).find(item => !item.option_type && Number(item.strike_price) === -1)?.ltp || null, expiries, selectedExpiry, contracts, asOf: new Date().toISOString() });
   } catch (error) { next(error); }
 });
 
