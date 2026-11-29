@@ -1,0 +1,25 @@
+:root{--boot-bg:#091116;--boot-panel:#111d23;--boot-teal:#24c99a;--boot-soft:#90aaa7}
+html,body{min-height:100%;background:var(--boot-bg)}
+.record-boot-splash{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 43%,rgba(29,172,140,.12),transparent 33%),linear-gradient(145deg,#0a141a,#080e13 68%,#0b171b);color:#edf5f2;opacity:1;visibility:visible;transition:opacity .38s ease,visibility .38s ease}
+.record-boot-splash.is-leaving{opacity:0;visibility:hidden;pointer-events:none}
+.boot-content{position:relative;z-index:2;display:grid;justify-items:center;width:min(82vw,350px);padding:26px 20px;text-align:center;animation:boot-arrive .7s cubic-bezier(.2,.8,.2,1) both}
+.boot-mark-wrap{position:relative;display:grid;place-items:center;width:90px;height:90px;margin-bottom:26px}
+.boot-mark{display:grid;place-items:center;width:64px;height:64px;border:1px solid rgba(112,236,203,.24);border-radius:22px;background:linear-gradient(145deg,#21b88e,#10826f);box-shadow:0 12px 44px rgba(27,193,151,.25),inset 0 1px rgba(255,255,255,.22);color:white;font:800 36px/1 Manrope,Inter,system-ui,sans-serif;letter-spacing:-3px}
+.boot-orbit{position:absolute;inset:0;border:1px solid transparent;border-top-color:rgba(66,223,183,.86);border-right-color:rgba(66,223,183,.16);border-radius:50%;animation:boot-orbit 2.4s linear infinite}
+.boot-orbit-two{inset:8px;border-top-color:transparent;border-bottom-color:rgba(87,147,255,.52);border-left-color:rgba(87,147,255,.12);animation-duration:3.6s;animation-direction:reverse}
+.boot-brand{color:#f2f8f6;font:800 19px/1 Manrope,Inter,system-ui,sans-serif;letter-spacing:.22em;padding-left:.22em}
+.boot-caption{margin-top:9px;color:#78918e;font:600 9px/1 Inter,system-ui,sans-serif;letter-spacing:.24em;padding-left:.24em}
+.boot-loading-copy{display:flex;align-items:center;justify-content:center;min-height:36px;margin-top:34px;color:#a6bab6;font:500 12px/1.4 Inter,system-ui,sans-serif;letter-spacing:.015em}
+.boot-ellipsis{width:18px;text-align:left}
+.boot-ellipsis:after{content:"";animation:boot-dots 1.25s steps(4,end) infinite}
+.boot-progress{width:142px;height:2px;overflow:hidden;margin-top:1px;border-radius:8px;background:rgba(145,176,168,.13)}
+.boot-progress span{display:block;width:43%;height:100%;border-radius:8px;background:linear-gradient(90deg,transparent,#31d6a6,#71bfff,transparent);filter:drop-shadow(0 0 5px rgba(49,214,166,.75));animation:boot-progress 1.65s cubic-bezier(.65,0,.35,1) infinite}
+.boot-glow{position:absolute;width:min(48vw,420px);aspect-ratio:1;border-radius:50%;filter:blur(90px);pointer-events:none;opacity:.16}
+.boot-glow-one{top:8%;left:-20%;background:#12b88d}
+.boot-glow-two{right:-24%;bottom:-22%;background:#285fc3;opacity:.1}
+@keyframes boot-orbit{to{transform:rotate(360deg)}}
+@keyframes boot-progress{0%{transform:translateX(-130%)}100%{transform:translateX(340%)}}
+@keyframes boot-dots{0%,20%{content:""}40%{content:"."}60%{content:".."}80%,100%{content:"..."}}
+@keyframes boot-arrive{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:600px){.boot-content{transform:translateY(-2vh)}.boot-mark-wrap{width:82px;height:82px;margin-bottom:24px}.boot-mark{width:60px;height:60px;border-radius:20px}.boot-loading-copy{margin-top:30px}}
+@media(prefers-reduced-motion:reduce){.boot-orbit,.boot-progress span,.boot-ellipsis:after,.boot-content{animation-duration:.01ms!important;animation-iteration-count:1!important}.record-boot-splash{transition:none}}

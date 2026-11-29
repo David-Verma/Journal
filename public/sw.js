@@ -1,5 +1,5 @@
 const CACHE_NAME = 'record-shell-v1';
-const APP_SHELL = ['/', '/manifest.webmanifest', '/record-icon.svg', '/record-icon-180.png', '/record-icon-192.png', '/record-icon-512.png'];
+const APP_SHELL = ['/', '/boot-splash.css', '/manifest.webmanifest', '/record-icon.svg', '/record-icon-180.png', '/record-icon-192.png', '/record-icon-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {

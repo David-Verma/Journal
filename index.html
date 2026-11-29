@@ -12,9 +12,21 @@
     <link rel="icon" type="image/svg+xml" href="/record-icon.svg" />
     <link rel="apple-touch-icon" href="/record-icon-180.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/boot-splash.css" />
     <title>RECORD | Trading Journal</title>
   </head>
   <body>
+    <div id="record-boot-splash" class="record-boot-splash" role="status" aria-live="polite" aria-label="Loading RECORD">
+      <div class="boot-glow boot-glow-one"></div>
+      <div class="boot-glow boot-glow-two"></div>
+      <div class="boot-content">
+        <div class="boot-mark-wrap"><span class="boot-mark">R</span><i class="boot-orbit boot-orbit-one"></i><i class="boot-orbit boot-orbit-two"></i></div>
+        <div class="boot-brand">RECORD</div>
+        <div class="boot-caption">TRADING JOURNAL</div>
+        <div class="boot-loading-copy">Preparing your workspace<span class="boot-ellipsis"></span></div>
+        <div class="boot-progress"><span></span></div>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

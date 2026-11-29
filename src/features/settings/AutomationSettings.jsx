@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Bell, BellOff, Check, Download, FileUp, RefreshCw, RotateCcw, Search, Smartphone } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Bell, BellOff, Check, Download, FileUp, Maximize2, Minimize2, RefreshCw, RotateCcw, Search, Smartphone } from 'lucide-react';
 import directory from '../../data/nseStocks.json';
 import futuresDirectory from '../../data/nseFuturesLots.json';
 import StockAutocomplete from '../../components/StockAutocomplete.jsx';
@@ -47,6 +47,9 @@ export default function AutomationSettings({ lotOverrides = {}, onLotOverridesCh
   const [pdfRows, setPdfRows] = useState([]);
   const [notificationPermission, setNotificationPermission] = useState(initialPermission);
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => localStorage.getItem('record-notifications-enabled') === 'true');
+  const [mobileInstalled, setMobileInstalled] = useState(false);
+  const [fullscreenSupported, setFullscreenSupported] = useState(false);
+  const [fullscreen, setFullscreen] = useState(Boolean(document.fullscreenElement));
 
   const filteredStocks = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
@@ -58,6 +61,18 @@ export default function AutomationSettings({ lotOverrides = {}, onLotOverridesCh
   const selectedDefaultLot = baseLots.get(symbol.trim().toUpperCase()) || '';
   const selectedEffectiveLot = effectiveLot(symbol, lotOverrides);
   const customCount = Object.keys(lotOverrides || {}).length;
+
+  useEffect(() => {
+    const updateDevice = () => {
+      setMobileInstalled(Boolean(pwa.installed && window.matchMedia('(max-width: 767px)').matches && (navigator.maxTouchPoints > 0 || 'ontouchstart' in window)));
+      setFullscreenSupported(Boolean(document.fullscreenEnabled && document.documentElement.requestFullscreen));
+    };
+    const updateFullscreen = () => setFullscreen(Boolean(document.fullscreenElement));
+    updateDevice();
+    window.addEventListener('resize', updateDevice);
+    document.addEventListener('fullscreenchange', updateFullscreen);
+    return () => { window.removeEventListener('resize', updateDevice); document.removeEventListener('fullscreenchange', updateFullscreen); };
+  }, [pwa.installed]);
 
   function selectStock(stock) {
     setSymbol(stock.symbol);
@@ -107,6 +122,17 @@ export default function AutomationSettings({ lotOverrides = {}, onLotOverridesCh
   function disableNotifications() {
     localStorage.removeItem('record-notifications-enabled');
     setNotificationsEnabled(false);
+  }
+
+  async function toggleFullscreen() {
+    setError('');
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+      else throw new Error('This browser does not support immersive full screen.');
+    } catch (fullscreenError) {
+      setError(fullscreenError.message || 'Full screen could not be enabled. Check your browser permissions.');
+    }
   }
 
   async function readPdf(file) {
@@ -162,6 +188,12 @@ export default function AutomationSettings({ lotOverrides = {}, onLotOverridesCh
       <div className="automation-row-copy"><b>Trading activity notifications</b><small>Receive browser alerts when a stock is planned or a trade is recorded or closed while RECORD is active. Permission: {notificationPermission}.</small></div>
       {notificationsEnabled ? <button className="btn subtle" type="button" onClick={disableNotifications}>Turn off</button> : <button className="btn subtle" type="button" onClick={enableNotifications} disabled={notificationPermission === 'unsupported'}>Enable notifications</button>}
     </div>
+
+    {mobileInstalled && <div className="automation-fullscreen-row">
+      <div className="automation-status-icon">{fullscreen ? <Minimize2 size={19}/> : <Maximize2 size={19}/>}</div>
+      <div className="automation-row-copy"><b>Mobile immersive full screen</b><small>{!fullscreenSupported ? 'This mobile browser does not allow apps to hide its system bars.' : fullscreen ? 'Full screen is on. Tap below to restore the phone status bar.' : 'Hide the phone status bar while using the installed RECORD app. Your browser may show an exit hint.'}</small></div>
+      <button className="btn subtle" type="button" onClick={toggleFullscreen} disabled={!fullscreenSupported}>{fullscreen ? 'Exit full screen' : 'Enter full screen'}</button>
+    </div>}
 
     <div className="automation-lots-heading"><div><h3>Stock futures lot sizes</h3><p>{stocks.length.toLocaleString('en-IN')} NSE stocks plus custom entries · {baseLots.size} NSE December 2026 defaults · {customCount} personal overrides.</p></div>
       <label className="automation-pdf-button"><FileUp size={15}/>{busy ? 'Reading PDF…' : 'Import PDF'}<input type="file" accept="application/pdf,.pdf" disabled={busy} onChange={event => { readPdf(event.target.files?.[0]); event.target.value = ''; }}/></label>
