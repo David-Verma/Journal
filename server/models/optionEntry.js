@@ -1,0 +1,26 @@
+import mongoose from 'mongoose';
+
+const optionEntrySchema = new mongoose.Schema({
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  symbol: { type: String, required: true, trim: true, uppercase: true, maxlength: 30 },
+  stockName: { type: String, trim: true, maxlength: 120, default: '' },
+  date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
+  action: { type: String, enum: ['Buy', 'Sell'], required: true },
+  optionType: { type: String, enum: ['CE', 'PE'], required: true },
+  strike: { type: Number, required: true, min: 0.01 },
+  expiry: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ },
+  entry: { type: Number, required: true, min: 0.01 },
+  target: { type: Number, min: 0 },
+  stopLoss: { type: Number, min: 0 },
+  lots: { type: Number, required: true, min: 1, validate: Number.isInteger },
+  lotSize: { type: Number, required: true, min: 1, validate: Number.isInteger },
+  quantity: { type: Number, required: true, min: 1, validate: Number.isInteger },
+  investmentAmount: { type: Number, required: true, min: 0.01 },
+  exit: { type: Number, min: 0 },
+  result: { type: String, enum: ['Pending', 'Win', 'Loss', 'No Trade'], default: 'Pending' },
+  charges: { type: Number, min: 0, default: 0 }
+}, { timestamps: true });
+
+optionEntrySchema.index({ userId: 1, date: -1, createdAt: -1 });
+
+export const OptionEntry = mongoose.models.OptionEntry || mongoose.model('OptionEntry', optionEntrySchema);

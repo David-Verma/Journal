@@ -14,6 +14,7 @@ import crypto from 'crypto';
 
 import watchlistRoutes from './routes/watchlists.js';
 import sheetRoutes from './routes/sheets.js';
+import optionRoutes from './routes/options.js';
 import fyersRoutes, { completeFyersLogin } from './routes/fyers.js';
 import { UserData } from './models/userData.js';
 import { SharedSnapshot } from './models/share.js';
@@ -687,7 +688,7 @@ app.get('/api/shared/:token', async (req, res) => {
   }
 });
 
-app.use('/api', requireAuth, watchlistRoutes, sheetRoutes);
+app.use('/api', requireAuth, watchlistRoutes, sheetRoutes, optionRoutes);
 
 // GROK AI CHAT
 app.post('/api/ai/chat', requireAuth, async (req, res) => {

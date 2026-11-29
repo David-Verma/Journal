@@ -7,7 +7,6 @@ import InvestmentQuantityInput from '../../components/InvestmentQuantityInput.js
 import LivePrice from '../../components/LivePrice.jsx';
 import useLiveQuotes from '../../hooks/useLiveQuotes.js';
 import { fetchFyersQuote } from '../../services/fyers.js';
-import { amountUsedForShares } from '../../utils/investment.js';
 import './sheets.css';
 
 const emptyForm = () => ({ symbol: '', date: indiaDate(), entry: '', tp: '', sl: '', quantity: '', quantityMode: 'quantity', investmentAmount: '', result: 'Pending' });
@@ -23,9 +22,7 @@ const sheetPnl = entry => {
     ? (price - buyPrice) * quantity
     : null;
 };
-const hasExecutedTrade = entry => ['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(entry.result);
 const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value);
-const excelDateSerial = value => Math.floor((Date.parse(`${value}T00:00:00Z`) - Date.UTC(1899, 11, 30)) / 86400000);
 const addDays = (value, count) => {
   const date = new Date(`${value}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + count);
@@ -155,144 +152,11 @@ export default function SheetsPage() {
   }, [entries, liveQuotes, updateResult]);
 
   function createExcelFile() {
-    const ascending = [...entries].sort((a, b) => a.date.localeCompare(b.date));
-    const weeks = new Map();
-    const months = new Map();
-    for (const entry of ascending) {
-      const monday = weekStart(entry.date);
-      const sunday = addDays(monday, 6);
-      const week = weeks.get(monday) || { start: monday, end: sunday, trades: 0, wins: 0, losses: 0, neutral: 0, invested: 0, profit: 0, loss: 0, net: 0 };
-      const monthStart = `${entry.date.slice(0, 7)}-01`;
-      const monthEnd = addDays(addDays(`${entry.date.slice(0, 7)}-01`, 32).slice(0, 8) + '01', -1);
-      const month = months.get(monthStart) || { start: monthStart, end: monthEnd, trades: 0, wins: 0, losses: 0, neutral: 0, invested: 0, profit: 0, loss: 0, net: 0 };
-      const pnlValue = sheetPnl(entry) ?? 0;
-      const completed = entry.result !== 'Pending';
-      for (const period of [week, month]) {
-        if (hasExecutedTrade(entry)) period.invested += amountUsedForShares(entry.quantity, entry.entry);
-        if (!completed) continue;
-        period.trades += 1;
-        period.net += pnlValue;
-        if (pnlValue > 0 || entry.result === 'TP Hit' || entry.result === 'Win') { period.wins += 1; period.profit += Math.max(0, pnlValue); }
-        else if (pnlValue < 0 || entry.result === 'SL Hit' || entry.result === 'Loss') { period.losses += 1; period.loss += Math.abs(Math.min(0, pnlValue)); }
-        else period.neutral += 1;
-      }
-      weeks.set(monday, week);
-      months.set(monthStart, month);
-    }
-
-    const weekRows = [...weeks.values()].sort((a, b) => a.start.localeCompare(b.start));
-    const monthRows = [...months.values()].sort((a, b) => a.start.localeCompare(b.start));
-    const weekHeader = 24;
-    const monthTitle = weekHeader + Math.max(weekRows.length, 1) + 1;
-    const monthHeader = monthTitle + 1;
-    const ledgerTitle = monthHeader + Math.max(monthRows.length, 1) + 2;
-    const ledgerHeader = ledgerTitle + 1;
-    const ledgerStart = ledgerHeader + 1;
-    const ledgerLast = Math.max(ledgerStart, ledgerStart + ascending.length - 1);
-    const ledgerRangeEnd = Math.max(ledgerLast, ledgerStart + 100);
-    const dateRange = `R${ledgerStart}C1:R${ledgerRangeEnd}C1`;
-    const symbolRange = `R${ledgerStart}C2:R${ledgerRangeEnd}C2`;
-    const investedRange = `R${ledgerStart}C8:R${ledgerRangeEnd}C8`;
-    const resultRange = `R${ledgerStart}C7:R${ledgerRangeEnd}C7`;
-    const pnlRange = `R${ledgerStart}C9:R${ledgerRangeEnd}C9`;
-    const cell = (value = '', type = 'String', style = '', formula = '') => ({ value, type, style, formula });
-    const xmlRow = cells => `<Row>${cells.map(item => {
-      const value = Array.isArray(item) ? item[0] : item.value;
-      const type = Array.isArray(item) ? (item[1] || 'String') : (item.type || 'String');
-      const style = Array.isArray(item) ? '' : (item.style ? ` ss:StyleID="${item.style}"` : '');
-      const formula = Array.isArray(item) ? '' : (item.formula ? ` ss:Formula="${xmlEscape(item.formula)}"` : '');
-      return `<Cell${style}${formula}><Data ss:Type="${type}">${xmlEscape(value)}</Data></Cell>`;
-    }).join('')}</Row>`;
-    const blank = [];
-    const rows = [];
-    const push = (...cells) => rows.push(xmlRow(cells));
-    const section = title => push(cell(title, 'String', 'Section'));
-    const header = values => push(...values.map(value => cell(value, 'String', 'Header')));
-    const valueFormula = (formula, cachedValue = 0, style = 'Number') => cell(cachedValue, 'Number', style, formula);
-
-    push(cell('RECORD | PORTFOLIO REPORT', 'String', 'Title'));
-    push(cell(`Generated ${indiaDate()} · ${ascending.length} recorded stocks`, 'String', 'Subtitle'));
-    push(...blank);
-    section('PORTFOLIO OVERVIEW');
-    header(['Metric', 'Value (INR unless stated)', 'How to use']);
-    push(cell('Starting capital', 'String', 'Label'), cell('', 'String', 'Input'), cell('Enter your initial account capital in this cell.', 'String', 'Note'));
-    push(cell('Capital after recorded results', 'String', 'Label'), valueFormula('=R6C2+R11C2', 0, 'Currency'), cell('Starting capital plus net realized P&L.', 'String', 'Note'));
-    push(cell('Growth', 'String', 'Label'), valueFormula('=IFERROR(R11C2/R6C2,0)', 0, 'Percent'), cell('Net realized P&L divided by starting capital.', 'String', 'Note'));
-    push(cell('Stocks recorded', 'String', 'Label'), valueFormula(`=COUNTA(${symbolRange})`, ascending.length), cell('All ledger rows, including pending and no-trade.', 'String', 'Note'));
-    push(cell('Cumulative amount invested', 'String', 'Label'), valueFormula(`=SUM(${investedRange})`, ascending.reduce((sum, item) => sum + (hasExecutedTrade(item) ? amountUsedForShares(item.quantity, item.entry) : 0), 0), 'Currency'), cell('Entry price × shares for executed trades. Pending and no-trade rows are excluded.', 'String', 'Note'));
-    push(cell('Net realized P&L', 'String', 'Label'), valueFormula(`=SUM(${pnlRange})`, ascending.reduce((sum, item) => sum + (sheetPnl(item) ?? 0), 0), 'Currency'), cell('Updates when a ledger result, price, or quantity changes.', 'String', 'Note'));
-    push(cell('Total profit', 'String', 'Label'), valueFormula(`=SUMIF(${resultRange},"TP Hit",${pnlRange})+SUMIF(${resultRange},"Win",${pnlRange})`, ascending.reduce((sum, item) => sum + Math.max(0, sheetPnl(item) ?? 0), 0), 'Currency'), cell('Profitable completed results.', 'String', 'Note'));
-    push(cell('Total loss', 'String', 'Label'), valueFormula(`=-SUMIF(${resultRange},"SL Hit",${pnlRange})-SUMIF(${resultRange},"Loss",${pnlRange})`, ascending.reduce((sum, item) => sum + Math.abs(Math.min(0, sheetPnl(item) ?? 0)), 0), 'Currency'), cell('Loss shown as a positive amount for easier reading.', 'String', 'Note'));
-    push(cell('Winning trades', 'String', 'Label'), valueFormula(`=COUNTIF(${resultRange},"TP Hit")+COUNTIF(${resultRange},"Win")`, ascending.filter(item => item.result === 'TP Hit' || item.result === 'Win').length, 'Integer'), cell('', 'String', 'Note'));
-    push(cell('Losing trades', 'String', 'Label'), valueFormula(`=COUNTIF(${resultRange},"SL Hit")+COUNTIF(${resultRange},"Loss")`, ascending.filter(item => item.result === 'SL Hit' || item.result === 'Loss').length, 'Integer'), cell('', 'String', 'Note'));
-    push(cell('No-trade results', 'String', 'Label'), valueFormula(`=COUNTIF(${resultRange},"No Trade")`, ascending.filter(item => item.result === 'No Trade').length, 'Integer'), cell('', 'String', 'Note'));
-    push(cell('Pending results', 'String', 'Label'), valueFormula(`=COUNTIF(${resultRange},"Pending")`, ascending.filter(item => item.result === 'Pending').length, 'Integer'), cell('', 'String', 'Note'));
-    const exportNetPnl = ascending.reduce((sum, item) => sum + (sheetPnl(item) ?? 0), 0);
-    push(cell('Average weekly net P&L', 'String', 'Label'), valueFormula(`=IFERROR(R11C2/${Math.max(weekRows.length, 1)},0)`, exportNetPnl / Math.max(weekRows.length, 1), 'Currency'), cell('Average across weeks represented in this export.', 'String', 'Note'));
-    push(cell('Average monthly net P&L', 'String', 'Label'), valueFormula(`=IFERROR(R11C2/${Math.max(monthRows.length, 1)},0)`, exportNetPnl / Math.max(monthRows.length, 1), 'Currency'), cell('Average across months represented in this export.', 'String', 'Note'));
-    push(cell('Win rate', 'String', 'Label'), valueFormula('=IFERROR(R14C2/(R14C2+R15C2),0)', ascending.filter(item => item.result === 'TP Hit' || item.result === 'Win').length / Math.max(ascending.filter(item => ['TP Hit', 'Win', 'SL Hit', 'Loss'].includes(item.result)).length, 1), 'Percent'), cell('Wins divided by wins plus losses; no-trade and pending results are excluded.', 'String', 'Note'));
-    push(...blank);
-    push(cell('Weekly performance', 'String', 'Section'));
-    header(['Week start', 'Week end', 'Completed', 'Wins', 'Losses', 'No trade', 'Invested (INR)', 'Profit (INR)', 'Loss (INR)', 'Net P&L (INR)', 'Avg / trade (INR)', 'Return %']);
-    for (const period of weekRows) {
-      const r = rows.length + 1;
-      const periodEntries = ascending.filter(item => item.date >= period.start && item.date <= period.end);
-      const periodPnl = periodEntries.reduce((sum, item) => sum + (sheetPnl(item) ?? 0), 0);
-      push(
-        cell(excelDateSerial(period.start), 'Number', 'Date'), cell(excelDateSerial(period.end), 'Number', 'Date'),
-        valueFormula(`=COUNTIFS(${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2,${resultRange},"<>Pending")`, period.trades, 'Integer'),
-        valueFormula(`=COUNTIFS(${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2,${resultRange},"TP Hit")+COUNTIFS(${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2,${resultRange},"Win")`, period.wins, 'Integer'),
-        valueFormula(`=COUNTIFS(${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2,${resultRange},"SL Hit")+COUNTIFS(${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2,${resultRange},"Loss")`, period.losses, 'Integer'),
-        valueFormula(`=COUNTIFS(${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2,${resultRange},"No Trade")`, period.neutral, 'Integer'),
-        valueFormula(`=SUMIFS(${investedRange},${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2)`, period.invested, 'Currency'),
-        valueFormula(`=SUMIFS(${pnlRange},${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2,${resultRange},"TP Hit")+SUMIFS(${pnlRange},${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2,${resultRange},"Win")`, period.profit, 'Currency'),
-        valueFormula(`=-SUMIFS(${pnlRange},${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2,${resultRange},"SL Hit")-SUMIFS(${pnlRange},${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2,${resultRange},"Loss")`, period.loss, 'Currency'),
-        valueFormula(`=SUMIFS(${pnlRange},${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2)`, periodPnl, 'Currency'),
-        valueFormula(`=IFERROR(R${r}C10/R${r}C3,0)`, period.trades ? periodPnl / period.trades : 0, 'Currency'),
-        valueFormula(`=IFERROR(R${r}C10/R${r}C7,0)`, period.invested ? periodPnl / period.invested : 0, 'Percent')
-      );
-    }
-    if (!weekRows.length) push(cell('No weekly results yet. Add trade records to populate this section.'));
-    push(...blank);
-    push(cell('Monthly performance', 'String', 'Section'));
-    header(['Month start', 'Month end', 'Completed', 'Wins', 'Losses', 'No trade', 'Invested (INR)', 'Profit (INR)', 'Loss (INR)', 'Net P&L (INR)', 'Avg / trade (INR)', 'Return %']);
-    for (const period of monthRows) {
-      const r = rows.length + 1;
-      const periodEntries = ascending.filter(item => item.date >= period.start && item.date <= period.end);
-      const periodPnl = periodEntries.reduce((sum, item) => sum + (sheetPnl(item) ?? 0), 0);
-      push(
-        cell(excelDateSerial(period.start), 'Number', 'Date'), cell(excelDateSerial(period.end), 'Number', 'Date'),
-        valueFormula(`=COUNTIFS(${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2,${resultRange},"<>Pending")`, period.trades, 'Integer'),
-        valueFormula(`=COUNTIFS(${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2,${resultRange},"TP Hit")+COUNTIFS(${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2,${resultRange},"Win")`, period.wins, 'Integer'),
-        valueFormula(`=COUNTIFS(${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2,${resultRange},"SL Hit")+COUNTIFS(${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2,${resultRange},"Loss")`, period.losses, 'Integer'),
-        valueFormula(`=COUNTIFS(${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2,${resultRange},"No Trade")`, period.neutral, 'Integer'),
-        valueFormula(`=SUMIFS(${investedRange},${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2)`, period.invested, 'Currency'),
-        valueFormula(`=SUMIFS(${pnlRange},${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2,${resultRange},"TP Hit")+SUMIFS(${pnlRange},${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2,${resultRange},"Win")`, period.profit, 'Currency'),
-        valueFormula(`=-SUMIFS(${pnlRange},${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2,${resultRange},"SL Hit")-SUMIFS(${pnlRange},${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2,${resultRange},"Loss")`, period.loss, 'Currency'),
-        valueFormula(`=SUMIFS(${pnlRange},${dateRange},">="&R${r}C1,${dateRange},"<="&R${r}C2)`, periodPnl, 'Currency'),
-        valueFormula(`=IFERROR(R${r}C10/R${r}C3,0)`, period.trades ? periodPnl / period.trades : 0, 'Currency'),
-        valueFormula(`=IFERROR(R${r}C10/R${r}C7,0)`, period.invested ? periodPnl / period.invested : 0, 'Percent')
-      );
-    }
-    if (!monthRows.length) push(cell('No monthly results yet. Add trade records to populate this section.'));
-    push(...blank);
-    section('TRADE LEDGER');
-    header(['Date', 'Symbol', 'Entry (INR)', 'TP (INR)', 'SL (INR)', 'Whole shares', 'Result', 'Amount invested (INR)', 'Realized P&L (INR)']);
-    for (const entry of ascending) {
-      const r = rows.length + 1;
-      const realized = sheetPnl(entry) ?? 0;
-      push(
-        cell(excelDateSerial(entry.date), 'Number', 'Date'), cell(entry.symbol), cell(Number(entry.entry), 'Number', 'Currency'),
-        cell(Number(entry.tp), 'Number', 'Currency'), cell(Number(entry.sl), 'Number', 'Currency'), cell(Number(entry.quantity), 'Number', 'Integer'),
-        cell(entry.result), valueFormula(`=IF(OR(RC[-1]="TP Hit",RC[-1]="SL Hit",RC[-1]="Win",RC[-1]="Loss"),RC[-5]*RC[-2],0)`, hasExecutedTrade(entry) ? amountUsedForShares(entry.quantity, entry.entry) : 0, 'Currency'),
-        valueFormula(`=IF(OR(RC[-2]="TP Hit",RC[-2]="Win"),(RC[-5]-RC[-6])*RC[-3],IF(OR(RC[-2]="SL Hit",RC[-2]="Loss"),(RC[-4]-RC[-6])*RC[-3],0))`, realized, 'Currency')
-      );
-    }
-    if (!ascending.length) push(cell('No stock records yet.'));
-
-    const styleXml = '<Styles><Style ss:ID="Default" ss:Name="Normal"><Alignment ss:Vertical="Center"/><Font ss:FontName="Aptos" ss:Size="10" ss:Color="#243344"/></Style><Style ss:ID="Title"><Font ss:FontName="Aptos Display" ss:Size="18" ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#12313B" ss:Pattern="Solid"/></Style><Style ss:ID="Subtitle"><Font ss:FontName="Aptos" ss:Size="10" ss:Color="#52677A"/></Style><Style ss:ID="Section"><Font ss:FontName="Aptos" ss:Size="12" ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#159E84" ss:Pattern="Solid"/></Style><Style ss:ID="Header"><Font ss:FontName="Aptos" ss:Size="10" ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#213C47" ss:Pattern="Solid"/><Alignment ss:Vertical="Center"/></Style><Style ss:ID="Label"><Font ss:Bold="1" ss:Color="#243344"/></Style><Style ss:ID="Input"><Interior ss:Color="#FFF3CD" ss:Pattern="Solid"/><NumberFormat ss:Format="#,##0.00"/></Style><Style ss:ID="Note"><Font ss:Color="#60758A"/></Style><Style ss:ID="Currency"><NumberFormat ss:Format="#,##0.00;[Red]-#,##0.00"/></Style><Style ss:ID="Percent"><NumberFormat ss:Format="0.00%;[Red]-0.00%"/></Style><Style ss:ID="Integer"><NumberFormat ss:Format="#,##0"/></Style><Style ss:ID="Date"><NumberFormat ss:Format="dd-mmm-yyyy"/></Style></Styles>';
-    const workbook = `<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">${styleXml}<Worksheet ss:Name="Portfolio"><Table>${rows.join('')}</Table></Worksheet></Workbook>`;
-    return new File([workbook], `RECORD-Sheets-${indiaDate()}.xls`, { type: 'application/vnd.ms-excel' });
+    const headers = ['Stock name / symbol', 'Date', 'Entry', 'Lot / quantity', 'TP', 'SL', 'Result'];
+    const row = values => '<Row>' + values.map(value => '<Cell><Data ss:Type="' + (typeof value === 'number' && Number.isFinite(value) ? 'Number' : 'String') + '">' + xmlEscape(value) + '</Data></Cell>').join('') + '</Row>';
+    const rows = [row(headers), ...entries.map(entry => row([entry.symbol, entry.date, entry.entry, entry.quantity, entry.tp, entry.sl, entry.result || 'Pending']))].join('');
+    const workbook = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Sheets"><Table>' + rows + '</Table></Worksheet></Workbook>';
+    return new File([workbook], 'RECORD-Sheets-' + indiaDate() + '.xls', { type: 'application/vnd.ms-excel' });
   }
 
   function downloadExcel() {

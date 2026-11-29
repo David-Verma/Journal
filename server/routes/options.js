@@ -1,0 +1,90 @@
+import express from 'express';
+import mongoose from 'mongoose';
+import { OptionEntry } from '../models/optionEntry.js';
+
+const router = express.Router();
+const userIdFor = req => req.user._id;
+const validDate = value => {
+  if (!value) return true;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value;
+};
+const optionalNumber = (value, name) => {
+  if (value === '' || value === null || value === undefined) return null;
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0) throw new Error(`${name} must be zero or greater.`);
+  return number;
+};
+function optionFields(body = {}) {
+  const symbol = String(body.symbol || '').trim().toUpperCase();
+  const stockName = String(body.stockName || '').trim().slice(0, 120);
+  const date = String(body.date || '');
+  const expiry = String(body.expiry || '');
+  const action = String(body.action || '');
+  const optionType = String(body.optionType || '');
+  const strike = Number(body.strike);
+  const entry = Number(body.entry);
+  const lots = Number(body.lots);
+  const lotSize = Number(body.lotSize);
+  const quantity = lots * lotSize;
+  const result = String(body.result || 'Pending');
+  const exit = optionalNumber(body.exit, 'Exit price');
+  const target = optionalNumber(body.target, 'Target');
+  const stopLoss = optionalNumber(body.stopLoss, 'Stop loss');
+  const charges = optionalNumber(body.charges, 'Charges') ?? 0;
+  if (!symbol || symbol.length > 30) throw new Error('Enter a valid stock or index symbol.');
+  if (!validDate(date) || !date) throw new Error('Choose a valid trade date.');
+  if (!validDate(expiry)) throw new Error('Choose a valid expiry date.');
+  if (!['Buy', 'Sell'].includes(action)) throw new Error('Choose Buy or Sell.');
+  if (!['CE', 'PE'].includes(optionType)) throw new Error('Choose CE or PE.');
+  if (!Number.isFinite(strike) || strike <= 0 || !Number.isFinite(entry) || entry <= 0) throw new Error('Enter a valid strike and entry premium.');
+  if (!Number.isInteger(lots) || lots < 1 || !Number.isInteger(lotSize) || lotSize < 1 || !Number.isSafeInteger(quantity)) throw new Error('Enter valid whole lots and lot size.');
+  if (!['Pending', 'Win', 'Loss', 'No Trade'].includes(result)) throw new Error('Choose a valid result.');
+  if (['Win', 'Loss'].includes(result) && !(exit > 0)) throw new Error('Enter the exit premium to close this option trade.');
+  return { symbol, stockName, date, action, optionType, strike, expiry: expiry || undefined, entry, target, stopLoss, lots, lotSize, quantity, investmentAmount: entry * quantity, exit, result, charges };
+}
+
+router.get('/options', async (req, res, next) => {
+  try {
+    const entries = await OptionEntry.find({ userId: userIdFor(req) }).sort({ date: -1, createdAt: -1 }).lean();
+    res.json({ entries });
+  } catch (error) { next(error); }
+});
+
+router.post('/options', async (req, res, next) => {
+  try {
+    const entry = await OptionEntry.create({ userId: userIdFor(req), ...optionFields(req.body) });
+    res.status(201).json({ entry });
+  } catch (error) {
+    if (error instanceof Error && error.name !== 'ValidationError') return res.status(400).json({ error: error.message });
+    next(error);
+  }
+});
+
+router.put('/options/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid option record.' });
+    const entry = await OptionEntry.findOneAndUpdate(
+      { _id: req.params.id, userId: userIdFor(req) },
+      { $set: optionFields(req.body) },
+      { new: true, runValidators: true }
+    );
+    if (!entry) return res.status(404).json({ error: 'Option record not found.' });
+    res.json({ entry });
+  } catch (error) {
+    if (error instanceof Error && error.name !== 'ValidationError') return res.status(400).json({ error: error.message });
+    next(error);
+  }
+});
+
+router.delete('/options/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid option record.' });
+    const result = await OptionEntry.deleteOne({ _id: req.params.id, userId: userIdFor(req) });
+    if (!result.deletedCount) return res.status(404).json({ error: 'Option record not found.' });
+    res.json({ ok: true });
+  } catch (error) { next(error); }
+});
+
+export default router;

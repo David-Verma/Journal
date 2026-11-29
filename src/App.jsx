@@ -18,6 +18,7 @@ import useLiveQuotes from './hooks/useLiveQuotes.js';
 import LivePrice from './components/LivePrice.jsx';
 import DashboardMarketData from './components/DashboardMarketData.jsx';
 import LiveMarketPage from './features/market/LiveMarketPage.jsx';
+import OptionsPage from './features/options/OptionsPage.jsx';
 import { fetchFyersQuote } from './services/fyers.js';
 import { grossPnl, indiaDate, indiaTime, money, nextTradingDate as nextMarketDate, pnl } from './utils/trading.js';
 import { calculateDailyPerformance, calculateRecordedStockPnl, shiftCalendarMonth, summarizeMonth, summarizeWeek, weekStartForDate } from './utils/calendarPerformance.js';
@@ -123,7 +124,7 @@ function rangePerformance(trades, stocks, { start, end }) {
 }
 function load(){ try { return {...seed,...JSON.parse(localStorage.getItem('record-data')||'{}')}; } catch { return seed; } }
 const navGroups = [
-  ['WORKSPACE', [['Dashboard',LayoutDashboard],['Watchlists',ListPlus],['Sheets',FileSpreadsheet],['Live Market',Activity]]],
+  ['WORKSPACE', [['Dashboard',LayoutDashboard],['Watchlists',ListPlus],['Sheets',FileSpreadsheet],['Options',Target],['Live Market',Activity]]],
   ['TRADING', [['Open Trades',CandlestickChart],['Trade History',History],['Calendar',CalendarDays],['Holidays',CalendarOff]]]
 ];
 function App(){
@@ -245,6 +246,7 @@ function App(){
     {page==='Dashboard'&&<Dashboard trades={db.trades} date={marketDate} onWatchlistAction={openWatchlistAction} onManageHolidays={()=>setPage('Holidays')} onOpenSettings={()=>setPage('Settings')}/>}
     {page==='Watchlists'&&<WatchlistDashboard pro={true} strategies={db.strategies||[]} trades={db.trades} onRecordTrade={executeWatchlistItem} onOpenLibrary={()=>setPage('Stock Library')} initialAction={watchlistAction} onActionHandled={()=>setWatchlistAction(null)}/>}
     {page==='Sheets'&&<SheetsPage/>}
+    {page==='Options'&&<OptionsPage/>}
     {page==='Live Market'&&<LiveMarketPage/>}
     {page==='Stock Library'&&<StockLibraryPage pro={true}/>}
     {page==='Open Trades'&&<OpenTradesPage rows={todayOpen} earlierRows={earlierOpen} date={marketDate} setEditing={setEditing} setModal={setModal} totalOpen={todayOpen.length} onOpenTodayStocks={()=>openWatchlistAction('today')}/>}
