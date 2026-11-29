@@ -9,6 +9,8 @@ import WatchlistFilters from './components/WatchlistFilters.jsx';
 import { dayForDate, displayCreatedDate, displayDate, localDate, STOCK_STATUSES, TRADING_TYPES } from './constants.js';
 import { calculateRecordedStockPnl } from '../../utils/calendarPerformance.js';
 import { indiaDate, indiaTime, nextTradingDate } from '../../utils/trading.js';
+import useLiveQuotes from '../../hooks/useLiveQuotes.js';
+import LivePrice from '../../components/LivePrice.jsx';
 import './watchlist.css';
 
 const emptyFilters = { search: '', type: '', date: '', from: '', to: '', marker: '', status: '', sort: 'date-desc' };
@@ -22,6 +24,7 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
   const [liveDate, setLiveDate] = useState(localDate());
   const [todayItems, setTodayItems] = useState([]);
   const [todayLoading, setTodayLoading] = useState(false);
+  const todayQuotes = useLiveQuotes(todayItems.filter(item => !['Win','Loss','No Trade'].includes(item.outcome)).map(item => item.symbol));
   const [workspace, setWorkspace] = useState(null);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -322,7 +325,7 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
     setOutcomeEntry({
       item,
       outcome,
-      actualEntry: item.actualEntry ?? '',
+      actualEntry: item.actualEntry ?? item.entry ?? todayQuotes[String(item.symbol || '').toUpperCase()]?.price ?? '',
       actualExit: item.actualExit ?? '',
       actualQuantity: item.actualQuantity ?? '',
       actualDirection: item.actualDirection || 'Buy',
@@ -573,7 +576,7 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
         {isTodayWorkspace && <section className="panel daily-results-list"><div className="panel-head"><div><h3>Set today's result</h3><p>{items.length} planned stocks · choose one result for each stock</p></div></div>{items.length ? items.map(item => {
           const resultItem = { ...item, watchlistId: workspace._id };
           return <React.Fragment key={item._id}>
-            <div className="daily-result-row"><div><b>{item.symbol}</b><small>{item.stockName || workspace.name} · {workspace.tradingType}</small></div><div className="result-actions">{['Win','Loss','No Trade'].map(outcome => <button key={outcome} type="button" disabled={outcomeSaving} className={`result-btn ${outcome.toLowerCase()} ${item.outcome===outcome?'selected':''}`} onClick={() => requestOutcome(resultItem, outcome)}>{outcome}</button>)}</div></div>
+            <div className="daily-result-row"><div><b>{item.symbol}</b><small>{item.stockName || workspace.name} · {workspace.tradingType}</small>{!['Win','Loss','No Trade'].includes(item.outcome)&&<LivePrice compact quote={todayQuotes[String(item.symbol||'').toUpperCase()]}/>}</div><div className="result-actions">{['Win','Loss','No Trade'].map(outcome => <button key={outcome} type="button" disabled={outcomeSaving} className={`result-btn ${outcome.toLowerCase()} ${item.outcome===outcome?'selected':''}`} onClick={() => requestOutcome(resultItem, outcome)}>{outcome}</button>)}</div></div>
             {outcomeEntry?.item._id === item._id && <OutcomeEntryForm entry={outcomeEntry} saving={outcomeSaving} onChange={updateOutcomeEntry} onCancel={() => setOutcomeEntry(null)} onSubmit={submitOutcomeEntry}/>}
           </React.Fragment>;
         }) : <p className="muted">No stocks were planned for this date.</p>}</section>}
@@ -601,7 +604,7 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
         <div className="panel-head"><div><div className="eyebrow">LIVE DATE SYNC · {dayForDate(liveDate).toUpperCase()}</div><h3>Today's Stocks</h3><p>Stocks planned for today appear here automatically when the date changes.</p></div><button className="btn subtle" type="button" onClick={exportDailyResults}><Download size={15}/> Export all results</button></div>
         {todayItems.length > 0 && <div className="today-result-counts"><span><b>{todayItems.filter(item => item.outcome === 'Win').length}</b> Wins</span><span><b>{todayItems.filter(item => item.outcome === 'Loss').length}</b> Losses</span><span><b>{todayItems.filter(item => item.outcome === 'No Trade').length}</b> No Trade</span><span><b>{todayItems.filter(item => !item.outcome || item.outcome === 'Pending').length}</b> Pending</span></div>}
         {todayLoading ? <p className="muted">Loading today's stocks…</p> : todayItems.length ? <div className="today-stock-chips">{todayItems.map(item => <div className="today-stock-entry-wrap" key={item._id}>
-          <div className="today-stock-chip"><b>{item.symbol}</b><span>{item.tradingType}</span><span className={`result-badge ${(item.outcome||'Pending').toLowerCase().replaceAll(' ','-')}`}>{item.outcome || 'Pending'}</span><div className="result-actions compact">{['Win','Loss','No Trade'].map(outcome => <button key={outcome} className={`result-btn ${outcome.toLowerCase()} ${item.outcome===outcome?'selected':''}`} type="button" disabled={outcomeSaving} onClick={() => requestOutcome(item, outcome)}>{outcome}</button>)}</div></div>
+          <div className="today-stock-chip"><b>{item.symbol}</b>{!['Win','Loss','No Trade'].includes(item.outcome)&&<LivePrice compact quote={todayQuotes[String(item.symbol||'').toUpperCase()]}/>}<span>{item.tradingType}</span><span className={`result-badge ${(item.outcome||'Pending').toLowerCase().replaceAll(' ','-')}`}>{item.outcome || 'Pending'}</span><div className="result-actions compact">{['Win','Loss','No Trade'].map(outcome => <button key={outcome} className={`result-btn ${outcome.toLowerCase()} ${item.outcome===outcome?'selected':''}`} type="button" disabled={outcomeSaving} onClick={() => requestOutcome(item, outcome)}>{outcome}</button>)}</div></div>
           {outcomeEntry?.item._id === item._id && <OutcomeEntryForm entry={outcomeEntry} saving={outcomeSaving} onChange={updateOutcomeEntry} onCancel={() => setOutcomeEntry(null)} onSubmit={submitOutcomeEntry}/>}
         </div>)}</div> : <div className="today-empty"><span>No planned stocks for today yet.</span><small>Use “Add Stock for Tomorrow” today. The list will move here automatically tomorrow.</small></div>}
       </section>

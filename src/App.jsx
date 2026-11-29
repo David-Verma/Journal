@@ -13,6 +13,10 @@ import SheetsPage from './features/sheets/SheetsPage.jsx';
 import OutcomeEntryForm from './features/watchlist/components/OutcomeEntryForm.jsx';
 import StockLibraryPage from './features/watchlist/StockLibraryPage.jsx';
 import TradeModal from './features/trading/TradeModal.jsx';
+import FyersMarketDataSettings from './features/settings/FyersMarketDataSettings.jsx';
+import useLiveQuotes from './hooks/useLiveQuotes.js';
+import LivePrice from './components/LivePrice.jsx';
+import { fetchFyersQuote } from './services/fyers.js';
 import { grossPnl, indiaDate, indiaTime, money, nextTradingDate as nextMarketDate, pnl } from './utils/trading.js';
 import { calculateDailyPerformance, calculateRecordedStockPnl, shiftCalendarMonth, summarizeMonth, summarizeWeek, weekStartForDate } from './utils/calendarPerformance.js';
 
@@ -312,6 +316,7 @@ function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChan
    <div className="account-password-fields"><label>Current password<input type="password" autoComplete="current-password" required value={currentPassword} onChange={event=>setCurrentPassword(event.target.value)}/></label><label>New password<input type="password" autoComplete="new-password" minLength="8" required value={newPassword} onChange={event=>setNewPassword(event.target.value)}/></label><label>Confirm new password<input type="password" autoComplete="new-password" minLength="8" required value={confirmPassword} onChange={event=>setConfirmPassword(event.target.value)}/></label></div>
    <div className="settings-save-row"><span>Use at least 8 characters.</span><button className="btn primary" disabled={passwordBusy}><KeyRound size={16}/>{passwordBusy?'Updating…':'Update password'}</button></div>
   </form>
+  <FyersMarketDataSettings/>
   <MobileDeviceLockSettings pwa={pwa}/>
   <AutomationSettings lotOverrides={lotOverrides} onLotOverridesChange={onLotOverridesChange} pwa={pwa}/>
  </div>;
@@ -414,8 +419,8 @@ const tradeOutcome = trade => trade.recordedOutcome || (pnl(trade) > 0 ? 'Win' :
 const directionLabel = trade => trade.recordedOutcome === 'No Trade' ? '—' : trade.direction === 'Short' ? 'Sell' : 'Buy';
 const tradeDate = trade => trade.date || (trade.createdAt ? indiaDate(new Date(trade.createdAt)) : '');
 
-function OpenTradeRows({rows,showDate=false,setEditing,setModal}) {
- return <div className="table-wrap"><table className="journal-table"><thead><tr>{showDate&&<th>Trade date</th>}<th>Stock</th><th>Position</th><th>Entry</th><th>Quantity / lots</th><th>Stop loss</th><th>Target</th><th>Entry time</th><th>State</th><th>Action</th></tr></thead><tbody>{rows.map(trade=><tr key={trade.id}>{showDate&&<td>{tradeDate(trade)}</td>}<td><b>{trade.stockName||trade.symbol}</b><small className="trade-symbol">{trade.symbol}</small></td><td><span className={`position-chip ${directionLabel(trade).toLowerCase()}`}>{directionLabel(trade)}</span></td><td>{money(trade.entry)}</td><td>{trade.quantity||'—'}</td><td>{trade.sl ? money(trade.sl) : '—'}</td><td>{trade.target ? money(trade.target) : '—'}</td><td><span className="trade-time"><Clock3 size={13}/>{tradeTime(trade,'entryTime')}</span></td><td><span className="trade-state"><i/>Active · Pending exit</span></td><td><button className="mini-action success" onClick={()=>{setEditing(trade);setModal({type:'trade'});}}>Record exit</button></td></tr>)}</tbody></table></div>;
+function OpenTradeRows({rows,showDate=false,setEditing,setModal,quotes={}}) {
+ return <div className="table-wrap"><table className="journal-table"><thead><tr>{showDate&&<th>Trade date</th>}<th>Stock</th>{!showDate&&<th>Live price</th>}<th>Position</th><th>Entry</th><th>Quantity / lots</th><th>Stop loss</th><th>Target</th><th>Entry time</th><th>State</th><th>Action</th></tr></thead><tbody>{rows.map(trade=><tr key={trade.id}>{showDate&&<td>{tradeDate(trade)}</td>}<td><b>{trade.stockName||trade.symbol}</b><small className="trade-symbol">{trade.symbol}</small></td>{!showDate&&<td><LivePrice quote={quotes[String(trade.symbol||'').toUpperCase()]}/></td>}<td><span className={`position-chip ${directionLabel(trade).toLowerCase()}`}>{directionLabel(trade)}</span></td><td>{money(trade.entry)}</td><td>{trade.quantity||'—'}</td><td>{trade.sl ? money(trade.sl) : '—'}</td><td>{trade.target ? money(trade.target) : '—'}</td><td><span className="trade-time"><Clock3 size={13}/>{tradeTime(trade,'entryTime')}</span></td><td><span className="trade-state"><i/>Active · Pending exit</span></td><td><button className="mini-action success" onClick={()=>{setEditing(trade);setModal({type:'trade'});}}>Record exit</button></td></tr>)}</tbody></table></div>;
 }
 
 function OpenTradesPage({rows,earlierRows,date,setEditing,setModal,totalOpen,onOpenTodayStocks}) {
@@ -440,6 +445,7 @@ function OpenTradesPage({rows,earlierRows,date,setEditing,setModal,totalOpen,onO
  },[date]);
  const pending=planned.filter(item=>!['Win','Loss','No Trade'].includes(item.outcome));
  const executed=planned.filter(item=>['Win','Loss','No Trade'].includes(item.outcome));
+ const liveQuotes=useLiveQuotes([...pending.map(item=>item.symbol),...rows.map(item=>item.symbol)]);
  const executedResult=item=>{const realized=calculateRecordedStockPnl(item),duration=openDurationLabel(item.actualEntryTime,item.actualExitTime);return <span className={`result-badge ${(item.outcome||'Pending').toLowerCase().replaceAll(' ','-')}`}><span>{item.outcome}</span>{realized!==null&&item.outcome!=='No Trade'&&<b className="result-realized-amount">{realized>0?'+':'−'}{money(Math.abs(realized))}</b>}{duration&&<small className="result-time-open">· {duration}</small>}</span>;};
  function selectOutcome(item,outcome){
   setLoadError('');
@@ -452,7 +458,7 @@ function OpenTradesPage({rows,earlierRows,date,setEditing,setModal,totalOpen,onO
     .finally(()=>setOutcomeSaving(false));
    return;
   }
-  setOutcomeEntry({item,outcome,actualEntry:item.actualEntry??item.entry??'',actualExit:item.actualExit??'',actualQuantity:item.actualQuantity??item.quantity??'',actualDirection:item.actualDirection||'Buy',actualCharges:item.actualCharges??'0',actualEntryTime:item.actualEntryTime||item.entryTime||indiaTime(),actualExitTime:item.actualExitTime||indiaTime()});
+  setOutcomeEntry({item,outcome,actualEntry:item.actualEntry??item.entry??liveQuotes[String(item.symbol||'').toUpperCase()]?.price??'',actualExit:item.actualExit??'',actualQuantity:item.actualQuantity??item.quantity??'',actualDirection:item.actualDirection||'Buy',actualCharges:item.actualCharges??'0',actualEntryTime:item.actualEntryTime||item.entryTime||indiaTime(),actualExitTime:item.actualExitTime||indiaTime()});
  }
  function updateOutcomeEntry(key,value){setOutcomeEntry(current=>current?{...current,[key]:value}:current);}
  async function submitOutcomeEntry(event){
@@ -465,7 +471,7 @@ function OpenTradesPage({rows,earlierRows,date,setEditing,setModal,totalOpen,onO
   }catch(error){setLoadError(error.message||'Could not save this result.');}
   finally{setOutcomeSaving(false);}
  }
- const stockRows=(items,done=false)=><div className="open-stock-list">{items.map(item=><div className="open-stock-item-wrap" key={item._id}><article className={`open-stock-row ${done?'completed':'pending'}`}><div className="open-stock-symbol"><b>{item.stockName||item.symbol}</b><small>{item.symbol} · {item.tradingType||'Planned'}</small></div>{done?executedResult(item):<div className="open-stock-result-actions">{['Win','Loss','No Trade'].map(outcome=><button key={outcome} type="button" disabled={outcomeSaving} className={`result-btn ${outcome.toLowerCase()} ${outcomeEntry?.item._id===item._id&&outcomeEntry.outcome===outcome?'selected':''}`} onClick={()=>selectOutcome(item,outcome)}>{outcome}</button>)}</div>}</article>{outcomeEntry?.item._id===item._id&&<OutcomeEntryForm entry={outcomeEntry} saving={outcomeSaving} onChange={updateOutcomeEntry} onCancel={()=>setOutcomeEntry(null)} onSubmit={submitOutcomeEntry}/>}</div>)}</div>;
+ const stockRows=(items,done=false)=><div className="open-stock-list">{items.map(item=><div className="open-stock-item-wrap" key={item._id}><article className={`open-stock-row ${done?'completed':'pending'}`}><div className="open-stock-symbol"><b>{item.stockName||item.symbol}</b><small>{item.symbol} · {item.tradingType||'Planned'}</small>{!done&&<LivePrice compact quote={liveQuotes[String(item.symbol||'').toUpperCase()]}/>}</div>{done?executedResult(item):<div className="open-stock-result-actions">{['Win','Loss','No Trade'].map(outcome=><button key={outcome} type="button" disabled={outcomeSaving} className={`result-btn ${outcome.toLowerCase()} ${outcomeEntry?.item._id===item._id&&outcomeEntry.outcome===outcome?'selected':''}`} onClick={()=>selectOutcome(item,outcome)}>{outcome}</button>)}</div>}</article>{outcomeEntry?.item._id===item._id&&<OutcomeEntryForm entry={outcomeEntry} saving={outcomeSaving} onChange={updateOutcomeEntry} onCancel={()=>setOutcomeEntry(null)} onSubmit={submitOutcomeEntry}/>}</div>)}</div>;
  return <div className="trade-page">
   <Header eyebrow="LIVE SESSION · ASIA/KOLKATA" title="Open Trades" sub={`Follow today’s planned stocks until each has a result. Session date: ${date}.`} action={<button className="btn primary" onClick={()=>{setEditing(null);setModal({type:'trade'});}}><Plus size={17}/> Record trade</button>}/>
   <section className="trade-live-summary"><div className="trade-live-icon"><Activity size={20}/></div><div><span>Today’s open positions</span><strong>{totalOpen}</strong></div><small>{pending.length} stocks pending · {executed.length} completed</small></section>
@@ -474,7 +480,7 @@ function OpenTradesPage({rows,earlierRows,date,setEditing,setModal,totalOpen,onO
    <section className="panel open-stock-panel"><div className="panel-head"><div><h3>Pending</h3><p>Today’s planned stocks waiting for Win, Loss or No Trade.</p></div><span className="pill">{pending.length}</span></div>{loading&&!planned.length?<p className="muted">Loading today’s stocks…</p>:pending.length?stockRows(pending):<Empty icon={CandlestickChart} title="Nothing pending" text="Unmarked stocks planned for today will appear here."/>}<button className="text-btn open-results-link" type="button" onClick={onOpenTodayStocks}>Open today’s stock plan <ArrowUpRight size={15}/></button></section>
    <section className="panel open-stock-panel executed-panel"><div className="panel-head"><div><h3>Executed</h3><p>Stocks marked Win, Loss or No Trade.</p></div><span className="pill">{executed.length}</span></div>{loading&&!planned.length?<p className="muted">Loading today’s stocks…</p>:executed.length?stockRows(executed,true):<Empty icon={Check} title="No results recorded" text="Completed stock results will appear here."/>}</section>
   </div>
-  <section className="panel table-panel journal-table-panel active-positions-panel"><div className="panel-head"><div><h3>Active trade positions</h3><p>Open positions remain here until you record an exit.</p></div><span className="pill">{rows.length} active</span></div>{rows.length?<OpenTradeRows rows={rows} setEditing={setEditing} setModal={setModal}/>:<p className="muted">No active trade positions today.</p>}</section>
+  <section className="panel table-panel journal-table-panel active-positions-panel"><div className="panel-head"><div><h3>Active trade positions</h3><p>Open positions remain here until you record an exit.</p></div><span className="pill">{rows.length} active</span></div>{rows.length?<OpenTradeRows rows={rows} quotes={liveQuotes} setEditing={setEditing} setModal={setModal}/>:<p className="muted">No active trade positions today.</p>}</section>
   {earlierRows.length>0&&<details className="older-open-panel"><summary><span>Earlier open positions</span><b>{earlierRows.length}</b><small>Original trade dates shown separately</small></summary><div className="panel table-panel journal-table-panel"><OpenTradeRows rows={earlierRows} showDate setEditing={setEditing} setModal={setModal}/></div></details>}
  </div>;
 }
@@ -814,13 +820,14 @@ function CalendarTradeDetail({ trade }) {
 }
 function WatchModal({onClose,onSave,strategies,initial}){
  const [v,setV]=useState(()=>({date:today(),symbol:'',entry:'',sl:'',target:'',quantity:'',quantityMode:'quantity',investmentAmount:'',tradeType:'Intraday',strategy:strategies[0]||'',reason:'',notes:'',marker:'',labels:[],...(initial||{})}));
+ const selectedSymbol=useRef(initial?.symbol||'');
  const set=(key,value)=>setV(current=>({...current,[key]:value}));
  const valid=v.symbol.trim();
  const sizingValid=v.quantityMode==='investment'?(Number(v.entry)>0&&Number.isInteger(Number(v.quantity))&&Number(v.quantity)>0):(!v.quantity||(Number.isInteger(Number(v.quantity))&&Number(v.quantity)>0));
  const labels=['High Priority','Breakout','Support','Resistance','News','Watch Only'];
  return <Modal title="Add stock to dated watchlist" subtitle="Save a separate idea for this exact date. You can add the same stock again for another day." onClose={onClose}>
   <div className="form-grid">
-   <label>Stock / Symbol *<StockAutocomplete autoFocus placeholder="Type a company name or symbol" value={v.symbol} onChange={event=>{set('symbol',event.target.value.toUpperCase());set('stockName','');}} onSelect={stock=>setV(current=>({...current,symbol:stock.symbol,stockName:stock.name,quantity:stock.lotSize?String(stock.lotSize):'',quantityMode:'quantity',investmentAmount:''}))}/></label>
+   <label>Stock / Symbol *<StockAutocomplete autoFocus placeholder="Type a company name or symbol" value={v.symbol} onChange={event=>{set('symbol',event.target.value.toUpperCase());set('stockName','');}} onSelect={stock=>{const changedSymbol=selectedSymbol.current&&selectedSymbol.current!==stock.symbol;selectedSymbol.current=stock.symbol;setV(current=>({...current,symbol:stock.symbol,stockName:stock.name,entry:changedSymbol?'':current.entry,quantity:stock.lotSize?String(stock.lotSize):'',quantityMode:'quantity',investmentAmount:''}));fetchFyersQuote(stock.symbol).then(quote=>setV(current=>current.symbol===stock.symbol&&!current.entry?{...current,entry:String(quote.price)}:current)).catch(()=>{});}}/></label>
    <label>Planned trading date *<input type="date" value={v.date} onChange={event=>set('date',event.target.value)}/></label>
    <label>Trade type<select value={v.tradeType} onChange={event=>set('tradeType',event.target.value)}><option>Intraday</option><option>Swing</option><option>Positional</option></select></label>
    <label>Strategy<select value={v.strategy} onChange={event=>set('strategy',event.target.value)}>{strategies.map(strategy=><option key={strategy}>{strategy}</option>)}</select></label>

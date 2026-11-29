@@ -1,14 +1,16 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import Modal from '../../components/Modal.jsx';
 import { indiaDate, indiaTime, money, pnl } from '../../utils/trading.js';
 import StockAutocomplete from '../../components/StockAutocomplete.jsx';
 import InvestmentQuantityInput from '../../components/InvestmentQuantityInput.jsx';
+import { fetchFyersQuote } from '../../services/fyers.js';
 
 const today = () => indiaDate();
 
 export default function TradeModal({ onClose, onSave, initial, strategies }) {
   const initialValues = initial?.prefill ? { ...initial, ...initial.prefill } : (initial || {});
   const initialStatus = initialValues.status === 'Planned' ? 'Open' : (initialValues.status || 'Open');
+  const selectedSymbol = useRef(initialValues.symbol || '');
   const [values, setValues] = useState(() => ({
     date: today(),
     entryTime: indiaTime(),
@@ -40,7 +42,7 @@ export default function TradeModal({ onClose, onSave, initial, strategies }) {
     <Modal title={initial ? 'Edit / close trade' : 'Record actual trade'} subtitle="Enter what actually happened, not just the original plan." onClose={onClose}>
       <div className="form-grid">
         <label>Stock name<input value={values.stockName || ''} onChange={event => set('stockName', event.target.value)}/></label>
-        <label>Stock / Symbol *<StockAutocomplete autoFocus value={values.symbol || ''} onChange={event => { set('symbol', event.target.value.toUpperCase()); set('stockName', ''); }} onSelect={stock => setValues(current => ({ ...current, stockName: stock.name, quantity: stock.lotSize ? String(stock.lotSize) : '', quantityMode: 'quantity', investmentAmount: '' }))} placeholder="Type a company name or symbol"/></label>
+        <label>Stock / Symbol *<StockAutocomplete autoFocus value={values.symbol || ''} onChange={event => { set('symbol', event.target.value.toUpperCase()); set('stockName', ''); }} onSelect={stock => { const changedSymbol = selectedSymbol.current && selectedSymbol.current !== stock.symbol; selectedSymbol.current = stock.symbol; setValues(current => ({ ...current, symbol: stock.symbol, stockName: stock.name, entry: changedSymbol ? '' : current.entry, quantity: stock.lotSize ? String(stock.lotSize) : '', quantityMode: 'quantity', investmentAmount: '' })); fetchFyersQuote(stock.symbol).then(quote => setValues(current => current.symbol === stock.symbol && !current.entry ? { ...current, entry: String(quote.price) } : current)).catch(() => {}); }} placeholder="Type a company name or symbol"/></label>
         <label>Trade date *<input type="date" value={values.date || today()} onChange={event => set('date', event.target.value)}/></label>
         <label>Entry time (IST)<input type="time" value={values.entryTime || ''} onChange={event => set('entryTime', event.target.value)}/></label>
         <label>Trade type<select value={values.tradeType || 'Intraday'} onChange={event => set('tradeType', event.target.value)}><option>Intraday</option><option>Swing</option><option>Positional</option></select></label>

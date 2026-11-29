@@ -14,6 +14,7 @@ import crypto from 'crypto';
 
 import watchlistRoutes from './routes/watchlists.js';
 import sheetRoutes from './routes/sheets.js';
+import fyersRoutes, { completeFyersLogin } from './routes/fyers.js';
 import { UserData } from './models/userData.js';
 import { SharedSnapshot } from './models/share.js';
 import { AccountShare } from './models/accountShare.js';
@@ -374,6 +375,9 @@ app.post('/api/lot-sizes/parse-pdf', requireAuth, async (req, res) => {
     res.status(422).json({ error: error.message || 'Could not extract text from this PDF.' });
   }
 });
+
+app.get('/api/fyers/callback', completeFyersLogin);
+app.use('/api/fyers', requireAuth, fyersRoutes);
 
 app.get('/api/data', requireAuth, async (req, res) => {
   const row = await UserData.findOne({ userId: req.user._id });

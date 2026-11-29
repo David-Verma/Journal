@@ -198,7 +198,7 @@
 .today-stock-chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
 .today-stock-chip{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--surface,rgba(255,255,255,.02))}
 .today-stock-chip>b{font-size:15px}
-.today-stock-chip>span:nth-child(2){font-size:11px;color:var(--muted)}
+.today-stock-chip>span:not(.live-price):not(.result-badge){font-size:11px;color:var(--muted)}
 .today-empty{display:flex;flex-direction:column;gap:5px;padding:12px 2px;color:var(--muted)}
 .today-empty small{font-size:12px}
 .daily-result-lock{margin:14px 0;display:flex;justify-content:space-between;align-items:center;gap:14px;border-color:rgba(234,179,8,.35)}

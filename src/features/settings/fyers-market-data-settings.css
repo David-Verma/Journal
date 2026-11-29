@@ -1,0 +1,8 @@
+.fyers-market-settings{display:grid;gap:14px}
+.fyers-connection-status{display:flex;align-items:center;gap:12px;padding:13px 15px;border:1px solid var(--border);border-radius:11px;background:var(--panel2)}
+.fyers-connection-status>span{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:10px;background:color-mix(in srgb,var(--amber) 13%,var(--panel));color:var(--amber)}
+.fyers-connection-status.connected>span{background:color-mix(in srgb,var(--green) 13%,var(--panel));color:var(--green)}
+.fyers-connection-status>div{display:grid;gap:3px;min-width:0}.fyers-connection-status b{font-size:13px}.fyers-connection-status small,.fyers-settings-footnote{color:var(--muted);font-size:11px;line-height:1.5}
+.fyers-settings-actions{display:flex;gap:9px;flex-wrap:wrap}.fyers-settings-actions .btn{min-height:40px}
+.fyers-settings-message{margin:0;color:var(--green);font-size:12px}.fyers-settings-message.error{color:var(--red)}
+@media(max-width:620px){.fyers-settings-actions{display:grid;grid-template-columns:1fr}.fyers-settings-actions .btn{width:100%;justify-content:center}.fyers-connection-status{align-items:flex-start}}

@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import StockAutocomplete from '../../../components/StockAutocomplete.jsx';
 import InvestmentQuantityInput from '../../../components/InvestmentQuantityInput.jsx';
+import { fetchFyersQuote } from '../../../services/fyers.js';
 
 export default function StockQuickAdd({ onAdd, busy }) {
   const [symbol, setSymbol] = useState('');
@@ -11,6 +12,7 @@ export default function StockQuickAdd({ onAdd, busy }) {
   const [quantityMode, setQuantityMode] = useState('quantity');
   const [investmentAmount, setInvestmentAmount] = useState('');
   const symbolRef = useRef(null);
+  const selectedQuoteSymbol = useRef('');
 
   async function submit(event) {
     event.preventDefault();
@@ -26,6 +28,7 @@ export default function StockQuickAdd({ onAdd, busy }) {
     });
     if (added) {
       setSymbol('');
+      selectedQuoteSymbol.current = '';
       setStockName('');
       setEntry('');
       setQuantity('');
@@ -53,13 +56,17 @@ export default function StockQuickAdd({ onAdd, busy }) {
           ref={symbolRef}
           autoFocus
           value={symbol}
-          onChange={event => { setSymbol(event.target.value); setStockName(''); }}
+          onChange={event => { setSymbol(event.target.value); setStockName(''); selectedQuoteSymbol.current = ''; setEntry(''); }}
           onSelect={stock => {
+            const changedSymbol = selectedQuoteSymbol.current && selectedQuoteSymbol.current !== stock.symbol;
             setSymbol(stock.symbol);
+            selectedQuoteSymbol.current = stock.symbol;
+            if (changedSymbol) setEntry('');
             setStockName(stock.name);
             setQuantity(stock.lotSize ? String(stock.lotSize) : '');
             setQuantityMode('quantity');
             setInvestmentAmount('');
+            fetchFyersQuote(stock.symbol).then(quote => { if (selectedQuoteSymbol.current === stock.symbol) setEntry(current => current || String(quote.price)); }).catch(() => {});
           }}
           placeholder="Type a symbol or name, then press Enter"
           autoComplete="off"

@@ -1,9 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FileSpreadsheet, Plus, Pencil, Trash2, X, RefreshCw, Share2, Download } from 'lucide-react';
 import { api } from '../../services/api.js';
 import { indiaDate } from '../../utils/trading.js';
 import StockAutocomplete from '../../components/StockAutocomplete.jsx';
 import InvestmentQuantityInput from '../../components/InvestmentQuantityInput.jsx';
+import LivePrice from '../../components/LivePrice.jsx';
+import useLiveQuotes from '../../hooks/useLiveQuotes.js';
+import { fetchFyersQuote } from '../../services/fyers.js';
 import { amountUsedForShares } from '../../utils/investment.js';
 import './sheets.css';
 
@@ -45,6 +48,7 @@ export default function SheetsPage() {
   const [sharing, setSharing] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const selectedSymbol = useRef('');
 
   async function loadEntries() {
     setLoading(true);
@@ -62,6 +66,7 @@ export default function SheetsPage() {
   useEffect(() => { loadEntries(); }, []);
 
   const pendingCount = useMemo(() => entries.filter(entry => entry.result === 'Pending').length, [entries]);
+  const liveQuotes = useLiveQuotes(entries.filter(entry => entry.result === 'Pending').map(entry => entry.symbol));
   const totalPnl = useMemo(() => entries.reduce((sum, entry) => sum + (sheetPnl(entry) ?? 0), 0), [entries]);
   const previewPnl = sheetPnl({ ...form, entry: Number(form.entry), tp: Number(form.tp), sl: Number(form.sl), quantity: Number(form.quantity) });
 
@@ -98,6 +103,7 @@ export default function SheetsPage() {
   }
 
   function editEntry(entry) {
+    selectedSymbol.current = entry.symbol;
     setEditingId(entry._id);
     setForm({ symbol: entry.symbol, date: entry.date, entry: entry.entry ? String(entry.entry) : '', tp: String(entry.tp), sl: String(entry.sl), quantity: entry.quantity ? String(entry.quantity) : '', quantityMode: entry.investmentAmount ? 'investment' : 'quantity', investmentAmount: entry.investmentAmount ? String(entry.investmentAmount) : '', result: entry.result || 'Pending' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -317,7 +323,7 @@ export default function SheetsPage() {
     <form className="panel sheets-entry-form" onSubmit={saveEntry}>
       <div className="panel-head"><div><h2>{editingId ? 'Update stock' : 'Add a stock'}</h2><p>Choose whole-share quantity or enter a budget. Budget sizing rounds down using your entry price.</p></div>{editingId && <button className="icon-btn" type="button" onClick={() => { setEditingId(''); setForm(emptyForm()); }} aria-label="Cancel edit"><X size={17}/></button>}</div>
       <div className="sheets-form-grid">
-        <label>Stock name / symbol<StockAutocomplete required maxLength="30" value={form.symbol} onChange={event => updateForm('symbol', event.target.value)} onSelect={stock => setForm(current => ({ ...current, symbol: stock.symbol, quantity: stock.lotSize ? String(stock.lotSize) : '', quantityMode: 'quantity', investmentAmount: '' }))} placeholder="Type a company name or symbol" autoComplete="off"/></label>
+        <label>Stock name / symbol<StockAutocomplete required maxLength="30" value={form.symbol} onChange={event => updateForm('symbol', event.target.value)} onSelect={stock => { const changedSymbol = selectedSymbol.current && selectedSymbol.current !== stock.symbol; selectedSymbol.current = stock.symbol; setForm(current => ({ ...current, symbol: stock.symbol, entry: changedSymbol ? '' : current.entry, quantity: stock.lotSize ? String(stock.lotSize) : '', quantityMode: 'quantity', investmentAmount: '' })); fetchFyersQuote(stock.symbol).then(quote => setForm(current => current.symbol === stock.symbol && !current.entry ? { ...current, entry: String(quote.price) } : current)).catch(() => {}); }} placeholder="Type a company name or symbol" autoComplete="off"/></label>
         <label>Date<input type="date" required value={form.date} onChange={event => updateForm('date', event.target.value)}/></label>
         <label>Entry price<input type="number" required min="0.01" step="0.01" value={form.entry} onChange={event => updateForm('entry', event.target.value)} placeholder="0.00"/></label>
         <label>Target price (TP)<input type="number" required min="0.01" step="0.01" value={form.tp} onChange={event => updateForm('tp', event.target.value)} placeholder="0.00"/></label>
@@ -335,7 +341,7 @@ export default function SheetsPage() {
       <div className="sheets-list-heading"><div><h2>All stocks</h2><p>{entries.length} {entries.length === 1 ? 'stock' : 'stocks'} saved</p></div><button className="text-btn" type="button" onClick={loadEntries} disabled={loading}><RefreshCw size={15}/> Refresh</button></div>
       {loading ? <div className="panel sheets-empty"><span className="loading-ring"/><b>Loading your sheets…</b></div>
         : entries.length ? <div className="sheets-entry-list">{entries.map(entry => <article className="panel sheets-entry-card" key={entry._id}>
-          <div className="sheets-stock-identity"><span className="sheets-symbol-mark">{entry.symbol.slice(0, 1)}</span><div><h3>{entry.symbol}</h3><small>{displayDate(entry.date)}</small></div></div>
+          <div className="sheets-stock-identity"><span className="sheets-symbol-mark">{entry.symbol.slice(0, 1)}</span><div><h3>{entry.symbol}</h3><small>{displayDate(entry.date)}</small>{entry.result === 'Pending' && <LivePrice compact quote={liveQuotes[String(entry.symbol||'').toUpperCase()]}/>}</div></div>
           <div className="sheets-price"><small>ENTRY</small><b>{entry.entry ? money(entry.entry) : '—'}</b></div>
           <div className="sheets-price"><small>TP</small><b>{Number(entry.tp).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>
           <div className="sheets-price"><small>SL</small><b>{Number(entry.sl).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>

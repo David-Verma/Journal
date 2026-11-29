@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Check, Pencil, Trash2, TrendingUp } from 'lucide-react';
 import BookmarkPicker from './BookmarkPicker.jsx';
 import StockAutocomplete from '../../../components/StockAutocomplete.jsx';
 import InvestmentQuantityInput from '../../../components/InvestmentQuantityInput.jsx';
 import { STOCK_LABELS, STOCK_STATUSES } from '../constants.js';
+import { fetchFyersQuote } from '../../../services/fyers.js';
 
 const editableFields = [
   ['entry', 'Planned entry', 'number'],
@@ -18,6 +19,7 @@ export default function StockCard({ item, pro, strategies, onUpdate, onDelete, o
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(item);
   const [busy, setBusy] = useState(false);
+  const selectedSymbol = useRef(item.symbol || '');
   const labels = Array.isArray(item.labels) ? item.labels : [];
 
   async function save() {
@@ -80,7 +82,7 @@ export default function StockCard({ item, pro, strategies, onUpdate, onDelete, o
       {editing && (
         <div className="stock-edit-panel">
           <div className="form-grid">
-            <label>Symbol<StockAutocomplete value={draft.symbol || ''} onChange={event => setDraft(value => ({ ...value, symbol: event.target.value }))} onSelect={stock => setDraft(value => ({ ...value, symbol: stock.symbol, stockName: stock.name, quantity: stock.lotSize ? String(stock.lotSize) : '', quantityMode: 'quantity', investmentAmount: '' }))} /></label>
+            <label>Symbol<StockAutocomplete value={draft.symbol || ''} onChange={event => setDraft(value => ({ ...value, symbol: event.target.value }))} onSelect={stock => { const changedSymbol = selectedSymbol.current && selectedSymbol.current !== stock.symbol; selectedSymbol.current = stock.symbol; setDraft(value => ({ ...value, symbol: stock.symbol, stockName: stock.name, entry: changedSymbol ? '' : value.entry, quantity: stock.lotSize ? String(stock.lotSize) : '', quantityMode: 'quantity', investmentAmount: '' })); fetchFyersQuote(stock.symbol).then(quote => setDraft(value => value.symbol === stock.symbol && !value.entry ? { ...value, entry: String(quote.price) } : value)).catch(() => {}); }} /></label>
             <label>Stock name<input value={draft.stockName || ''} onChange={event => setDraft(value => ({ ...value, stockName: event.target.value }))} /></label>
             {pro && editableFields.map(([key, label, type]) => (
               <label key={key}>{label}
