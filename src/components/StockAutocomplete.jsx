@@ -4,7 +4,17 @@ import { getLiveFuturesLots, refreshFuturesLots, resolveFuturesLot } from '../ut
 import './stock-autocomplete.css';
 
 const stocks = directory.stocks || [];
-const stockSymbols = new Set(stocks.map(stock => stock.symbol));
+const marketIndices = [
+  { symbol: 'NIFTY50', name: 'NIFTY 50 Index', series: 'INDEX' },
+  { symbol: 'BANKNIFTY', name: 'NIFTY Bank (Bank Nifty) Index', series: 'INDEX' },
+  { symbol: 'FINNIFTY', name: 'NIFTY Financial Services Index', series: 'INDEX' },
+  { symbol: 'MIDCPNIFTY', name: 'NIFTY Midcap Select Index', series: 'INDEX' },
+  { symbol: 'NIFTYNXT50', name: 'NIFTY Next 50 Index', series: 'INDEX' },
+  { symbol: 'SENSEX', name: 'BSE SENSEX Index', series: 'INDEX' },
+  { symbol: 'BANKEX', name: 'BSE BANKEX Index', series: 'INDEX' }
+];
+const searchableStocks = [...marketIndices, ...stocks];
+const stockSymbols = new Set(searchableStocks.map(stock => stock.symbol));
 const readLotOverrides = () => { try { return JSON.parse(localStorage.getItem('record-lot-overrides') || '{}'); } catch { return {}; } };
 
 const StockAutocomplete = forwardRef(function StockAutocomplete({ value = '', onChange, onSelect, onKeyDown, ...inputProps }, forwardedRef) {
@@ -16,7 +26,7 @@ const StockAutocomplete = forwardRef(function StockAutocomplete({ value = '', on
   const query = String(value || '').trim().toLocaleLowerCase();
   const suggestions = useMemo(() => {
     if (!query) return [];
-    const matches = stocks.filter(stock => stock.symbol.toLocaleLowerCase().includes(query) || stock.name.toLocaleLowerCase().includes(query));
+    const matches = searchableStocks.filter(stock => stock.symbol.toLocaleLowerCase().includes(query) || stock.name.toLocaleLowerCase().includes(query));
     for (const [symbol, value] of Object.entries(lotOverrides || {})) {
       if (stockSymbols.has(symbol)) continue;
       const extra = { symbol, name: typeof value === 'object' ? value.name || symbol : symbol, custom: true };

@@ -7,6 +7,8 @@ const router = express.Router();
 const fyersApiBase = 'https://api-t1.fyers.in';
 const fyersFoMasterUrl = 'https://public.fyers.in/sym_details/NSE_FO_sym_master.json';
 let futuresMasterCache = { expiresAt: 0, contracts: new Map() };
+const indexSymbols = { NIFTY50: 'NSE:NIFTY50-INDEX', BANKNIFTY: 'NSE:NIFTYBANK-INDEX' };
+const indexHistoryCache = new Map();
 
 function configured() {
   const values = ['FYERS_APP_ID','FYERS_APP_SECRET','FYERS_REDIRECT_URI','FYERS_TOKEN_ENCRYPTION_KEY'].map(key => String(process.env[key] || '').trim());
@@ -105,15 +107,19 @@ async function nearestFuturesContracts(symbols) {
 }
 
 async function quotePairs(symbols) {
-  const contracts = await nearestFuturesContracts(symbols);
+  const stockSymbols = symbols.filter(symbol => !indexSymbols[symbol]);
+  const contracts = stockSymbols.length ? await nearestFuturesContracts(stockSymbols) : new Map();
   return symbols.map(symbol => {
+    const indexSymbol = indexSymbols[symbol];
+    if (indexSymbol) return { symbol, primary: indexSymbol, fallback: null, expiry: null, instrumentType: 'Index' };
     const underlying = normalizedUnderlying(symbol === 'SOLARIND' ? 'SOLARINDS' : symbol);
     const future = contracts.get(underlying);
     return {
       symbol,
       primary: future?.symbol || fyersSymbol(symbol),
       fallback: future ? fyersSymbol(symbol) : null,
-      expiry: future?.expiry || null
+      expiry: future?.expiry || null,
+      instrumentType: future ? 'Futures' : 'Equity'
     };
   }).filter(pair => pair.primary);
 }
@@ -132,7 +138,7 @@ async function fetchFyersQuotes(symbols, accessToken) {
   return new Map((body.d || []).filter(item => item.s === 'ok').map(item => [String(item.n || item.v?.symbol || '').toUpperCase(), item.v]));
 }
 
-function formatQuote(pair, item, instrumentType = 'Equity') {
+function formatQuote(pair, item, instrumentType = pair.instrumentType || 'Equity') {
   return {
     symbol: pair.symbol,
     price: Number(item.lp),
@@ -141,7 +147,13 @@ function formatQuote(pair, item, instrumentType = 'Equity') {
     timestamp: Number(item.tt || 0),
     instrumentType,
     contractSymbol: instrumentType === 'Futures' ? pair.primary : undefined,
-    expiry: instrumentType === 'Futures' ? pair.expiry : undefined
+    expiry: instrumentType === 'Futures' ? pair.expiry : undefined,
+    open: Number(item.open_price) || null,
+    high: Number(item.high_price) || null,
+    low: Number(item.low_price) || null,
+    previousClose: Number(item.prev_close_price) || null,
+    volume: Number(item.volume) || 0,
+    description: item.description || item.short_name || ''
   };
 }
 
@@ -236,6 +248,38 @@ router.get('/quotes', async (req, res, next) => {
       }
     }
     res.json({ quotes });
+  } catch (error) { next(error); }
+});
+
+router.get('/index-history', async (req, res, next) => {
+  try {
+    const key = String(req.query.symbol || '').trim().toUpperCase();
+    const symbol = indexSymbols[key];
+    if (!symbol) return res.status(400).json({ error: 'Choose NIFTY50 or BANKNIFTY.' });
+    const cached = indexHistoryCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) return res.json(cached.data);
+    const credentials = await sessionFor(req.user._id);
+    if (!credentials) return res.status(401).json({ error: 'Connect FYERS to load live index charts.' });
+    const now = new Date();
+    const todayParts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now).filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
+    const to = `${todayParts.year}-${todayParts.month}-${todayParts.day}`;
+    const fromDate = new Date(`${to}T00:00:00.000Z`);
+    fromDate.setUTCDate(fromDate.getUTCDate() - 7);
+    const from = fromDate.toISOString().slice(0, 10);
+    const url = new URL(`${fyersApiBase}/data/history`);
+    url.searchParams.set('symbol', symbol);
+    url.searchParams.set('resolution', '5');
+    url.searchParams.set('date_format', '1');
+    url.searchParams.set('range_from', from);
+    url.searchParams.set('range_to', to);
+    url.searchParams.set('cont_flag', '1');
+    const response = await fetch(url, { headers: { Authorization: `${process.env.FYERS_APP_ID}:${credentials.accessToken}` } });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || body.s === 'error') return res.status(response.status === 401 ? 401 : 502).json({ error: body.message || 'FYERS could not load the index chart.' });
+    const data = { symbol: key, candles: Array.isArray(body.candles) ? body.candles : [], asOf: new Date().toISOString() };
+    indexHistoryCache.set(key, { data, expiresAt: Date.now() + 5 * 60 * 1000 });
+    res.set('Cache-Control', 'private, max-age=300');
+    res.json(data);
   } catch (error) { next(error); }
 });
 

@@ -555,6 +555,16 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
       const exit = Number(trade.exit) || 0;
       return total + (trade.direction === 'Short' ? entry - exit : exit - entry) * quantity - (Number(trade.charges) || 0);
     }, 0);
+    const recordedPnlItems = items.map(item => ({ item, pnl: calculateRecordedStockPnl(item) })).filter(row => row.pnl !== null);
+    const recordedNetPnl = recordedPnlItems.reduce((total, row) => total + row.pnl, 0);
+    const recordedShares = items.reduce((total, item) => total + (Number(item.actualQuantity) || Number(item.quantity) || 0), 0);
+    const resultCounts = {
+      wins: items.filter(item => item.outcome === 'Win').length,
+      losses: items.filter(item => item.outcome === 'Loss').length,
+      noTrades: items.filter(item => item.outcome === 'No Trade').length,
+      pending: items.filter(item => !item.outcome || item.outcome === 'Pending').length
+    };
+    const formatRupees = value => value.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
     return (
       <div className="watchlist-workspace">
         <div className="watchlist-workspace-toolbar">
@@ -584,7 +594,11 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
             {outcomeEntry?.item._id === item._id && <OutcomeEntryForm entry={outcomeEntry} saving={outcomeSaving} onChange={updateOutcomeEntry} onCancel={() => setOutcomeEntry(null)} onSubmit={submitOutcomeEntry}/>}
           </React.Fragment>;
         }) : <p className="muted">No stocks were planned for this date.</p>}</section>}
-        {isPastWorkspace && <section className="panel daily-results-list"><div className="panel-head"><div><h3>Recorded results</h3><p>Historical results are locked.</p></div></div>{items.map(item => <div className="daily-result-row" key={item._id}><div><b>{item.symbol}</b><small>{item.stockName || workspace.name}</small></div><span className={`result-badge ${(item.outcome||'Pending').toLowerCase().replaceAll(' ','-')}`}>{item.outcome || 'Pending'}</span></div>)}</section>}
+        {isPastWorkspace && <section className="panel daily-results-list"><div className="panel-head"><div><h3>Session results</h3><p>Historical results are locked.</p></div></div><div className="session-results-summary"><div><small>Stocks</small><b>{items.length}</b></div><div><small>Total shares</small><b>{recordedShares.toLocaleString('en-IN')}</b></div><div><small>Net realized P&amp;L</small><b className={recordedNetPnl > 0 ? 'positive' : recordedNetPnl < 0 ? 'negative' : 'neutral'}>{recordedPnlItems.length ? formatRupees(recordedNetPnl) : '—'}</b></div><div className="session-result-counts"><span className="positive">{resultCounts.wins} wins</span><span className="negative">{resultCounts.losses} losses</span><span className="neutral">{resultCounts.noTrades} no trade</span></div></div>{items.map(item => {
+          const pnl = calculateRecordedStockPnl(item);
+          const quantity = Number(item.actualQuantity) || Number(item.quantity) || 0;
+          return <div className="daily-result-row session-result-row" key={item._id}><div><b>{item.symbol}</b><small>{item.stockName || workspace.name}{quantity ? ` · ${quantity.toLocaleString('en-IN')} shares` : ''}{item.actualEntryTime && item.actualExitTime ? ` · ${item.actualEntryTime}–${item.actualExitTime}` : ''}</small>{item.actualEntry && item.actualExit && <small>Entry {formatRupees(Number(item.actualEntry))} → Exit {formatRupees(Number(item.actualExit))}</small>}</div><div className="session-result-value"><span className={`result-badge ${(item.outcome||'Pending').toLowerCase().replaceAll(' ','-')}`}>{item.outcome || 'Pending'}</span>{pnl !== null && <b className={pnl > 0 ? 'positive' : pnl < 0 ? 'negative' : 'neutral'}>{formatRupees(pnl)}</b>}</div></div>;
+        })}</section>}
         {!isTodayWorkspace && !isPastWorkspace && <><div className="stock-list-heading"><div><h2>Stocks in this workspace</h2><span>{items.length} stocks · duplicate symbols are prevented within this watchlist</span></div><label className="stock-search"><Search size={15}/><input placeholder="Filter this watchlist" onChange={event => setFilters(current => ({ ...current, workspaceSearch: event.target.value }))} /></label></div>
         {items.length ? <div className="stock-workspace-list">{items.filter(item => !filters.workspaceSearch || `${item.symbol} ${item.stockName}`.toLowerCase().includes(filters.workspaceSearch.toLowerCase())).map(item => (
           <StockCard key={item._id} item={item} pro={pro} strategies={strategies} quote={todayQuotes[String(item.symbol || '').toUpperCase()]} onUpdate={updateStock} onDelete={deleteStock} onRecordTrade={() => onRecordTrade(item, workspace)}/>

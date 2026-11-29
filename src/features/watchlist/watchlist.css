@@ -45,6 +45,12 @@
 .watchlist-card-meta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:15px 0 0 47px;color:var(--muted);font-size:10px}
 .watchlist-card-meta>span{display:inline-flex;align-items:center;gap:4px}
 .watchlist-card-meta b{color:var(--text)}
+.watchlist-card-meta .watchlist-card-pnl{padding:5px 8px;border:1px solid var(--border);border-radius:8px;background:var(--panel2);font-weight:700;white-space:nowrap}
+.watchlist-card-meta .watchlist-card-pnl.positive,.watchlist-card-outcomes .positive{color:var(--green,#16c79a)}
+.watchlist-card-meta .watchlist-card-pnl.negative,.watchlist-card-outcomes .negative{color:var(--red,#ff6878)}
+.watchlist-card-meta .watchlist-card-pnl.neutral,.watchlist-card-outcomes .neutral{color:var(--amber,#f2b84b)}
+.watchlist-card-meta .watchlist-card-pnl.pending{color:var(--muted);font-weight:500}
+.watchlist-card-outcomes{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0 0 47px;font-size:10px;font-weight:700}
 .type-pill{border-radius:20px;padding:5px 8px;background:#1f3150;color:#a9c7ff;font-size:9px}
 .watchlist-card-controls{display:flex;align-items:flex-start;gap:4px}
 .watchlist-card-controls select{max-width:108px;padding:6px 7px;border:1px solid var(--border);border-radius:7px;background:var(--panel2);color:var(--subtle);font-size:9px}
@@ -209,6 +215,15 @@
 .daily-result-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 0;border-top:1px solid var(--border)}
 .daily-result-row>div:first-child{display:flex;flex-direction:column;gap:4px}
 .daily-result-row small{color:var(--muted);font-size:12px}
+.session-results-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 12px;padding:12px;border:1px solid var(--border);border-radius:11px;background:var(--panel2)}
+.session-results-summary>div{display:grid;align-content:center;gap:4px;min-width:0}
+.session-results-summary small{color:var(--muted);font-size:10px}
+.session-results-summary b{font-size:15px}
+.session-result-counts{display:flex!important;flex-wrap:wrap;gap:4px 9px;font-size:10px;font-weight:700}
+.session-result-row{align-items:center}
+.session-result-row>div:first-child{min-width:0}
+.session-result-value{display:flex;align-items:center;gap:12px;flex:none}
+.session-result-value>b{min-width:105px;text-align:right;font-size:13px}
 .result-actions{display:flex;gap:7px;flex-wrap:wrap}
 .result-actions.compact{margin-left:auto}
 .result-btn{border:1px solid var(--border);border-radius:8px;padding:7px 11px;background:transparent;color:var(--text);font-size:12px;font-weight:700;cursor:pointer}
@@ -223,6 +238,7 @@
 .result-badge.loss{background:rgba(239,68,68,.14);color:#ef4444}
 .result-badge.no-trade{background:rgba(234,179,8,.14);color:#eab308}
 @media(max-width:700px){.watchlist-header-actions{width:100%}.watchlist-header-actions .btn{flex:1}.daily-result-lock{align-items:flex-start;flex-direction:column}.daily-result-row{align-items:flex-start;flex-direction:column}.result-actions.compact{margin-left:0}}
+@media(max-width:700px){.session-results-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.session-result-row{gap:8px}.session-result-value{width:100%;justify-content:space-between}.session-result-value>b{min-width:0}.watchlist-card-outcomes{margin-left:0}}
 
 /* Premium RECORD watchlist surface overrides */
 .watchlist-dashboard,

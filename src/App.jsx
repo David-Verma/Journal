@@ -16,6 +16,7 @@ import TradeModal from './features/trading/TradeModal.jsx';
 import FyersMarketDataSettings from './features/settings/FyersMarketDataSettings.jsx';
 import useLiveQuotes from './hooks/useLiveQuotes.js';
 import LivePrice from './components/LivePrice.jsx';
+import DashboardMarketData from './components/DashboardMarketData.jsx';
 import { fetchFyersQuote } from './services/fyers.js';
 import { grossPnl, indiaDate, indiaTime, money, nextTradingDate as nextMarketDate, pnl } from './utils/trading.js';
 import { calculateDailyPerformance, calculateRecordedStockPnl, shiftCalendarMonth, summarizeMonth, summarizeWeek, weekStartForDate } from './utils/calendarPerformance.js';
@@ -240,7 +241,7 @@ function App(){
    {!pwa.online&&<div className="pwa-global-banner offline" role="status"><span>Offline mode · showing your last synced journal. Reconnect before editing so every screen can sync.</span></div>}
    {pwa.updateAvailable&&<div className="pwa-global-banner update" role="status"><span>A RECORD update is ready to install.</span><button className="btn subtle" type="button" onClick={pwa.applyUpdate}><RefreshCw size={14}/> Update now</button></div>}
    <div className="content">
-    {page==='Dashboard'&&<Dashboard trades={db.trades} date={marketDate} onWatchlistAction={openWatchlistAction} onManageHolidays={()=>setPage('Holidays')}/>}
+    {page==='Dashboard'&&<Dashboard trades={db.trades} date={marketDate} onWatchlistAction={openWatchlistAction} onManageHolidays={()=>setPage('Holidays')} onOpenWatchlists={()=>setPage('Watchlists')} onOpenSettings={()=>setPage('Settings')}/>}
     {page==='Watchlists'&&<WatchlistDashboard pro={true} strategies={db.strategies||[]} trades={db.trades} onRecordTrade={executeWatchlistItem} onOpenLibrary={()=>setPage('Stock Library')} initialAction={watchlistAction} onActionHandled={()=>setWatchlistAction(null)}/>}
     {page==='Sheets'&&<SheetsPage/>}
     {page==='Stock Library'&&<StockLibraryPage pro={true}/>}
@@ -344,7 +345,7 @@ function AuthScreen({onAuthenticated}){
 }
 function Header({eyebrow,title,sub,action}){return <div className="page-head"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{sub}</p></div>{action}</div>}
 function Stat({label,value,sub,icon:Icon,tone='neutral',onClick}){const Tag=onClick?'button':'div';return <Tag className={`stat-card ${onClick?'interactive-stat':''}`} onClick={onClick} type={onClick?'button':undefined} aria-haspopup={onClick?'dialog':undefined}><div className="stat-top"><span>{label}</span><span className={'stat-icon '+tone}><Icon size={18}/></span></div><strong>{value}</strong><small>{sub}</small>{onClick&&<span className="stat-action-hint">View weekly & monthly results</span>}</Tag>}
-function Dashboard({trades,date,onWatchlistAction,onManageHolidays}){
+function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenWatchlists,onOpenSettings}){
  const [todayCounts,setTodayCounts]=useState({planned:0,pending:0});
  const [nextSession,setNextSession]=useState('');
  const [plannedStocks,setPlannedStocks]=useState([]);
@@ -359,7 +360,7 @@ function Dashboard({trades,date,onWatchlistAction,onManageHolidays}){
    try{
     const today=indiaDate();
     const {watchlists=[]}=await api('/watchlist-backup');
-    const items=watchlists.flatMap(list=>(list.items||[]).map(item=>({...item,watchlistId:list._id,date:list.tradingDate,tradingDate:list.tradingDate})));
+    const items=watchlists.flatMap(list=>(list.items||[]).map(item=>({...item,watchlistId:list._id,watchlistName:list.name,watchlistStatus:list.status,date:list.tradingDate,tradingDate:list.tradingDate})));
     if(active)setPlannedStocks(items);
     const todayItems=items.filter(item=>item.tradingDate===today);
     if(active)setTodayCounts({planned:todayItems.length,pending:todayItems.filter(item=>!item.outcome||item.outcome==='Pending').length});
@@ -382,8 +383,18 @@ function Dashboard({trades,date,onWatchlistAction,onManageHolidays}){
   window.addEventListener('record:market-days-refresh',loadNextSession);
   return()=>{active=false;window.removeEventListener('record:market-days-refresh',loadNextSession);};
  },[date]);
+ const liveStocks=useMemo(()=>{
+  const currentDate=indiaDate(), unique=new Map();
+  for(const stock of plannedStocks){
+   if(!stock.symbol||stock.tradingDate<currentDate||['Completed','Archived'].includes(stock.watchlistStatus)||['Skipped','Cancelled'].includes(stock.status)||['Win','Loss','No Trade'].includes(stock.outcome))continue;
+   const symbol=String(stock.symbol).trim().toUpperCase();
+   if(!unique.has(symbol))unique.set(symbol,{...stock,symbol});
+  }
+  return [...unique.values()].slice(0,50);
+ },[plannedStocks]);
  return <div className="record-dashboard">
   <Header eyebrow="YOUR TRADING WORKSPACE" title="Dashboard" sub="A clear view of your performance and plans for the trading day."/>
+  <DashboardMarketData stocks={liveStocks} onOpenWatchlists={onOpenWatchlists} onOpenSettings={onOpenSettings}/>
   <div className="stat-grid dashboard-stats"><Stat label="All-time net realized P&L" value={money(lifetime.net)} sub={historyLoading?'Updating lifetime history…':'All recorded results, after charges'} icon={Wallet} tone={lifetime.net>=0?'green':'red'} onClick={()=>setShowPnlBreakdown(true)}/><Stat label="All-time win rate" value={lifetime.winRate.toFixed(1)+'%'} sub={historyLoading?'Updating lifetime history…':`${lifetime.wins} wins · ${lifetime.losses} losses`} icon={Target} tone="blue"/><Stat label="Today realized P&L" value={money(todayPerformance.net)} sub={historyLoading?'Updating today’s results…':'Today only · resets at IST midnight'} icon={CalendarDays} tone={todayPerformance.net>=0?'green':'red'}/></div>
   <section className="dashboard-focus-grid" aria-label="Trading day shortcuts">
    <article className="dashboard-action-card plan-card"><div className="dashboard-card-icon"><CalendarDays size={25}/></div><div className="dashboard-card-copy"><span className="eyebrow">PLAN AHEAD</span><h2>Add Stock for Next Trading Day</h2><p>Build your watchlist and get tomorrow’s ideas ready before the market opens.</p><span className="next-session-date"><CalendarDays size={14}/> Next session · {nextSession||displayIndiaDate(nextMarketDate(date))}</span></div><button className="btn primary dashboard-card-button" onClick={()=>onWatchlistAction('tomorrow')}>Add Stocks <ArrowUpRight size={18}/></button></article>

@@ -166,12 +166,31 @@ router.get('/watchlists', async (req, res, next) => {
     const lists = await Watchlist.find({ userId }).sort({ tradingDate: -1, createdAt: -1 }).lean();
     const counts = await WatchlistItem.aggregate([
       { $match: { userId, watchlistId: { $in: lists.map(list => list._id) } } },
-      { $group: { _id: '$watchlistId', count: { $sum: 1 }, symbols: { $addToSet: '$symbol' }, markers: { $addToSet: '$marker' }, statuses: { $push: '$status' } } }
+      { $group: {
+        _id: '$watchlistId', count: { $sum: 1 }, symbols: { $addToSet: '$symbol' }, markers: { $addToSet: '$marker' },
+        statuses: { $push: '$status' }, outcomes: { $push: '$outcome' },
+        shareQuantities: { $push: { $ifNull: ['$actualQuantity', '$quantity'] } },
+        results: { $push: { outcome: '$outcome', entry: '$actualEntry', exit: '$actualExit', quantity: '$actualQuantity', direction: '$actualDirection', charges: '$actualCharges' } }
+      } }
     ]);
     const countById = new Map(counts.map(row => [String(row._id), row]));
     res.json({ watchlists: lists.map(list => {
       const summary = countById.get(String(list._id));
-      return { ...list, stockCount: summary?.count || 0, symbols: summary?.symbols || [], markers: summary?.markers || [], statuses: summary?.statuses || [] };
+      const outcomes = summary?.outcomes || [];
+      const results = summary?.results || [];
+      const pnlResults = results.filter(item => ['Win', 'Loss'].includes(item.outcome) && Number(item.entry) > 0 && Number(item.exit) > 0 && Number(item.quantity) > 0);
+      const netPnl = pnlResults.reduce((total, item) => total + (item.direction === 'Sell' ? Number(item.entry) - Number(item.exit) : Number(item.exit) - Number(item.entry)) * Number(item.quantity) - Math.max(0, Number(item.charges) || 0), 0);
+      return {
+        ...list, stockCount: summary?.count || 0, symbols: summary?.symbols || [], markers: summary?.markers || [], statuses: summary?.statuses || [],
+        shareCount: (summary?.shareQuantities || []).reduce((total, quantity) => total + (Number(quantity) || 0), 0),
+        resultSummary: {
+          wins: outcomes.filter(value => value === 'Win').length,
+          losses: outcomes.filter(value => value === 'Loss').length,
+          noTrades: outcomes.filter(value => value === 'No Trade').length,
+          pending: outcomes.filter(value => !value || value === 'Pending').length,
+          netPnl, pnlAvailable: pnlResults.length > 0
+        }
+      };
     }) });
   } catch (error) {
     next(error);
@@ -181,7 +200,7 @@ router.get('/watchlists', async (req, res, next) => {
 router.post('/watchlists', async (req, res, next) => {
   try {
     const watchlist = await Watchlist.create({ userId: userIdFor(req), ...watchlistFields(req.body, { creating: true }) });
-    res.status(201).json({ watchlist: { ...watchlist.toObject(), stockCount: 0, symbols: [], markers: [], statuses: [] } });
+    res.status(201).json({ watchlist: { ...watchlist.toObject(), stockCount: 0, shareCount: 0, resultSummary: { wins: 0, losses: 0, noTrades: 0, pending: 0, netPnl: 0, pnlAvailable: false }, symbols: [], markers: [], statuses: [] } });
   } catch (error) {
     if (error instanceof Error && error.code !== 11000 && error.name !== 'ValidationError') return res.status(error.status || 400).json({ error: error.message });
     next(error);
