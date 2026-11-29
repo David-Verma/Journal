@@ -132,6 +132,7 @@
 .stock-card-identity{min-width:100px;display:grid;gap:3px}
 .stock-card-identity strong{font:700 12px Manrope}
 .stock-card-identity span{color:var(--muted);font-size:9px}
+.stock-card-identity .live-price{margin-top:2px}
 .stock-status{margin-left:auto}
 .stock-status select{max-width:125px;padding:7px 8px;border:1px solid var(--border);border-radius:7px;background:var(--panel2);color:var(--subtle);font-size:9px}
 .stock-status.status-ready select,.stock-status.status-trade-taken select{border-color:#2b765e;color:var(--green)}

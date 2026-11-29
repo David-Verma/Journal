@@ -24,9 +24,13 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
   const [liveDate, setLiveDate] = useState(localDate());
   const [todayItems, setTodayItems] = useState([]);
   const [todayLoading, setTodayLoading] = useState(false);
-  const todayQuotes = useLiveQuotes(todayItems.filter(item => !['Win','Loss','No Trade'].includes(item.outcome)).map(item => item.symbol));
   const [workspace, setWorkspace] = useState(null);
   const [items, setItems] = useState([]);
+  const activeTodaySymbols = todayItems.filter(item => !['Win','Loss','No Trade'].includes(item.outcome)).map(item => item.symbol);
+  const activeWorkspaceSymbols = workspace && !['Completed','Archived'].includes(workspace.status)
+    ? items.filter(item => !['Skipped','Cancelled'].includes(item.status)).map(item => item.symbol)
+    : [];
+  const todayQuotes = useLiveQuotes([...activeTodaySymbols, ...activeWorkspaceSymbols]);
   const [loading, setLoading] = useState(true);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -583,7 +587,7 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
         {isPastWorkspace && <section className="panel daily-results-list"><div className="panel-head"><div><h3>Recorded results</h3><p>Historical results are locked.</p></div></div>{items.map(item => <div className="daily-result-row" key={item._id}><div><b>{item.symbol}</b><small>{item.stockName || workspace.name}</small></div><span className={`result-badge ${(item.outcome||'Pending').toLowerCase().replaceAll(' ','-')}`}>{item.outcome || 'Pending'}</span></div>)}</section>}
         {!isTodayWorkspace && !isPastWorkspace && <><div className="stock-list-heading"><div><h2>Stocks in this workspace</h2><span>{items.length} stocks · duplicate symbols are prevented within this watchlist</span></div><label className="stock-search"><Search size={15}/><input placeholder="Filter this watchlist" onChange={event => setFilters(current => ({ ...current, workspaceSearch: event.target.value }))} /></label></div>
         {items.length ? <div className="stock-workspace-list">{items.filter(item => !filters.workspaceSearch || `${item.symbol} ${item.stockName}`.toLowerCase().includes(filters.workspaceSearch.toLowerCase())).map(item => (
-          <StockCard key={item._id} item={item} pro={pro} strategies={strategies} onUpdate={updateStock} onDelete={deleteStock} onRecordTrade={() => onRecordTrade(item, workspace)}/>
+          <StockCard key={item._id} item={item} pro={pro} strategies={strategies} quote={todayQuotes[String(item.symbol || '').toUpperCase()]} onUpdate={updateStock} onDelete={deleteStock} onRecordTrade={() => onRecordTrade(item, workspace)}/>
         ))}</div> : <section className="panel watchlist-empty-stocks"><div className="watchlist-empty-icon"><Plus size={21}/></div><h3>No stocks yet</h3><p>Type the first symbol above and press Enter. Your trading date and type are already set.</p></section>}</>}
       </div>
     );

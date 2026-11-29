@@ -5,6 +5,7 @@ import StockAutocomplete from '../../../components/StockAutocomplete.jsx';
 import InvestmentQuantityInput from '../../../components/InvestmentQuantityInput.jsx';
 import { STOCK_LABELS, STOCK_STATUSES } from '../constants.js';
 import { fetchFyersQuote } from '../../../services/fyers.js';
+import LivePrice from '../../../components/LivePrice.jsx';
 
 const editableFields = [
   ['entry', 'Planned entry', 'number'],
@@ -15,7 +16,7 @@ const editableFields = [
   ['notes', 'Personal notes', 'textarea']
 ];
 
-export default function StockCard({ item, pro, strategies, onUpdate, onDelete, onRecordTrade }) {
+export default function StockCard({ item, pro, strategies, quote, onUpdate, onDelete, onRecordTrade }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(item);
   const [busy, setBusy] = useState(false);
@@ -53,7 +54,7 @@ export default function StockCard({ item, pro, strategies, onUpdate, onDelete, o
     <article className="stock-workspace-card">
       <div className="stock-card-main">
         <BookmarkPicker value={item.marker} compact onChange={marker => onUpdate(item, { marker })} />
-        <div className="stock-card-identity"><strong>{item.symbol}</strong>{item.stockName && <span>{item.stockName}</span>}</div>
+        <div className="stock-card-identity"><strong>{item.symbol}</strong>{item.stockName && <span>{item.stockName}</span>}{!['Skipped','Cancelled'].includes(item.status) && <LivePrice compact quote={quote}/>}</div>
         <label className={`stock-status status-${item.status.toLowerCase().replaceAll(' ', '-')}`}>
           <span className="sr-only">Stock status</span>
           <select value={item.status} onChange={event => onUpdate(item, { status: event.target.value })} aria-label={`Status for ${item.symbol}`}>
