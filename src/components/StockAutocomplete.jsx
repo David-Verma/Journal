@@ -4,26 +4,47 @@ import futuresDirectory from '../data/nseFuturesLots.json';
 import './stock-autocomplete.css';
 
 const stocks = directory.stocks || [];
+const stockSymbols = new Set(stocks.map(stock => stock.symbol));
 const futuresLots = new Map((futuresDirectory.stocks || []).map(stock => [stock.symbol, stock.lotSize]));
+const readLotOverrides = () => { try { return JSON.parse(localStorage.getItem('record-lot-overrides') || '{}'); } catch { return {}; } };
 
 const StockAutocomplete = forwardRef(function StockAutocomplete({ value = '', onChange, onSelect, onKeyDown, ...inputProps }, forwardedRef) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [lotOverrides, setLotOverrides] = useState(readLotOverrides);
   const blurTimer = useRef(null);
   const query = String(value || '').trim().toLocaleLowerCase();
   const suggestions = useMemo(() => {
     if (!query) return [];
     const matches = stocks.filter(stock => stock.symbol.toLocaleLowerCase().includes(query) || stock.name.toLocaleLowerCase().includes(query));
+    for (const [symbol, value] of Object.entries(lotOverrides || {})) {
+      if (stockSymbols.has(symbol)) continue;
+      const extra = { symbol, name: typeof value === 'object' ? value.name || symbol : symbol, custom: true };
+      if (extra.symbol.toLocaleLowerCase().includes(query) || extra.name.toLocaleLowerCase().includes(query)) matches.push(extra);
+    }
     matches.sort((a, b) => {
       const score = stock => stock.symbol.toLocaleLowerCase().startsWith(query) ? 0 : stock.name.toLocaleLowerCase().startsWith(query) ? 1 : 2;
       return score(a) - score(b) || a.name.localeCompare(b.name);
     });
     return matches.slice(0, 8);
-  }, [query]);
+  }, [query, lotOverrides]);
+
+  React.useEffect(() => {
+    const update = event => setLotOverrides(event.detail || readLotOverrides());
+    window.addEventListener('record:lot-overrides', update);
+    window.addEventListener('storage', update);
+    return () => { window.removeEventListener('record:lot-overrides', update); window.removeEventListener('storage', update); };
+  }, []);
+
+  const lotFor = symbol => {
+    const override = lotOverrides?.[symbol];
+    const custom = typeof override === 'number' ? override : override?.lotSize;
+    return Number.isInteger(Number(custom)) && Number(custom) > 0 ? Number(custom) : futuresLots.get(symbol) || null;
+  };
 
   function choose(stock) {
     onChange?.({ target: { value: stock.symbol } });
-    onSelect?.({ ...stock, lotSize: futuresLots.get(stock.symbol) || null });
+    onSelect?.({ ...stock, lotSize: lotFor(stock.symbol) });
     setOpen(false);
   }
 
@@ -51,7 +72,7 @@ const StockAutocomplete = forwardRef(function StockAutocomplete({ value = '', on
     <input {...inputProps} ref={forwardedRef} value={value} role="combobox" aria-autocomplete="list" aria-expanded={open && suggestions.length > 0} onChange={event => { onChange?.(event); setActiveIndex(0); setOpen(true); }} onFocus={() => { if (query) setOpen(true); }} onBlur={() => { blurTimer.current = window.setTimeout(() => setOpen(false), 140); }} onKeyDown={handleKeyDown} />
     {open && suggestions.length > 0 && <div className="stock-autocomplete-menu" role="listbox" aria-label="NSE stock suggestions">
       {suggestions.map((stock, index) => <button key={stock.symbol} type="button" role="option" aria-selected={index === activeIndex} className={`stock-autocomplete-option${index === activeIndex ? ' active' : ''}`} onMouseDown={event => event.preventDefault()} onClick={() => { window.clearTimeout(blurTimer.current); choose(stock); }}>
-        <strong>{stock.symbol}</strong><span>{stock.name}</span>{futuresLots.has(stock.symbol) && <small>F&amp;O lot {futuresLots.get(stock.symbol).toLocaleString('en-IN')}</small>}
+        <strong>{stock.symbol}</strong><span>{stock.name}</span>{lotFor(stock.symbol) && <small>F&amp;O lot {Number(lotFor(stock.symbol)).toLocaleString('en-IN')}</small>}
       </button>)}
       <div className="stock-autocomplete-foot">F&amp;O quantity uses the NSE Dec-26 lot and stays editable. Custom symbols are allowed.</div>
     </div>}

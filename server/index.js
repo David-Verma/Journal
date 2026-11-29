@@ -359,6 +359,22 @@ app.post('/api/me/password', requireAuth, async (req, res) => {
   }
 });
 
+app.post('/api/lot-sizes/parse-pdf', requireAuth, async (req, res) => {
+  try {
+    const base64 = String(req.body?.base64 || '');
+    if (!base64 || base64.length > 11_200_000) return res.status(400).json({ error: 'Choose a PDF smaller than 8 MB.' });
+    const bytes = Buffer.from(base64, 'base64');
+    if (bytes.subarray(0, 4).toString() !== '%PDF') return res.status(400).json({ error: 'The uploaded file is not a valid PDF.' });
+    const pdfParse = (await import('pdf-parse')).default;
+    const parsed = await pdfParse(bytes);
+    const text = String(parsed.text || '').slice(0, 1_000_000);
+    if (!text.trim()) return res.status(422).json({ error: 'This PDF has no selectable text. Enter the lot sizes manually.' });
+    res.json({ text });
+  } catch (error) {
+    res.status(422).json({ error: error.message || 'Could not extract text from this PDF.' });
+  }
+});
+
 app.get('/api/data', requireAuth, async (req, res) => {
   const row = await UserData.findOne({ userId: req.user._id });
 

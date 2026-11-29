@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { LayoutDashboard, ListPlus, CandlestickChart, History, CalendarDays, CalendarOff, ChartNoAxesCombined, BookOpen, Settings, Search, Plus, Download, Upload, Moon, Sun, Menu, X, ChevronDown, ChevronLeft, ChevronRight, Trash2, Pencil, Eye, TrendingUp, TrendingDown, Wallet, Target, ShieldCheck, CircleHelp, LogOut, FileSpreadsheet, Filter, Check, AlertTriangle, Bot, Send, LockKeyhole, ArrowUpRight, Clock3, Activity, Camera, KeyRound, Save } from 'lucide-react';
+import { LayoutDashboard, ListPlus, CandlestickChart, History, CalendarDays, CalendarOff, ChartNoAxesCombined, BookOpen, Settings, Search, Plus, Download, Upload, Moon, Sun, Menu, X, ChevronDown, ChevronLeft, ChevronRight, Trash2, Pencil, Eye, TrendingUp, TrendingDown, Wallet, Target, ShieldCheck, CircleHelp, LogOut, FileSpreadsheet, Filter, Check, AlertTriangle, Bot, Send, LockKeyhole, ArrowUpRight, Clock3, Activity, Camera, KeyRound, Save, RefreshCw } from 'lucide-react';
 import { api } from './services/api.js';
 import Modal from './components/Modal.jsx';
 import StockAutocomplete from './components/StockAutocomplete.jsx';
+import AutomationSettings from './features/settings/AutomationSettings.jsx';
+import { usePwa } from './pwa/usePwa.js';
+import { notifyRecord } from './pwa/register.js';
 import WatchlistDashboard from './features/watchlist/WatchlistDashboard.jsx';
 import SheetsPage from './features/sheets/SheetsPage.jsx';
 import OutcomeEntryForm from './features/watchlist/components/OutcomeEntryForm.jsx';
@@ -30,7 +33,7 @@ const durationLabel = minutes => {
 const openDurationLabel = (entryTime, exitTime) => durationLabel(durationMinutesBetween(entryTime, exitTime));
 const id = () => crypto.randomUUID ? crypto.randomUUID() : String(Date.now()+Math.random());
 const seed = {
-  watchlists: [], trades: [], strategies: ['Breakout','Pullback','Reversal','Support / Resistance','Other'],
+  watchlists: [], trades: [], lotOverrides: {}, strategies: ['Breakout','Pullback','Reversal','Support / Resistance','Other'],
   profile: {name:'Trader', email:'local@record.app'}
 };
 function lifetimeMetrics(trades, stocks) {
@@ -119,26 +122,30 @@ function App(){
  const [db,setDb]=useState(seed), [page,setPage]=useState('Dashboard'), [query,setQuery]=useState(''), [dark,setDark]=useState(()=>localStorage.getItem('record-theme')!=='light'), [mobile,setMobile]=useState(false), [modal,setModal]=useState(null), [editing,setEditing]=useState(null), [notice,setNotice]=useState(''), [watchlistAction,setWatchlistAction]=useState(null), [marketDate,setMarketDate]=useState(indiaDate()), [historyDate,setHistoryDate]=useState(indiaDate());
  const [month,setMonth]=useState(today().slice(0,7));
  const [token,setToken]=useState(localStorage.getItem('record-token')||''),[authReady,setAuthReady]=useState(false),[user,setUser]=useState(null),[syncError,setSyncError]=useState('');
- useEffect(()=>{let active=true;(async()=>{if(!token){setAuthReady(true);return;}try{const me=await api('/me');const remote=await api('/data');if(!active)return;setUser(me.user);const {avatarDataUrl,...accountProfile}=me.user;setDb({...seed,...remote.data,profile:{...remote.data.profile,...accountProfile}});setAuthReady(true);}catch(e){localStorage.removeItem('record-token');setToken('');setUser(null);setAuthReady(true);}})();return()=>{active=false};},[token]);
+ const pwa=usePwa();
+ useEffect(()=>{let active=true;(async()=>{if(!token){setAuthReady(true);return;}try{const me=await api('/me');const remote=await api('/data');if(!active)return;setUser(me.user);const {avatarDataUrl,...accountProfile}=me.user;const nextData={...seed,...remote.data,lotOverrides:remote.data?.lotOverrides||{},profile:{...remote.data.profile,...accountProfile}};setDb(nextData);try{localStorage.setItem('record-data',JSON.stringify(nextData));localStorage.setItem('record-user',JSON.stringify(me.user));}catch{}setSyncError('');setAuthReady(true);}catch(e){if(!active)return;try{const cachedData=localStorage.getItem('record-data');const cachedUser=localStorage.getItem('record-user');if((!navigator.onLine||e instanceof TypeError)&&cachedData&&cachedUser){setDb({...seed,...JSON.parse(cachedData)});setUser(JSON.parse(cachedUser));setSyncError('Offline view. Reconnect before editing or syncing.');setAuthReady(true);return;}}catch{}localStorage.removeItem('record-token');setToken('');setUser(null);setAuthReady(true);}})();return()=>{active=false};},[token]);
  useEffect(()=>{const timer=window.setInterval(()=>{const next=indiaDate();setMarketDate(current=>current===next?current:next);},30000);return()=>window.clearInterval(timer);},[]);
  useEffect(()=>{localStorage.setItem('record-theme',dark?'dark':'light');},[dark]);
  useEffect(()=>setHistoryDate(marketDate),[marketDate]);
- useEffect(()=>{if(!token||!authReady)return;const t=setTimeout(()=>{api('/data',{method:'PUT',body:JSON.stringify({data:db})}).then(()=>setSyncError('')).catch(e=>setSyncError(e.message));},500);return()=>clearTimeout(t);},[db,token,authReady]);
+ useEffect(()=>{if(!token||!authReady)return;try{localStorage.setItem('record-data',JSON.stringify(db));localStorage.setItem('record-user',JSON.stringify(user||{}));}catch{setSyncError('Device storage is full. Your account remains saved in the cloud.');}},[db,token,authReady,user]);
+ useEffect(()=>{if(!token||!authReady)return;const lots=db.lotOverrides||{};localStorage.setItem('record-lot-overrides',JSON.stringify(lots));window.dispatchEvent(new CustomEvent('record:lot-overrides',{detail:lots}));},[db.lotOverrides,token,authReady]);
+ useEffect(()=>{if(!token||!authReady||!pwa.online)return;const t=setTimeout(()=>{api('/data',{method:'PUT',body:JSON.stringify({data:db})}).then(()=>setSyncError('')).catch(e=>setSyncError(e.message));},500);return()=>clearTimeout(t);},[db,token,authReady,pwa.online]);
  useEffect(()=>{if(notice){const t=setTimeout(()=>setNotice(''),2600);return()=>clearTimeout(t)}},[notice]);
- function signOut(){localStorage.removeItem('record-token');setToken('');setUser(null);setDb(seed);setPage('Dashboard');setAuthReady(true);}
+ function signOut(){localStorage.removeItem('record-token');localStorage.removeItem('record-data');localStorage.removeItem('record-user');localStorage.removeItem('record-lot-overrides');setToken('');setUser(null);setDb(seed);setPage('Dashboard');setAuthReady(true);}
  function onUserUpdated(updated){setUser(updated);const {avatarDataUrl,...accountProfile}=updated;setDb(current=>({...current,profile:{...current.profile,...accountProfile}}));}
- function onAuthenticated(result){localStorage.setItem('record-token',result.token);setUser(result.user);setToken(result.token);setAuthReady(false);}
+ function onAuthenticated(result){localStorage.removeItem('record-data');localStorage.removeItem('record-user');localStorage.removeItem('record-lot-overrides');localStorage.setItem('record-token',result.token);setUser(result.user);setToken(result.token);setAuthReady(false);}
  if(!authReady)return <div className="auth-screen"><div className="auth-card"><div className="loading-brand"><span className="brand-mark">R</span><i className="loading-ring"/></div><h2>Loading your RECORD</h2><p>Preparing your trading workspace…</p></div></div>;
  if(!token)return <AuthScreen onAuthenticated={onAuthenticated}/>;
   const open=db.trades.filter(t=>t.status==='Open');
   const todayOpen=open.filter(trade=>tradeDate(trade)===marketDate), earlierOpen=open.filter(trade=>tradeDate(trade)!==marketDate);
  const update=(key,value)=>setDb(d=>({...d,[key]:value}));
- function addWatch(item){if(modal?.editId){update('watchlists',db.watchlists.map(w=>w.id===modal.editId?{...w,...item}:w));setNotice('Watchlist idea updated');}else{update('watchlists',[{...item,id:id(),createdAt:new Date().toISOString(),status:'Planned'},...db.watchlists]);setNotice('Stock saved for that date');}setModal(null);}
+ function addWatch(item){if(modal?.editId){update('watchlists',db.watchlists.map(w=>w.id===modal.editId?{...w,...item}:w));setNotice('Watchlist idea updated');}else{update('watchlists',[{...item,id:id(),createdAt:new Date().toISOString(),status:'Planned'},...db.watchlists]);setNotice('Stock saved for that date');notifyRecord('Stock planned',`${item.symbol} was added to your dated watchlist.`);}setModal(null);}
   function saveTrade(item){
     const now=new Date(),time=indiaTime(now),wasClosed=editing?.status==='Closed';
     const trade={...item,stockName:item.stockName||item.symbol,entryTime:item.entryTime||time,entryAt:editing?.entryAt||now.toISOString(),...(item.status==='Closed'?{exitDate:item.exitDate||marketDate,exitTime:item.exitTime||editing?.exitTime||(editing?'':time),exitAt:wasClosed?(editing?.exitAt||null):now.toISOString()}:{exit:'',exitTime:'',exitAt:null})};
     if(editing){update('trades',db.trades.map(t=>t.id===editing.id?{...t,...trade}:t));}
     else{update('trades',[{...trade,id:id(),createdAt:now.toISOString()},...db.trades]);}
+    notifyRecord(item.status==='Closed'?'Trade closed':'Trade recorded',`${item.symbol} ${item.status==='Closed'?'was closed.':'was added to Open Trades.'}`);
     if(item.watchlistItemId&&item.watchlistId){
       api(`/watchlists/${item.watchlistId}/items/${item.watchlistItemId}`,{method:'PUT',body:JSON.stringify({status:'Trade Taken'})}).then(()=>window.dispatchEvent(new Event('record:watchlists-refresh'))).catch(e=>setNotice(`Trade saved; watchlist status could not sync: ${e.message}`));
       if(item.status==='Closed'&&trade.exitDate===marketDate){
@@ -174,6 +181,8 @@ function App(){
   {mobile&&<div className="scrim" onClick={()=>setMobile(false)}></div>}
   <main className="main">
    <header className="topbar"><div className="top-left"><button className="icon-btn menu-btn" onClick={()=>setMobile(true)} aria-label="Open navigation"><Menu/></button><div className="portfolio-heading"><span className="portfolio-logo">R</span><div><b><span className="portfolio-title-emoji">💀</span>{firstName(user?.name)}<span className="portfolio-title-emoji">🦥</span></b><small>{page==='Dashboard'?'Your trading overview':page}</small></div></div></div><div className="top-actions"><button className="icon-btn theme-toggle" onClick={()=>setDark(!dark)} title={dark?'Switch to light mode':'Switch to dark mode'} aria-label={dark?'Switch to light mode':'Switch to dark mode'}>{dark?<Sun size={18}/>:<Moon size={18}/>}</button><button className="btn subtle signout-btn" onClick={signOut}><LogOut size={15}/> Sign out</button><UserAvatar user={user} className="top-avatar"/></div></header>
+   {!pwa.online&&<div className="pwa-global-banner offline" role="status"><span>Offline mode · showing your last synced journal. Reconnect before editing so every screen can sync.</span></div>}
+   {pwa.updateAvailable&&<div className="pwa-global-banner update" role="status"><span>A RECORD update is ready to install.</span><button className="btn subtle" type="button" onClick={pwa.applyUpdate}><RefreshCw size={14}/> Update now</button></div>}
    <div className="content">
     {page==='Dashboard'&&<Dashboard trades={db.trades} date={marketDate} onWatchlistAction={openWatchlistAction} onManageHolidays={()=>setPage('Holidays')}/>}
     {page==='Watchlists'&&<WatchlistDashboard pro={true} strategies={db.strategies||[]} trades={db.trades} onRecordTrade={executeWatchlistItem} onOpenLibrary={()=>setPage('Stock Library')} initialAction={watchlistAction} onActionHandled={()=>setWatchlistAction(null)}/>}
@@ -183,7 +192,7 @@ function App(){
     {page==='Trade History'&&<HistoryPage allRows={db.trades} date={historyDate} setDate={setHistoryDate} query={query} setQuery={setQuery} setEditing={setEditing} setModal={setModal}/>}
     {page==='Calendar'&&<CalendarPage db={db} month={month} setMonth={setMonth} basic={false}/>}
     {page==='Holidays'&&<HolidayCalendarPage/>}
-    {page==='Account Settings'&&<AccountSettingsPage user={user} onUserUpdated={onUserUpdated}/>}
+    {page==='Account Settings'&&<AccountSettingsPage user={user} onUserUpdated={onUserUpdated} lotOverrides={db.lotOverrides||{}} onLotOverridesChange={lotOverrides=>update('lotOverrides',lotOverrides)} pwa={pwa}/>}
    </div>
     <footer>RECORD <span>•</span> Private trading journal <span>•</span> {syncError?`Save issue: ${syncError}`:'Your account is up to date'}</footer>
   </main>
@@ -196,7 +205,7 @@ export default App;
 function UserAvatar({user,className='avatar'}){
  return <span className={className}>{user?.avatarDataUrl?<img src={user.avatarDataUrl} alt=""/>:(user?.name||'T').slice(0,1).toUpperCase()}</span>;
 }
-function AccountSettingsPage({user,onUserUpdated}){
+function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChange,pwa}){
  const [name,setName]=useState(user?.name||'');
  const [photo,setPhoto]=useState(user?.avatarDataUrl||'');
  const [photoBusy,setPhotoBusy]=useState(false),[profileBusy,setProfileBusy]=useState(false),[passwordBusy,setPasswordBusy]=useState(false);
@@ -248,6 +257,7 @@ function AccountSettingsPage({user,onUserUpdated}){
    <div className="account-password-fields"><label>Current password<input type="password" autoComplete="current-password" required value={currentPassword} onChange={event=>setCurrentPassword(event.target.value)}/></label><label>New password<input type="password" autoComplete="new-password" minLength="8" required value={newPassword} onChange={event=>setNewPassword(event.target.value)}/></label><label>Confirm new password<input type="password" autoComplete="new-password" minLength="8" required value={confirmPassword} onChange={event=>setConfirmPassword(event.target.value)}/></label></div>
    <div className="settings-save-row"><span>Use at least 8 characters.</span><button className="btn primary" disabled={passwordBusy}><KeyRound size={16}/>{passwordBusy?'Updating…':'Update password'}</button></div>
   </form>
+  <AutomationSettings lotOverrides={lotOverrides} onLotOverridesChange={onLotOverridesChange} pwa={pwa}/>
  </div>;
 }
 function AuthScreen({onAuthenticated}){

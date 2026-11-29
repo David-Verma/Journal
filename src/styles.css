@@ -775,6 +775,11 @@ body { overflow-x:hidden; }
 .sidebar-account .nav-label { padding-top:4px; }
 .profile { min-width:0; }
 .profile .avatar { overflow:hidden; }
+.pwa-global-banner{position:sticky;top:72px;z-index:16;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 20px 0;padding:10px 13px;border:1px solid var(--border);border-radius:10px;background:var(--panel);font-size:11px;line-height:1.5}
+.pwa-global-banner.offline{border-color:color-mix(in srgb,var(--amber) 48%,var(--border));color:var(--amber)}
+.pwa-global-banner.update{border-color:color-mix(in srgb,var(--green) 48%,var(--border));color:var(--text)}
+.pwa-global-banner .btn{min-height:32px;padding:6px 10px;font-size:10px}
+@media(max-width:700px){.pwa-global-banner{top:60px;margin:8px 10px 0;padding:9px 10px;font-size:10px}.pwa-global-banner .btn{flex:none}}
 .interactive-stat { position:relative; width:100%; color:var(--text); font:inherit; text-align:left; cursor:pointer; }
 .interactive-stat:hover { transform:translateY(-2px); border-color:color-mix(in srgb,var(--green) 55%,var(--border)); box-shadow:var(--shadow); }
 .interactive-stat:focus-visible { outline:2px solid var(--green); outline-offset:2px; }
