@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import Modal from '../../components/Modal.jsx';
 import { indiaDate, indiaTime, money, pnl } from '../../utils/trading.js';
 import StockAutocomplete from '../../components/StockAutocomplete.jsx';
+import InvestmentQuantityInput from '../../components/InvestmentQuantityInput.jsx';
 
 const today = () => indiaDate();
 
@@ -19,6 +20,8 @@ export default function TradeModal({ onClose, onSave, initial, strategies }) {
     sl: '',
     target: '',
     quantity: '',
+    quantityMode: 'quantity',
+    investmentAmount: '',
     charges: '0',
     exit: '',
     exitDate: today(),
@@ -31,13 +34,13 @@ export default function TradeModal({ onClose, onSave, initial, strategies }) {
     status: initialStatus
   }));
   const set = (key, value) => setValues(current => ({ ...current, [key]: value }));
-  const valid = values.symbol?.trim() && Number(values.entry) > 0 && Number(values.quantity) > 0 && (values.status === 'Open' || Number(values.exit) > 0);
+  const valid = values.symbol?.trim() && Number(values.entry) > 0 && Number.isInteger(Number(values.quantity)) && Number(values.quantity) > 0 && (values.status === 'Open' || Number(values.exit) > 0);
 
   return (
     <Modal title={initial ? 'Edit / close trade' : 'Record actual trade'} subtitle="Enter what actually happened, not just the original plan." onClose={onClose}>
       <div className="form-grid">
         <label>Stock name<input value={values.stockName || ''} onChange={event => set('stockName', event.target.value)}/></label>
-        <label>Stock / Symbol *<StockAutocomplete autoFocus value={values.symbol || ''} onChange={event => { set('symbol', event.target.value.toUpperCase()); set('stockName', ''); }} onSelect={stock => setValues(current => ({ ...current, stockName: stock.name, quantity: stock.lotSize ? String(stock.lotSize) : '' }))} placeholder="Type a company name or symbol"/></label>
+        <label>Stock / Symbol *<StockAutocomplete autoFocus value={values.symbol || ''} onChange={event => { set('symbol', event.target.value.toUpperCase()); set('stockName', ''); }} onSelect={stock => setValues(current => ({ ...current, stockName: stock.name, quantity: stock.lotSize ? String(stock.lotSize) : '', quantityMode: 'quantity', investmentAmount: '' }))} placeholder="Type a company name or symbol"/></label>
         <label>Trade date *<input type="date" value={values.date || today()} onChange={event => set('date', event.target.value)}/></label>
         <label>Entry time (IST)<input type="time" value={values.entryTime || ''} onChange={event => set('entryTime', event.target.value)}/></label>
         <label>Trade type<select value={values.tradeType || 'Intraday'} onChange={event => set('tradeType', event.target.value)}><option>Intraday</option><option>Swing</option><option>Positional</option></select></label>
@@ -45,7 +48,7 @@ export default function TradeModal({ onClose, onSave, initial, strategies }) {
         <label>Actual entry *<input type="number" step="0.05" value={values.entry || ''} onChange={event => set('entry', event.target.value)}/></label>
         <label>Stop loss<input type="number" step="0.05" value={values.sl || ''} onChange={event => set('sl', event.target.value)}/></label>
         <label>Target<input type="number" step="0.05" value={values.target || ''} onChange={event => set('target', event.target.value)}/></label>
-        <label title="Selecting an NSE F&O stock prefills its current lot size; you can edit it.">Quantity * · F&amp;O lot auto-fills<input type="number" min="1" value={values.quantity || ''} onChange={event => set('quantity', event.target.value)}/></label>
+        <InvestmentQuantityInput quantity={values.quantity} investmentAmount={values.investmentAmount} quantityMode={values.quantityMode} price={values.entry} onChange={patch => setValues(current => ({ ...current, ...patch }))} quantityLabel="Share quantity · F&O lot auto-fills"/>
         <label>Strategy<select value={values.strategy || ''} onChange={event => set('strategy', event.target.value)}>{strategies.map(strategy => <option key={strategy}>{strategy}</option>)}</select></label>
         <label>Charges (₹)<input type="number" min="0" step="0.01" value={values.charges ?? '0'} onChange={event => set('charges', event.target.value)}/></label>
         <label>Trade status<select value={values.status || 'Open'} onChange={event => { const status = event.target.value; setValues(current => ({ ...current, status, ...(status === 'Closed' && current.status !== 'Closed' ? { exitDate: today(), exitTime: indiaTime() } : {}) })); }}><option>Open</option><option>Closed</option></select></label>
@@ -58,7 +61,7 @@ export default function TradeModal({ onClose, onSave, initial, strategies }) {
       </div>
       <label>Notes<textarea rows="2" value={values.notes || ''} onChange={event => set('notes', event.target.value)} placeholder="Trade rationale, execution quality, lessons..."/></label>
       {values.status === 'Closed' && Number(values.entry) > 0 && Number(values.exit) > 0 && <div className="pnl-preview"><span>Estimated net P&amp;L</span><b className={pnl(values) >= 0 ? 'positive' : 'negative'}>{money(pnl(values))}</b></div>}
-      <div className="modal-actions"><button type="button" className="btn subtle" onClick={onClose}>Cancel</button><button type="button" className="btn primary" disabled={!valid} onClick={() => onSave({ ...values, status: values.status || 'Open' })}>Save trade</button></div>
+      <div className="modal-actions"><button type="button" className="btn subtle" onClick={onClose}>Cancel</button><button type="button" className="btn primary" disabled={!valid} onClick={() => onSave({ ...values, quantity: Number(values.quantity), investmentAmount: values.quantityMode === 'investment' ? Number(values.investmentAmount) : null, status: values.status || 'Open' })}>Save trade</button></div>
     </Modal>
   );
 }

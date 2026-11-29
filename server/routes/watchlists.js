@@ -65,6 +65,7 @@ function stockFields(body, { creating = false } = {}) {
   for (const [key, label] of [['entry', 'Entry'], ['stopLoss', 'Stop loss'], ['target', 'Target'], ['quantity', 'Quantity']]) {
     if (creating || Object.hasOwn(body, key)) fields[key] = asOptionalNumber(body[key], label, key === 'quantity' ? 1 : 0);
   }
+  if (creating || Object.hasOwn(body, 'investmentAmount')) fields.investmentAmount = asOptionalNumber(body.investmentAmount, 'Investment budget', 0.01);
   if (creating || Object.hasOwn(body, 'status')) {
     const status = body.status || 'Watching';
     if (!stockStatuses.includes(status)) throw new Error('Choose a valid stock status.');
@@ -293,7 +294,7 @@ router.put('/watchlists/:watchlistId/items/:itemId', async (req, res, next) => {
     ensureFutureEditable(watchlist);
     const fields = stockFields(req.body);
     const unset = {};
-    for (const key of ['entry', 'stopLoss', 'target', 'quantity']) {
+    for (const key of ['entry', 'stopLoss', 'target', 'quantity', 'investmentAmount']) {
       if (Object.hasOwn(req.body || {}, key) && (req.body[key] === '' || req.body[key] === null || req.body[key] === undefined)) unset[key] = 1;
     }
     const item = await WatchlistItem.findOneAndUpdate(
@@ -491,7 +492,7 @@ router.post('/shares', async (req, res, next) => {
     const listMap = new Map(lists.map(list => [String(list._id), list]));
     const snapshot = items.map(item => {
       const list = listMap.get(String(item.watchlistId));
-      return { symbol: item.symbol, stockName: item.stockName, date: list?.tradingDate, day: list?.day, tradingType: list?.tradingType, entry: item.entry ?? '', stopLoss: item.stopLoss ?? '', target: item.target ?? '', quantity: item.quantity ?? '', strategy: item.strategy || '', marker: item.marker || '', labels: item.labels || [], outcome: item.outcome || 'Pending', summary: `${item.outcome || 'Pending'} · ${list?.tradingType || ''} · ${list?.name || ''}` };
+      return { symbol: item.symbol, stockName: item.stockName, date: list?.tradingDate, day: list?.day, tradingType: list?.tradingType, entry: item.entry ?? '', stopLoss: item.stopLoss ?? '', target: item.target ?? '', quantity: item.quantity ?? '', investmentAmount: item.investmentAmount ?? '', strategy: item.strategy || '', marker: item.marker || '', labels: item.labels || [], outcome: item.outcome || 'Pending', summary: `${item.outcome || 'Pending'} · ${list?.tradingType || ''} · ${list?.name || ''}` };
     });
     const token = randomBytes(32).toString('hex');
     await SharedSnapshot.create({ userId, token, title, scope, startDate: from, endDate: to, snapshot, expiresAt: null });

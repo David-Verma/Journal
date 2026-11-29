@@ -39,6 +39,7 @@ const watchlistItemSchema = new mongoose.Schema({
   stopLoss: { type: Number, min: 0 },
   target: { type: Number, min: 0 },
   quantity: { type: Number, min: 1 },
+  investmentAmount: { type: Number, min: 0.01 },
   strategy: { type: String, trim: true, maxlength: 100, default: '' },
   reason: { type: String, trim: true, maxlength: 2000, default: '' },
   notes: { type: String, trim: true, maxlength: 5000, default: '' },

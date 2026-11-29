@@ -16,13 +16,15 @@ const entryFields = body => {
   const tp = Number(body?.tp);
   const sl = Number(body?.sl);
   const quantity = Number(body?.quantity);
+  const investmentAmount = body?.investmentAmount === '' || body?.investmentAmount === null || body?.investmentAmount === undefined ? null : Number(body.investmentAmount);
   const result = String(body?.result || 'Pending');
   if (!symbol || symbol.length > 30) throw new Error('Enter a stock symbol with up to 30 characters.');
   if (!isDate(date)) throw new Error('Choose a valid trading date.');
   if (!Number.isFinite(entry) || entry <= 0 || !Number.isFinite(tp) || tp <= 0 || !Number.isFinite(sl) || sl <= 0) throw new Error('Enter a positive entry price, target price, and stop loss.');
   if (!Number.isInteger(quantity) || quantity < 1) throw new Error('Enter a whole number quantity of at least 1.');
+  if (investmentAmount !== null && (!Number.isFinite(investmentAmount) || investmentAmount <= 0)) throw new Error('Investment budget must be greater than zero.');
   if (!['Pending', 'TP Hit', 'SL Hit', 'Win', 'Loss', 'No Trade'].includes(result)) throw new Error('Choose a valid result.');
-  return { symbol, date, entry, tp, sl, quantity, result };
+  return { symbol, date, entry, tp, sl, quantity, investmentAmount, result };
 };
 
 router.get('/sheets', async (req, res, next) => {

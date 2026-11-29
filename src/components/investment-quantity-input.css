@@ -1,0 +1,10 @@
+.investment-quantity-field{display:grid;align-content:start;gap:8px;min-width:0}
+.investment-mode-toggle{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border:1px solid var(--border);border-radius:9px;background:var(--input)}
+.investment-mode-toggle button{min-height:34px;border:0;border-radius:7px;padding:6px 8px;background:transparent;color:var(--muted);font-size:10px;font-weight:700;line-height:1.2;cursor:pointer}
+.investment-mode-toggle button.selected{background:var(--panel);color:var(--text);box-shadow:var(--shadow)}
+.investment-quantity-field>label{display:grid;gap:6px;min-width:0;color:var(--muted);font-size:11px;font-weight:700}
+.investment-quantity-field input{width:100%;min-width:0;min-height:42px;border:1px solid var(--border);border-radius:9px;padding:9px 11px;background:var(--panel2);color:var(--text);font:500 13px Inter,sans-serif}
+.investment-quantity-field label>small,.investment-price-hint{color:var(--muted);font-size:10px;font-weight:400;line-height:1.4}
+.investment-share-preview{display:grid;gap:3px;border:1px solid var(--border-subtle);border-radius:9px;padding:8px 10px;background:var(--panel2)}
+.investment-share-preview b{color:var(--green);font-size:12px;font-variant-numeric:tabular-nums}
+.investment-share-preview span{color:var(--muted);font-size:10px;line-height:1.35}

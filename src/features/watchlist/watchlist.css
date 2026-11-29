@@ -89,6 +89,15 @@
 .stock-quick-add input{height:40px;width:100%;padding:0 11px;border:1px solid var(--border);border-radius:8px;background:var(--panel2);color:var(--text);outline:0;font-size:11px}
 .stock-quick-add input:focus{border-color:#628ef0}
 .stock-quick-add .btn{height:40px}
+.stock-quick-add .quick-add-sizing{grid-column:1/-1;min-width:0;border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--panel2)}
+.quick-add-sizing>summary{color:var(--blue);font-size:11px;font-weight:650;cursor:pointer;list-style:none}
+.quick-add-sizing>summary::-webkit-details-marker{display:none}
+.quick-add-sizing>summary::after{content:'+';float:right;color:var(--muted);font-size:15px;line-height:12px}
+.quick-add-sizing[open]>summary::after{content:'−'}
+.quick-add-sizing>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:12px;margin-top:12px}
+.quick-add-sizing .investment-quantity-field{min-width:0}
+.quick-add-sizing .investment-quantity-field>label input,.quick-add-sizing>div>label input{min-height:40px}
+.quick-add-sizing .investment-share-preview{grid-column:1/-1}
 .bulk-stock-add{margin-top:13px;padding-top:12px;border-top:1px solid var(--border)}
 .bulk-stock-add summary{display:flex;align-items:center;gap:6px;color:var(--blue);font-size:10px;font-weight:600;cursor:pointer;list-style:none}
 .bulk-stock-add summary::-webkit-details-marker{display:none}
@@ -595,3 +604,4 @@
 .watchlist-workspace-toolbar{flex-wrap:wrap}
 @media(max-width:760px){.share-holiday-tools{grid-template-columns:1fr;padding:15px;gap:18px}.share-controls{align-items:stretch}.share-controls select,.share-controls input,.share-controls .btn{flex:1;min-width:0}.import-stock-file{width:100%;justify-content:flex-start;flex-wrap:wrap}.import-stock-file input{width:100%}.watchlist-workspace-heading{gap:12px}.watchlist-workspace-total{min-width:64px}.stock-workspace-list{gap:10px}.today-stock-chip{min-width:0;max-width:100%;flex-wrap:wrap}.result-actions.compact{flex-wrap:wrap}.result-actions.compact .result-btn{flex:1;min-width:70px}.watchlist-header-actions{width:100%;display:grid;grid-template-columns:1fr}.watchlist-header-actions .btn{width:100%;justify-content:center}.watchlist-workspace-toolbar>*{min-height:38px}.watchlist-results-heading{gap:10px;align-items:flex-start}.watchlist-results-heading>div{min-width:0}}
 @media(max-width:420px){.share-controls{display:grid;grid-template-columns:1fr}.share-controls>*{width:100%}.watchlist-workspace-heading h1{font-size:23px}.daily-result-row{gap:10px;align-items:flex-start;flex-direction:column}.result-actions{width:100%}.result-actions .result-btn{flex:1}}
+@media(max-width:700px){.quick-add-sizing>div{grid-template-columns:1fr}.quick-add-sizing .investment-quantity-field{grid-column:1/-1}}

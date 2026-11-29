@@ -414,7 +414,8 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
       const hasName = enteredValue.includes(' ');
       const normalized = {
         symbol: (hasName ? enteredValue.split(/\s+/)[0] : enteredValue).toUpperCase(),
-        stockName: String(stock.stockName || '').trim() || (hasName ? enteredValue : '')
+        stockName: String(stock.stockName || '').trim() || (hasName ? enteredValue : ''),
+        entry: stock.entry || '', quantity: stock.quantity || '', investmentAmount: stock.investmentAmount || null
       };
       const result = await api(`/watchlists/${workspace._id}/items`, { method: 'POST', body: JSON.stringify(normalized) });
       setItems(current => [...current, result.item]);
