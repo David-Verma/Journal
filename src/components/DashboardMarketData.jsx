@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowUpRight, Building2, ChartNoAxesCombined, Clock3 } from 'lucide-react';
+import { ArrowUpRight, Building2, ChartNoAxesCombined, Clock3 } from 'lucide-react';
 import Modal from './Modal.jsx';
 import useLiveQuotes from '../hooks/useLiveQuotes.js';
 import { api } from '../services/api.js';
@@ -48,8 +48,8 @@ function IndexDetail({ item, quote, candles, onClose }) {
   </Modal>;
 }
 
-export default function DashboardMarketData({ stocks = [], onOpenWatchlists, onOpenSettings }) {
-  const symbols = useMemo(() => [...indexCards.map(item => item.symbol), ...stocks.map(item => item.symbol)], [stocks]);
+export default function DashboardMarketData({ onOpenSettings }) {
+  const symbols = useMemo(() => indexCards.map(item => item.symbol), []);
   const quotes = useLiveQuotes(symbols);
   const [history, setHistory] = useState({});
   const [selected, setSelected] = useState(null);
@@ -70,7 +70,7 @@ export default function DashboardMarketData({ stocks = [], onOpenWatchlists, onO
   }, []);
 
   return <section className="dashboard-market-section" aria-label="Live market data">
-    <div className="dashboard-market-heading"><div><span className="eyebrow">LIVE MARKET</span><h2>Market overview</h2><p>NSE index prices and your active watchlist, refreshed while this page is open.</p></div><span className={`market-feed-status${feedConnected ? ' connected' : ''}`}><i/>{feedConnected ? 'Live · FYERS' : 'FYERS waiting'}</span></div>
+    <div className="dashboard-market-heading"><div><span className="eyebrow">LIVE MARKET</span><h2>Market overview</h2><p>NIFTY 50 and Bank NIFTY, refreshed while this page is open.</p></div><span className={`market-feed-status${feedConnected ? ' connected' : ''}`}><i/>{feedConnected ? 'Live · FYERS' : 'FYERS waiting'}</span></div>
     <div className="dashboard-index-grid">{indexCards.map(item => {
       const quote = quotes[item.symbol];
       const positive = Number(quote?.change || 0) >= 0;
@@ -82,15 +82,7 @@ export default function DashboardMarketData({ stocks = [], onOpenWatchlists, onO
       </button>;
     })}</div>
 
-    <section className="dashboard-live-watch panel" aria-label="Your active live watchlist">
-      <div className="dashboard-live-watch-head"><div><span className="eyebrow"><Activity size={13}/> YOUR WORKSPACE</span><h3>Live watchlist</h3><p>{stocks.length} active stocks from your named Watchlists.</p></div><button type="button" className="btn subtle" onClick={onOpenWatchlists}>Manage watchlists <ArrowUpRight size={15}/></button></div>
-      {stocks.length ? <div className="dashboard-live-table-wrap"><table className="dashboard-live-table"><thead><tr><th>Stock</th><th>Watchlist</th><th>Price</th><th>Change</th><th>Open</th><th>High / low</th></tr></thead><tbody>{stocks.map((stock, index) => {
-        const quote = quotes[String(stock.symbol || '').toUpperCase()];
-        const positive = Number(quote?.change || 0) >= 0;
-        return <tr key={`${stock.symbol}-${stock.watchlistName}-${index}`}><td data-label="Stock"><b>{stock.symbol}</b><small>{stock.stockName || stock.name || ''}</small></td><td data-label="Watchlist">{stock.watchlistName || 'Watchlist'}</td><td data-label="Price" className="market-table-price">{quote ? `₹${number(quote.price)}` : '—'}{quote?.instrumentType === 'Futures' && <small className="market-fut-tag">FUT</small>}</td><td data-label="Change" className={quote ? (positive ? 'up' : 'down') : ''}>{quote ? `${signed(quote.change)} (${signed(quote.changePercent)}%)` : '—'}</td><td data-label="Open">{quote?.open ? `₹${number(quote.open)}` : '—'}</td><td data-label="High / low">{quote?.high ? `₹${number(quote.high)} / ₹${number(quote.low)}` : '—'}</td></tr>;
-      })}</tbody></table></div> : <div className="dashboard-live-empty"><span>No active stocks in your Watchlists yet.</span><button type="button" className="text-btn" onClick={onOpenWatchlists}>Add stocks to a named Watchlist <ArrowUpRight size={14}/></button></div>}
-      {!quotes.NIFTY50 && !quotes.BANKNIFTY && <p className="dashboard-feed-help">Live quotes need an active FYERS session. <button type="button" onClick={onOpenSettings}>Open Settings</button> to reconnect if needed.</p>}
-    </section>
+    {!quotes.NIFTY50 && !quotes.BANKNIFTY && <p className="dashboard-feed-help">Live quotes need an active FYERS session. <button type="button" onClick={onOpenSettings}>Open Settings</button> to reconnect if needed.</p>}
     {selected && <IndexDetail item={selected} quote={quotes[selected.symbol]} candles={history[selected.symbol]} onClose={() => setSelected(null)}/>}
   </section>;
 }
