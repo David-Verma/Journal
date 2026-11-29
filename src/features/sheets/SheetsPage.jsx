@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FileSpreadsheet, Plus, Pencil, Trash2, X, RefreshCw } from 'lucide-react';
+import { FileSpreadsheet, Plus, Pencil, Trash2, X, RefreshCw, Share2, Download } from 'lucide-react';
 import { api } from '../../services/api.js';
 import { indiaDate } from '../../utils/trading.js';
 import StockAutocomplete from '../../components/StockAutocomplete.jsx';
@@ -27,6 +27,7 @@ export default function SheetsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [updatingId, setUpdatingId] = useState('');
+  const [sharing, setSharing] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -112,24 +113,47 @@ export default function SheetsPage() {
     }
   }
 
-  function downloadExcel() {
+  function createExcelFile() {
     const headers = ['Symbol', 'Date', 'Entry', 'TP', 'SL', 'Quantity', 'Result', 'Profit / Loss'];
     const xmlRow = cells => `<Row>${cells.map(([value, type = 'String']) => `<Cell><Data ss:Type="${type}">${xmlEscape(value)}</Data></Cell>`).join('')}</Row>`;
     const rows = entries.map(entry => [[entry.symbol], [entry.date], [Number(entry.entry), 'Number'], [Number(entry.tp), 'Number'], [Number(entry.sl), 'Number'], [Number(entry.quantity), 'Number'], [entry.result], ...(sheetPnl(entry) === null ? [[]] : [[sheetPnl(entry), 'Number']])]);
     const workbook = `<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Sheets"><Table>${xmlRow(headers.map(value => [value]))}${rows.map(xmlRow).join('')}</Table></Worksheet></Workbook>`;
-    const blob = new Blob([workbook], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    return new File([workbook], `RECORD-Sheets-${indiaDate()}.xls`, { type: 'application/vnd.ms-excel' });
+  }
+
+  function downloadExcel() {
+    const file = createExcelFile();
+    const blob = new Blob([file], { type: file.type });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `RECORD-Sheets-${indiaDate()}.xls`;
+    anchor.download = file.name;
     anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function shareExcel() {
+    if (!entries.length || sharing) return;
+    setError(''); setNotice(''); setSharing(true);
+    try {
+      const file = createExcelFile();
+      const shareData = { title: 'RECORD Sheets', text: `Latest RECORD Sheets export · ${entries.length} stocks`, files: [file] };
+      if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function' || !navigator.canShare({ files: [file] })) {
+        downloadExcel();
+        setNotice('This browser cannot open a file share sheet. The latest Excel file was downloaded instead.');
+        return;
+      }
+      await navigator.share(shareData);
+      setNotice('Latest Excel file shared.');
+    } catch (shareError) {
+      if (shareError?.name !== 'AbortError') setError(shareError.message || 'Could not share the Excel file. Try Download Excel instead.');
+    } finally { setSharing(false); }
   }
 
   return <div className="sheets-page">
     <header className="page-head sheets-heading">
       <div><div className="eyebrow">YOUR STOCK PLAN</div><h1>Sheets</h1><p>Save entry, target, stop loss, and quantity. Mark TP Hit or SL Hit to calculate profit or loss automatically.</p></div>
-      <button className="btn subtle" type="button" onClick={downloadExcel} disabled={!entries.length}><FileSpreadsheet size={17}/> Download Excel</button>
+      <div className="sheets-export-actions"><button className="btn primary" type="button" onClick={shareExcel} disabled={!entries.length || sharing}><Share2 size={16}/>{sharing ? 'Preparing file…' : 'Share Excel'}</button><button className="btn subtle" type="button" onClick={downloadExcel} disabled={!entries.length}><Download size={16}/> Download Excel</button></div>
     </header>
 
     <section className="sheets-overview" aria-label="Sheet totals">

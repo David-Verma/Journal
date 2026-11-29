@@ -50,6 +50,7 @@ export default function AutomationSettings({ lotOverrides = {}, onLotOverridesCh
   const [mobileInstalled, setMobileInstalled] = useState(false);
   const [fullscreenSupported, setFullscreenSupported] = useState(false);
   const [fullscreen, setFullscreen] = useState(Boolean(document.fullscreenElement));
+  const [resumeFullscreen, setResumeFullscreen] = useState(() => localStorage.getItem('record-mobile-fullscreen') === 'true');
 
   const filteredStocks = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
@@ -64,7 +65,8 @@ export default function AutomationSettings({ lotOverrides = {}, onLotOverridesCh
 
   useEffect(() => {
     const updateDevice = () => {
-      setMobileInstalled(Boolean(pwa.installed && window.matchMedia('(max-width: 767px)').matches && (navigator.maxTouchPoints > 0 || 'ontouchstart' in window)));
+      const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+      setMobileInstalled(Boolean(pwa.installed && standalone && window.matchMedia('(max-width: 767px)').matches && (navigator.maxTouchPoints > 0 || 'ontouchstart' in window)));
       setFullscreenSupported(Boolean(document.fullscreenEnabled && document.documentElement.requestFullscreen));
     };
     const updateFullscreen = () => setFullscreen(Boolean(document.fullscreenElement));
@@ -127,8 +129,16 @@ export default function AutomationSettings({ lotOverrides = {}, onLotOverridesCh
   async function toggleFullscreen() {
     setError('');
     try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+        localStorage.setItem('record-mobile-fullscreen', 'false');
+        setResumeFullscreen(false);
+      }
+      else if (document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+        localStorage.setItem('record-mobile-fullscreen', 'true');
+        setResumeFullscreen(true);
+      }
       else throw new Error('This browser does not support immersive full screen.');
     } catch (fullscreenError) {
       setError(fullscreenError.message || 'Full screen could not be enabled. Check your browser permissions.');
@@ -185,13 +195,13 @@ export default function AutomationSettings({ lotOverrides = {}, onLotOverridesCh
 
     <div className="automation-notification-row">
       <div className="automation-status-icon">{notificationsEnabled ? <Bell size={19}/> : <BellOff size={19}/>}</div>
-      <div className="automation-row-copy"><b>Trading activity notifications</b><small>Receive browser alerts when a stock is planned or a trade is recorded or closed while RECORD is active. Permission: {notificationPermission}.</small></div>
-      {notificationsEnabled ? <button className="btn subtle" type="button" onClick={disableNotifications}>Turn off</button> : <button className="btn subtle" type="button" onClick={enableNotifications} disabled={notificationPermission === 'unsupported'}>Enable notifications</button>}
+      <div className="automation-row-copy"><b>Mobile change notifications</b><small>Get a phone alert after a change is saved to your account while the installed mobile app is open. Permission: {notificationPermission}.</small></div>
+      {!mobileInstalled ? <span className="automation-inline-note">Available in the installed mobile app</span> : notificationsEnabled ? <button className="btn subtle" type="button" onClick={disableNotifications}>Turn off</button> : <button className="btn subtle" type="button" onClick={enableNotifications} disabled={notificationPermission === 'unsupported'}>Enable notifications</button>}
     </div>
 
     {mobileInstalled && <div className="automation-fullscreen-row">
       <div className="automation-status-icon">{fullscreen ? <Minimize2 size={19}/> : <Maximize2 size={19}/>}</div>
-      <div className="automation-row-copy"><b>Mobile immersive full screen</b><small>{!fullscreenSupported ? 'This mobile browser does not allow apps to hide its system bars.' : fullscreen ? 'Full screen is on. Tap below to restore the phone status bar.' : 'Hide the phone status bar while using the installed RECORD app. Your browser may show an exit hint.'}</small></div>
+      <div className="automation-row-copy"><b>Mobile immersive full screen</b><small>{!fullscreenSupported ? 'This mobile browser does not allow apps to hide its system bars.' : fullscreen ? 'Full screen is on. Tap below to restore the phone status bar.' : resumeFullscreen ? 'Saved on. After relaunch, tap once to restore full screen.' : 'Hide the phone status bar while using the installed RECORD app. Your browser may show an exit hint.'}</small>{fullscreenSupported && <label className="automation-fullscreen-pref"><input type="checkbox" checked={resumeFullscreen} onChange={event => {const checked=event.target.checked;localStorage.setItem('record-mobile-fullscreen',String(checked));setResumeFullscreen(checked);}}/><span>Resume full screen on next launch</span></label>}</div>
       <button className="btn subtle" type="button" onClick={toggleFullscreen} disabled={!fullscreenSupported}>{fullscreen ? 'Exit full screen' : 'Enter full screen'}</button>
     </div>}
 

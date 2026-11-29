@@ -1,0 +1,17 @@
+.device-lock-settings{display:grid;gap:14px}
+.device-lock-note{display:flex;align-items:flex-start;gap:9px;border:1px solid var(--border-subtle);border-radius:10px;padding:11px;background:var(--panel2);color:var(--muted);font-size:11px;line-height:1.55}
+.device-lock-note svg{flex:none;color:var(--green)}
+.device-lock-timeout,.device-lock-form label{display:grid;gap:6px;color:var(--subtle);font-size:11px;font-weight:650}
+.device-lock-timeout{grid-template-columns:1fr minmax(150px,220px);align-items:center}
+.device-lock-timeout select,.device-lock-form input,.device-lock-card input{min-height:42px;width:100%;border:1px solid var(--border);border-radius:9px;padding:9px 11px;background:var(--input);color:var(--text);font-size:13px}
+.device-lock-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.device-lock-actions{grid-column:1/-1;display:flex;gap:9px;flex-wrap:wrap}
+.device-lock-error,.device-lock-success{margin:0;color:var(--red);font-size:12px}.device-lock-success{color:var(--green)}
+.device-lock-screen{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;overflow:auto;padding:max(24px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom));background:radial-gradient(ellipse at 50% 0%,rgba(28,178,145,.17),transparent 50%),var(--bg);}
+.device-lock-card{width:min(100%,390px);display:grid;justify-items:center;gap:12px;border:1px solid var(--border);border-radius:22px;padding:28px;background:var(--panel);box-shadow:var(--shadow);text-align:center}
+.device-lock-mark{width:52px;height:52px;display:grid;place-items:center;border-radius:16px;background:linear-gradient(145deg,#21b895,#147763);color:#fff;font:800 25px Manrope,Inter,sans-serif}
+.device-lock-card h1{margin:0;font:800 24px Manrope,Inter,sans-serif}.device-lock-card>p{margin:0;color:var(--muted);font-size:13px}
+.device-lock-card form{width:100%;display:grid;gap:10px}.device-lock-card form .btn{width:100%;min-height:44px}.device-lock-reset{margin-top:4px;border:0;background:transparent;color:var(--muted);font-size:11px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+:root[data-record-theme="black"] .device-lock-screen{background:#050505}
+@media(max-width:680px){.device-lock-form{grid-template-columns:1fr}.device-lock-actions{flex-direction:column}.device-lock-actions .btn{width:100%}.device-lock-timeout{grid-template-columns:1fr}.device-lock-card{padding:24px 19px}}

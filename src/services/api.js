@@ -12,5 +12,17 @@ export async function api(path, options = {}) {
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error || 'Request failed');
+  const method = String(options.method || 'GET').toUpperCase();
+  const cleanPath = String(path).split('?')[0];
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)
+    && !cleanPath.startsWith('/auth/')
+    && cleanPath !== '/me/password'
+    && cleanPath !== '/lot-sizes/parse-pdf') {
+    const message = cleanPath.startsWith('/sheets') ? 'A Sheets change was saved to your account.'
+      : cleanPath.startsWith('/watchlists') ? 'A Watchlists change was saved to your account.'
+        : cleanPath.startsWith('/data') ? 'Your journal changes synced to your account.'
+          : 'An account change was saved to RECORD.';
+    window.dispatchEvent(new CustomEvent('record:change-saved', { detail: { message, path: cleanPath, method } }));
+  }
   return body;
 }

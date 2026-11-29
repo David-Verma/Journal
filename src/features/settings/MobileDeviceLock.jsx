@@ -1,0 +1,107 @@
+import React, { useEffect, useState } from 'react';
+import { KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
+import { createDeviceLock, DEVICE_LOCK_EVENT, readDeviceLock, saveDeviceLock, verifyDevicePin } from './deviceLock.js';
+import './mobile-device-lock.css';
+
+const isMobileApp = () => window.matchMedia('(max-width: 767px)').matches && (navigator.maxTouchPoints > 0 || 'ontouchstart' in window);
+const isStandalone = () => window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+
+export function MobileDeviceLockSettings({ pwa }) {
+  const [available, setAvailable] = useState(false);
+  const [config, setConfig] = useState(readDeviceLock);
+  const [currentPin, setCurrentPin] = useState('');
+  const [pin, setPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const update = event => setConfig(event.detail || readDeviceLock());
+    const check = () => setAvailable(Boolean(pwa.installed && isStandalone() && isMobileApp()));
+    check(); window.addEventListener('resize', check); window.addEventListener(DEVICE_LOCK_EVENT, update); window.addEventListener('storage', update);
+    return () => { window.removeEventListener('resize', check); window.removeEventListener(DEVICE_LOCK_EVENT, update); window.removeEventListener('storage', update); };
+  }, [pwa.installed]);
+
+  if (!available) return null;
+
+  async function confirmCurrentPin() {
+    if (config?.enabled && !(await verifyDevicePin(currentPin, config))) throw new Error('Current app passcode is incorrect.');
+  }
+
+  async function enableOrUpdate(event) {
+    event.preventDefault(); setError(''); setMessage('');
+    if (!/^\d{6,8}$/.test(pin)) { setError('Choose a 6 to 8 digit passcode.'); return; }
+    if (pin !== confirmPin) { setError('The passcodes do not match.'); return; }
+    setBusy(true);
+    try { await confirmCurrentPin(); const next = await createDeviceLock(pin, config?.timeoutMinutes || 5); saveDeviceLock(next); setConfig(next); setPin(''); setConfirmPin(''); setCurrentPin(''); setMessage(config?.enabled ? 'App lock passcode updated.' : 'App lock enabled on this device.'); }
+    catch (saveError) { setError(saveError.message || 'Could not save the app lock.'); }
+    finally { setBusy(false); }
+  }
+
+  async function disableLock() {
+    setError(''); setMessage(''); setBusy(true);
+    try { await confirmCurrentPin(); saveDeviceLock(null); setConfig(null); setCurrentPin(''); setPin(''); setConfirmPin(''); setMessage('App lock disabled.'); }
+    catch (saveError) { setError(saveError.message || 'Could not disable the app lock.'); }
+    finally { setBusy(false); }
+  }
+
+  function updateTimeout(value) {
+    if (!config?.enabled) return;
+    const next = { ...config, timeoutMinutes: Number(value) };
+    saveDeviceLock(next); setConfig(next);
+  }
+
+  return <section className="panel device-lock-settings">
+    <div className="settings-card-heading"><div><span className="eyebrow">THIS MOBILE DEVICE</span><h2>App lock</h2><p>Protect your open journal with a passcode when you leave the app or after inactivity.</p></div><span className="settings-security-icon"><LockKeyhole size={19}/></span></div>
+    <div className="device-lock-note"><ShieldCheck size={17}/><span>RECORD account sign-in remains unchanged. This passcode is a private screen lock for this installed app on this phone.</span></div>
+    {config?.enabled && <label className="device-lock-timeout">Lock after inactivity<select value={config.timeoutMinutes || 5} onChange={event => updateTimeout(event.target.value)}><option value="1">1 minute</option><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></label>}
+    <form className="device-lock-form" onSubmit={enableOrUpdate}>
+      {config?.enabled && <label>Current app passcode<input inputMode="numeric" autoComplete="current-password" type="password" pattern="[0-9]{6,8}" minLength="6" maxLength="8" value={currentPin} onChange={event => setCurrentPin(event.target.value.replace(/\D/g, '').slice(0, 8))} required/></label>}
+      <label>{config?.enabled ? 'New passcode' : 'Create passcode'}<input inputMode="numeric" autoComplete="new-password" type="password" pattern="[0-9]{6,8}" minLength="6" maxLength="8" value={pin} onChange={event => setPin(event.target.value.replace(/\D/g, '').slice(0, 8))} required placeholder="6–8 digits"/></label>
+      <label>Confirm passcode<input inputMode="numeric" autoComplete="new-password" type="password" pattern="[0-9]{6,8}" minLength="6" maxLength="8" value={confirmPin} onChange={event => setConfirmPin(event.target.value.replace(/\D/g, '').slice(0, 8))} required/></label>
+      <div className="device-lock-actions"><button className="btn primary" type="submit" disabled={busy}><KeyRound size={15}/>{busy ? 'Saving…' : config?.enabled ? 'Update passcode' : 'Enable app lock'}</button>{config?.enabled && <button className="btn subtle" type="button" onClick={disableLock} disabled={busy}>Disable app lock</button>}</div>
+    </form>
+    {error && <p className="device-lock-error" role="alert">{error}</p>}{message && <p className="device-lock-success" role="status">{message}</p>}
+  </section>;
+}
+
+export default function MobileDeviceLock({ pwa, onSignOut }) {
+  const [config, setConfig] = useState(readDeviceLock);
+  const [locked, setLocked] = useState(() => Boolean(readDeviceLock()?.enabled && isStandalone() && isMobileApp()));
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const active = Boolean(pwa.installed && isStandalone() && isMobileApp() && config?.enabled);
+
+  useEffect(() => {
+    const update = event => { const next = event.detail || readDeviceLock(); setConfig(next); if (!next?.enabled) setLocked(false); };
+    window.addEventListener(DEVICE_LOCK_EVENT, update); window.addEventListener('storage', update);
+    return () => { window.removeEventListener(DEVICE_LOCK_EVENT, update); window.removeEventListener('storage', update); };
+  }, []);
+
+  useEffect(() => { if (active) setLocked(true); }, [active]);
+
+  useEffect(() => {
+    if (!active) { setLocked(false); return; }
+    if (document.visibilityState === 'hidden') setLocked(true);
+    if (locked) return;
+    let timer;
+    const lock = () => setLocked(true);
+    const reset = () => { window.clearTimeout(timer); timer = window.setTimeout(lock, Math.max(1, Number(config.timeoutMinutes) || 5) * 60_000); };
+    const onVisibility = () => { if (document.visibilityState === 'hidden') lock(); else reset(); };
+    ['pointerdown', 'keydown', 'touchstart'].forEach(type => window.addEventListener(type, reset, { passive: true }));
+    document.addEventListener('visibilitychange', onVisibility); reset();
+    return () => { window.clearTimeout(timer); ['pointerdown', 'keydown', 'touchstart'].forEach(type => window.removeEventListener(type, reset)); document.removeEventListener('visibilitychange', onVisibility); };
+  }, [active, locked, config?.timeoutMinutes]);
+
+  async function unlock(event) {
+    event.preventDefault(); setError(''); setBusy(true);
+    try { if (!(await verifyDevicePin(pin, config))) throw new Error('That passcode is not correct.'); setLocked(false); setPin(''); }
+    catch (unlockError) { setError(unlockError.message || 'Could not unlock RECORD.'); setPin(''); }
+    finally { setBusy(false); }
+  }
+
+  if (!active || !locked) return null;
+  return <div className="device-lock-screen" role="dialog" aria-modal="true" aria-labelledby="device-lock-title"><div className="device-lock-card"><span className="device-lock-mark">R</span><div className="eyebrow">PRIVATE MOBILE JOURNAL</div><h1 id="device-lock-title">RECORD is locked</h1><p>Enter your app passcode to continue.</p><form onSubmit={unlock}><label className="visually-hidden" htmlFor="record-device-passcode">App passcode</label><input id="record-device-passcode" autoFocus inputMode="numeric" autoComplete="current-password" type="password" pattern="[0-9]{6,8}" minLength="6" maxLength="8" value={pin} onChange={event => setPin(event.target.value.replace(/\D/g, '').slice(0, 8))} placeholder="6–8 digit passcode" required/><button className="btn primary" type="submit" disabled={busy}><LockKeyhole size={16}/>{busy ? 'Unlocking…' : 'Unlock app'}</button></form>{error && <p className="device-lock-error" role="alert">{error}</p>}<button className="device-lock-reset" type="button" onClick={() => { saveDeviceLock(null); onSignOut(); }}>Forgot passcode? Sign out and reset app lock</button></div></div>;
+}

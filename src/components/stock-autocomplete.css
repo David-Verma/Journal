@@ -1,6 +1,6 @@
 .stock-autocomplete{position:relative;width:100%;min-width:0}
 .stock-autocomplete>input{width:100%}
-.stock-autocomplete-menu{position:absolute;z-index:1000;top:calc(100% + 5px);left:0;right:0;max-height:min(340px,55vh);overflow:auto;padding:5px;border:1px solid var(--border);border-radius:11px;background:var(--panel);box-shadow:0 14px 38px rgba(0,0,0,.28)}
+.stock-autocomplete-menu{position:absolute;z-index:1000;top:calc(100% + 5px);left:0;right:0;max-height:min(340px,var(--record-suggestion-max-height,55vh));overflow:auto;overscroll-behavior:contain;padding:5px;border:1px solid var(--border);border-radius:11px;background:var(--panel);box-shadow:0 14px 38px rgba(0,0,0,.28);-webkit-overflow-scrolling:touch}
 .stock-autocomplete-option{display:flex;width:100%;align-items:center;gap:14px;padding:10px 11px;border:0;border-radius:7px;background:transparent;color:var(--text);text-align:left;cursor:pointer}
 .stock-autocomplete-option strong{flex:none;font-size:12px;letter-spacing:.02em}
 .stock-autocomplete-option span{overflow:hidden;color:var(--muted);font-size:11px;text-overflow:ellipsis;white-space:nowrap}

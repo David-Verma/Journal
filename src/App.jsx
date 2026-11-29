@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { LayoutDashboard, ListPlus, CandlestickChart, History, CalendarDays, CalendarOff, ChartNoAxesCombined, BookOpen, Settings, Search, Plus, Download, Upload, Moon, Sun, Menu, X, ChevronDown, ChevronLeft, ChevronRight, Trash2, Pencil, Eye, TrendingUp, TrendingDown, Wallet, Target, ShieldCheck, CircleHelp, LogOut, FileSpreadsheet, Filter, Check, AlertTriangle, Bot, Send, LockKeyhole, ArrowUpRight, Clock3, Activity, Camera, KeyRound, Save, RefreshCw } from 'lucide-react';
 import { api } from './services/api.js';
 import Modal from './components/Modal.jsx';
 import StockAutocomplete from './components/StockAutocomplete.jsx';
 import AutomationSettings from './features/settings/AutomationSettings.jsx';
+import MobileDeviceLock, { MobileDeviceLockSettings } from './features/settings/MobileDeviceLock.jsx';
 import { usePwa } from './pwa/usePwa.js';
 import { notifyRecord } from './pwa/register.js';
 import WatchlistDashboard from './features/watchlist/WatchlistDashboard.jsx';
@@ -119,14 +120,64 @@ const navGroups = [
   ['TRADING', [['Open Trades',CandlestickChart],['Trade History',History],['Calendar',CalendarDays],['Holidays',CalendarOff]]]
 ];
 function App(){
- const [db,setDb]=useState(seed), [page,setPage]=useState('Dashboard'), [query,setQuery]=useState(''), [dark,setDark]=useState(()=>localStorage.getItem('record-theme')!=='light'), [mobile,setMobile]=useState(false), [modal,setModal]=useState(null), [editing,setEditing]=useState(null), [notice,setNotice]=useState(''), [watchlistAction,setWatchlistAction]=useState(null), [marketDate,setMarketDate]=useState(indiaDate()), [historyDate,setHistoryDate]=useState(indiaDate());
+ const [db,setDb]=useState(seed), [page,setPage]=useState('Dashboard'), [query,setQuery]=useState(''), [theme,setTheme]=useState(()=>{const saved=localStorage.getItem('record-theme');return ['dark','light','black'].includes(saved)?saved:'dark';}), [mobile,setMobile]=useState(false), [modal,setModal]=useState(null), [editing,setEditing]=useState(null), [notice,setNotice]=useState(''), [exitPrompt,setExitPrompt]=useState(false), [watchlistAction,setWatchlistAction]=useState(null), [marketDate,setMarketDate]=useState(indiaDate()), [historyDate,setHistoryDate]=useState(indiaDate());
  const [month,setMonth]=useState(today().slice(0,7));
  const [token,setToken]=useState(localStorage.getItem('record-token')||''),[authReady,setAuthReady]=useState(false),[user,setUser]=useState(null),[syncError,setSyncError]=useState('');
  const pwa=usePwa();
+ const mobileNavigation=useRef(null), allowPwaExit=useRef(false);
+ mobileNavigation.current={page,modal,mobile,exitPrompt};
+ useEffect(()=>{
+  const standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+  const mobileTouch=window.matchMedia('(pointer: coarse)').matches&&(navigator.maxTouchPoints>0||'ontouchstart' in window);
+  if(!pwa.installed||!standalone||!mobileTouch)return;
+  const sentinel={recordMobileBackTrap:true};
+  if(!window.history.state?.recordMobileBackTrap)window.history.pushState(sentinel,'',window.location.href);
+  const onBack=()=>{
+   if(allowPwaExit.current)return;
+   window.history.pushState(sentinel,'',window.location.href);
+   const current=mobileNavigation.current;
+   if(current.exitPrompt){setExitPrompt(false);return;}
+   if(current.modal){setModal(null);setEditing(null);return;}
+   if(current.mobile){setMobile(false);return;}
+   if(current.page!=='Dashboard'){setPage('Dashboard');return;}
+   setExitPrompt(true);
+  };
+  window.addEventListener('popstate',onBack);
+  return()=>window.removeEventListener('popstate',onBack);
+ },[pwa.installed]);
+ useEffect(()=>{
+  const standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+  if(!pwa.installed||!standalone||!window.matchMedia('(max-width: 767px)').matches||(navigator.maxTouchPoints===0&& !('ontouchstart' in window)))return;
+  let timer;
+  const updateKeyboardViewport=()=>{const height=window.visualViewport?.height||window.innerHeight;document.documentElement.style.setProperty('--record-suggestion-max-height',`${Math.max(132,Math.floor(height*.68))}px`);};
+  const revealFocusedControl=()=>{
+   const element=document.activeElement;
+   if(!(element instanceof HTMLElement)||!element.matches('input,textarea,select,[contenteditable="true"]'))return;
+   updateKeyboardViewport();
+   window.clearTimeout(timer);
+   timer=window.setTimeout(()=>{
+    const viewport=window.visualViewport;
+    const visibleBottom=viewport?viewport.offsetTop+viewport.height:window.innerHeight;
+    const rect=element.getBoundingClientRect();
+    if(rect.bottom+210>visibleBottom){const stickyHeight=document.querySelector('.topbar')?.getBoundingClientRect().height||0;window.scrollBy({top:rect.top-(viewport?.offsetTop||0)-stickyHeight-12,behavior:'smooth'});}
+   },180);
+  };
+  document.addEventListener('focusin',revealFocusedControl);
+  window.visualViewport?.addEventListener('resize',revealFocusedControl);
+  return()=>{window.clearTimeout(timer);document.documentElement.style.removeProperty('--record-suggestion-max-height');document.removeEventListener('focusin',revealFocusedControl);window.visualViewport?.removeEventListener('resize',revealFocusedControl);};
+ },[pwa.installed]);
+ useEffect(()=>{
+  const mobilePwa=window.matchMedia('(max-width: 767px) and (pointer: coarse)').matches;
+  if(!authReady||!pwa.installed||!mobilePwa||localStorage.getItem('record-mobile-fullscreen')!=='true'||document.fullscreenElement||!document.documentElement.requestFullscreen)return;
+  const resumeFullscreen=()=>{document.documentElement.requestFullscreen({navigationUI:'hide'}).catch(()=>{});};
+  window.addEventListener('pointerdown',resumeFullscreen,{capture:true,once:true});
+  return()=>window.removeEventListener('pointerdown',resumeFullscreen,{capture:true});
+ },[authReady,pwa.installed]);
  useEffect(()=>{if(!authReady)return;const splash=document.getElementById('record-boot-splash');if(!splash)return;requestAnimationFrame(()=>splash.classList.add('is-leaving'));const timer=window.setTimeout(()=>splash.remove(),440);return()=>window.clearTimeout(timer);},[authReady]);
  useEffect(()=>{let active=true;(async()=>{if(!token){setAuthReady(true);return;}try{const me=await api('/me');const remote=await api('/data');if(!active)return;setUser(me.user);const {avatarDataUrl,...accountProfile}=me.user;const nextData={...seed,...remote.data,lotOverrides:remote.data?.lotOverrides||{},profile:{...remote.data.profile,...accountProfile}};setDb(nextData);try{localStorage.setItem('record-data',JSON.stringify(nextData));localStorage.setItem('record-user',JSON.stringify(me.user));}catch{}setSyncError('');setAuthReady(true);}catch(e){if(!active)return;try{const cachedData=localStorage.getItem('record-data');const cachedUser=localStorage.getItem('record-user');if((!navigator.onLine||e instanceof TypeError)&&cachedData&&cachedUser){setDb({...seed,...JSON.parse(cachedData)});setUser(JSON.parse(cachedUser));setSyncError('Offline view. Reconnect before editing or syncing.');setAuthReady(true);return;}}catch{}localStorage.removeItem('record-token');setToken('');setUser(null);setAuthReady(true);}})();return()=>{active=false};},[token]);
  useEffect(()=>{const timer=window.setInterval(()=>{const next=indiaDate();setMarketDate(current=>current===next?current:next);},30000);return()=>window.clearInterval(timer);},[]);
- useEffect(()=>{localStorage.setItem('record-theme',dark?'dark':'light');},[dark]);
+ useEffect(()=>{const onSaved=event=>notifyRecord('RECORD updated',event.detail?.message||'A change was saved to your account.');window.addEventListener('record:change-saved',onSaved);return()=>window.removeEventListener('record:change-saved',onSaved);},[]);
+ useEffect(()=>{localStorage.setItem('record-theme',theme);document.documentElement.dataset.recordTheme=theme;document.documentElement.style.colorScheme=theme==='light'?'light':'dark';const themeColor=document.querySelector('meta[name="theme-color"]');if(themeColor)themeColor.content=theme==='black'?'#050505':theme==='light'?'#f3f7f6':'#0b1117';},[theme]);
  useEffect(()=>setHistoryDate(marketDate),[marketDate]);
  useEffect(()=>{if(!token||!authReady)return;try{localStorage.setItem('record-data',JSON.stringify(db));localStorage.setItem('record-user',JSON.stringify(user||{}));}catch{setSyncError('Device storage is full. Your account remains saved in the cloud.');}},[db,token,authReady,user]);
  useEffect(()=>{if(!token||!authReady)return;const lots=db.lotOverrides||{};localStorage.setItem('record-lot-overrides',JSON.stringify(lots));window.dispatchEvent(new CustomEvent('record:lot-overrides',{detail:lots}));},[db.lotOverrides,token,authReady]);
@@ -140,13 +191,12 @@ function App(){
   const open=db.trades.filter(t=>t.status==='Open');
   const todayOpen=open.filter(trade=>tradeDate(trade)===marketDate), earlierOpen=open.filter(trade=>tradeDate(trade)!==marketDate);
  const update=(key,value)=>setDb(d=>({...d,[key]:value}));
- function addWatch(item){if(modal?.editId){update('watchlists',db.watchlists.map(w=>w.id===modal.editId?{...w,...item}:w));setNotice('Watchlist idea updated');}else{update('watchlists',[{...item,id:id(),createdAt:new Date().toISOString(),status:'Planned'},...db.watchlists]);setNotice('Stock saved for that date');notifyRecord('Stock planned',`${item.symbol} was added to your dated watchlist.`);}setModal(null);}
+ function addWatch(item){if(modal?.editId){update('watchlists',db.watchlists.map(w=>w.id===modal.editId?{...w,...item}:w));setNotice('Watchlist idea updated');}else{update('watchlists',[{...item,id:id(),createdAt:new Date().toISOString(),status:'Planned'},...db.watchlists]);setNotice('Stock saved for that date');}setModal(null);}
   function saveTrade(item){
     const now=new Date(),time=indiaTime(now),wasClosed=editing?.status==='Closed';
     const trade={...item,stockName:item.stockName||item.symbol,entryTime:item.entryTime||time,entryAt:editing?.entryAt||now.toISOString(),...(item.status==='Closed'?{exitDate:item.exitDate||marketDate,exitTime:item.exitTime||editing?.exitTime||(editing?'':time),exitAt:wasClosed?(editing?.exitAt||null):now.toISOString()}:{exit:'',exitTime:'',exitAt:null})};
     if(editing){update('trades',db.trades.map(t=>t.id===editing.id?{...t,...trade}:t));}
     else{update('trades',[{...trade,id:id(),createdAt:now.toISOString()},...db.trades]);}
-    notifyRecord(item.status==='Closed'?'Trade closed':'Trade recorded',`${item.symbol} ${item.status==='Closed'?'was closed.':'was added to Open Trades.'}`);
     if(item.watchlistItemId&&item.watchlistId){
       api(`/watchlists/${item.watchlistId}/items/${item.watchlistItemId}`,{method:'PUT',body:JSON.stringify({status:'Trade Taken'})}).then(()=>window.dispatchEvent(new Event('record:watchlists-refresh'))).catch(e=>setNotice(`Trade saved; watchlist status could not sync: ${e.message}`));
       if(item.status==='Closed'&&trade.exitDate===marketDate){
@@ -169,7 +219,7 @@ function App(){
  function exportCSV(){const rows=[['Date','Stock','Direction','Type','Entry','Exit','SL','Target','Quantity','Charges','Status','Net P&L','Strategy','Notes'],...db.trades.map(t=>[t.date,t.symbol,t.direction,t.tradeType,t.entry,t.exit,t.sl,t.target,t.quantity,t.charges,t.status,t.status==='Closed'?pnl(t):'',t.strategy,t.notes])];const csv=rows.map(r=>r.map(x=>'"'+String(x??'').replaceAll('"','""')+'"').join(',')).join('\n');download(new Blob([csv],{type:'text/csv'}),'record-trades-'+today()+'.csv');}
  function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();URL.revokeObjectURL(a.href);}
  function importJSON(e){const f=e.target.files?.[0];if(!f)return;const r=new FileReader();r.onload=async()=>{try{const v=JSON.parse(String(r.result||''));if(!Array.isArray(v.watchlists)||!Array.isArray(v.trades))throw new Error('Invalid RECORD backup file');if(confirm('Replace current RECORD data with this backup? New workspace and library entries will be safely added without deleting existing cloud watchlists.')){const {watchlistWorkspaces,stockLibrary,...recordData}=v;setDb({...seed,...recordData});if(Array.isArray(watchlistWorkspaces)||Array.isArray(stockLibrary)){await api('/watchlist-backup/restore',{method:'POST',body:JSON.stringify({watchlists:Array.isArray(watchlistWorkspaces)?watchlistWorkspaces:[],stocks:Array.isArray(stockLibrary)?stockLibrary:[]})});setNotice('Backup restored; dated watchlists and library were added safely');}else setNotice('Backup restored');}}catch(error){setNotice(error instanceof Error?`Backup restore failed: ${error.message}`:'Invalid RECORD backup file');}};r.readAsText(f);e.target.value='';}
- return <div className={dark?'app dark':'app light'}>
+ return <div className={`app ${theme==='black'?'true-dark':theme}`}>
   <aside className={'sidebar '+(mobile?'show':'')}>
    <div className="brand"><button type="button" className="brand-home" aria-label="Go to Dashboard" onClick={()=>{setPage('Dashboard');setMobile(false);}}><span className="brand-mark">R</span><span><b>RECORD</b><small>TRADING JOURNAL</small></span></button><button className="icon-btn close-nav" onClick={()=>setMobile(false)}><X size={18}/></button></div>
    <div className="workspace"><UserAvatar user={user}/><div><b>{user?.name||'Personal Workspace'}</b><small>Trading account</small></div><ShieldCheck size={15}/></div>
@@ -181,7 +231,7 @@ function App(){
   </aside>
   {mobile&&<div className="scrim" onClick={()=>setMobile(false)}></div>}
   <main className="main">
-   <header className="topbar"><div className="top-left"><button className="icon-btn menu-btn" onClick={()=>setMobile(true)} aria-label="Open navigation"><Menu/></button><div className="portfolio-heading"><span className="portfolio-logo">R</span><div><b><span className="portfolio-title-emoji">💀</span>{firstName(user?.name)}<span className="portfolio-title-emoji">🦥</span></b><small>{page==='Dashboard'?'Your trading overview':page}</small></div></div></div><div className="top-actions"><button className="icon-btn theme-toggle" onClick={()=>setDark(!dark)} title={dark?'Switch to light mode':'Switch to dark mode'} aria-label={dark?'Switch to light mode':'Switch to dark mode'}>{dark?<Sun size={18}/>:<Moon size={18}/>}</button><button className="btn subtle signout-btn" onClick={signOut}><LogOut size={15}/> Sign out</button><UserAvatar user={user} className="top-avatar"/></div></header>
+   <header className="topbar"><div className="top-left"><button className="icon-btn menu-btn" onClick={()=>setMobile(true)} aria-label="Open navigation"><Menu/></button><div className="portfolio-heading"><button className="portfolio-logo-button" type="button" aria-label="Go to Dashboard" title="Dashboard" onClick={()=>{setPage('Dashboard');setMobile(false);}}><span className="portfolio-logo">R</span></button><div><b><span className="portfolio-title-emoji">💀</span>{firstName(user?.name)}<span className="portfolio-title-emoji">🦥</span></b><small>{page==='Dashboard'?'Your trading overview':page}</small></div></div></div><div className="top-actions"><button className="icon-btn theme-toggle" onClick={()=>setTheme(theme==='light'?'dark':'light')} title={theme==='light'?'Switch to classic dark mode':'Switch to light mode'} aria-label={theme==='light'?'Switch to classic dark mode':'Switch to light mode'}>{theme==='light'?<Moon size={18}/>:<Sun size={18}/>}</button><button className="btn subtle signout-btn" onClick={signOut}><LogOut size={15}/> Sign out</button><UserAvatar user={user} className="top-avatar"/></div></header>
    {!pwa.online&&<div className="pwa-global-banner offline" role="status"><span>Offline mode · showing your last synced journal. Reconnect before editing so every screen can sync.</span></div>}
    {pwa.updateAvailable&&<div className="pwa-global-banner update" role="status"><span>A RECORD update is ready to install.</span><button className="btn subtle" type="button" onClick={pwa.applyUpdate}><RefreshCw size={14}/> Update now</button></div>}
    <div className="content">
@@ -193,20 +243,22 @@ function App(){
     {page==='Trade History'&&<HistoryPage allRows={db.trades} date={historyDate} setDate={setHistoryDate} query={query} setQuery={setQuery} setEditing={setEditing} setModal={setModal}/>}
     {page==='Calendar'&&<CalendarPage db={db} month={month} setMonth={setMonth} basic={false}/>}
     {page==='Holidays'&&<HolidayCalendarPage/>}
-    {page==='Account Settings'&&<AccountSettingsPage user={user} onUserUpdated={onUserUpdated} lotOverrides={db.lotOverrides||{}} onLotOverridesChange={lotOverrides=>update('lotOverrides',lotOverrides)} pwa={pwa}/>}
+    {page==='Account Settings'&&<AccountSettingsPage user={user} onUserUpdated={onUserUpdated} lotOverrides={db.lotOverrides||{}} onLotOverridesChange={lotOverrides=>update('lotOverrides',lotOverrides)} pwa={pwa} theme={theme} onThemeChange={setTheme}/>}
    </div>
     <footer>RECORD <span>•</span> Private trading journal <span>•</span> {syncError?`Save issue: ${syncError}`:'Your account is up to date'}</footer>
   </main>
   {modal?.type==='watch'&&<WatchModal onClose={()=>setModal(null)} onSave={addWatch} strategies={db.strategies} initial={modal.prefill}/>}
   {modal?.type==='trade'&&<TradeModal onClose={()=>{setModal(null);setEditing(null)}} onSave={saveTrade} initial={editing||modal.prefill||null} strategies={db.strategies}/>}
   {notice&&<div className="toast"><Check size={17}/>{notice}</div>}
+  {exitPrompt&&<div className="mobile-exit-backdrop" role="presentation"><section className="mobile-exit-card" role="dialog" aria-modal="true" aria-labelledby="mobile-exit-title"><span className="mobile-exit-mark">R</span><h2 id="mobile-exit-title">Leave RECORD?</h2><p>Your journal is saved. Would you like to exit the app?</p><div><button className="btn subtle" type="button" onClick={()=>setExitPrompt(false)}>Stay in app</button><button className="btn primary" type="button" onClick={()=>{setExitPrompt(false);allowPwaExit.current=true;window.history.go(-2);window.setTimeout(()=>{if(document.visibilityState==='visible')window.close();},180);}}>Exit app</button></div></section></div>}
+  <MobileDeviceLock pwa={pwa} onSignOut={signOut}/>
  </div>
 }
 export default App;
 function UserAvatar({user,className='avatar'}){
  return <span className={className}>{user?.avatarDataUrl?<img src={user.avatarDataUrl} alt=""/>:(user?.name||'T').slice(0,1).toUpperCase()}</span>;
 }
-function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChange,pwa}){
+function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChange,pwa,theme,onThemeChange}){
  const [name,setName]=useState(user?.name||'');
  const [photo,setPhoto]=useState(user?.avatarDataUrl||'');
  const [photoBusy,setPhotoBusy]=useState(false),[profileBusy,setProfileBusy]=useState(false),[passwordBusy,setPasswordBusy]=useState(false);
@@ -247,6 +299,7 @@ function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChan
  }
  return <div className="account-settings-page">
   <Header eyebrow="ACCOUNT" title="Settings" sub="Manage the profile details and sign-in security for your RECORD account."/>
+  <ThemeSettings theme={theme} onThemeChange={onThemeChange}/>
   {error&&<div className="watchlist-error" role="alert">{error}</div>}{message&&<div className="settings-success" role="status">{message}</div>}
   <form className="panel settings-card account-profile-card" onSubmit={saveProfile}>
    <div className="settings-card-heading"><div><span className="eyebrow">PROFILE</span><h2>Personal details</h2><p>Keep your portfolio name and profile photo up to date.</p></div></div>
@@ -258,8 +311,13 @@ function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChan
    <div className="account-password-fields"><label>Current password<input type="password" autoComplete="current-password" required value={currentPassword} onChange={event=>setCurrentPassword(event.target.value)}/></label><label>New password<input type="password" autoComplete="new-password" minLength="8" required value={newPassword} onChange={event=>setNewPassword(event.target.value)}/></label><label>Confirm new password<input type="password" autoComplete="new-password" minLength="8" required value={confirmPassword} onChange={event=>setConfirmPassword(event.target.value)}/></label></div>
    <div className="settings-save-row"><span>Use at least 8 characters.</span><button className="btn primary" disabled={passwordBusy}><KeyRound size={16}/>{passwordBusy?'Updating…':'Update password'}</button></div>
   </form>
+  <MobileDeviceLockSettings pwa={pwa}/>
   <AutomationSettings lotOverrides={lotOverrides} onLotOverridesChange={onLotOverridesChange} pwa={pwa}/>
  </div>;
+}
+function ThemeSettings({theme,onThemeChange}){
+ const options=[['dark','Classic dark',Moon,'The current RECORD dark palette.'],['black','True black',Moon,'Black surfaces across every page and the app bar.'],['light','Light',Sun,'A bright theme with the existing RECORD accents.']];
+ return <section className="panel theme-settings"><div className="settings-card-heading"><div><span className="eyebrow">APPEARANCE</span><h2>Color theme</h2><p>Your choice is saved on this device and applies across the app and website pages.</p></div></div><div className="theme-choice-list" role="group" aria-label="Color theme">{options.map(([value,label,Icon,description])=><button key={value} type="button" aria-pressed={theme===value} className={`theme-choice${theme===value?' selected':''}`} onClick={()=>onThemeChange(value)}><span className="theme-choice-icon"><Icon size={17}/></span><span><b>{label}</b><small>{description}</small></span><i aria-hidden="true">{theme===value?'✓':''}</i></button>)}</div></section>;
 }
 function AuthScreen({onAuthenticated}){
  const [mode,setMode]=useState('login'),[step,setStep]=useState('details'),[name,setName]=useState(''),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[code,setCode]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');

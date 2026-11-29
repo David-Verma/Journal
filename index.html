@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0b1117" />
+    <script>try{const t=localStorage.getItem('record-theme');const theme=['dark','light','black'].includes(t)?t:'dark';document.documentElement.dataset.recordTheme=theme;document.documentElement.style.colorScheme=theme==='light'?'light':'dark';const c=document.querySelector('meta[name="theme-color"]');if(c&&theme==='black')c.content='#050505';if(c&&theme==='light')c.content='#f3f7f6';}catch{}</script>
     <meta name="description" content="Your private daily trading journal." />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -20,6 +21,17 @@
       <div class="boot-glow boot-glow-one"></div>
       <div class="boot-glow boot-glow-two"></div>
       <div class="boot-content">
+        <div class="mobile-loader-scene" aria-hidden="true">
+          <svg viewBox="0 0 220 96" role="presentation">
+            <path class="chart-gridline" d="M8 20H212M8 47H212M8 74H212"/>
+            <g class="chart-candles">
+              <path d="M26 61V78M22 66H30V74H22zM56 52V71M52 57H60V66H52zM86 55V75M82 61H90V69H82zM116 39V63M112 45H120V56H112zM146 30V52M142 35H150V45H142zM176 20V43M172 25H180V35H172zM202 13V34M198 18H206V28H198z"/>
+            </g>
+            <path class="chart-line" d="M10 68C28 68 31 58 45 60S65 72 80 65 99 45 113 49 131 47 144 37 162 41 174 30 193 29 210 16"/>
+            <circle class="chart-pulse" cx="210" cy="16" r="4"/>
+          </svg>
+          <span class="chart-scan"></span>
+        </div>
         <div class="boot-mark-wrap"><span class="boot-mark">R</span><i class="boot-orbit boot-orbit-one"></i><i class="boot-orbit boot-orbit-two"></i></div>
         <div class="boot-brand">RECORD</div>
         <div class="boot-caption">TRADING JOURNAL</div>

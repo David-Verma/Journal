@@ -22,6 +22,9 @@ export function registerPwa() {
 
 export async function notifyRecord(title, body) {
   if (localStorage.getItem('record-notifications-enabled') !== 'true' || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const mobile = window.matchMedia('(max-width: 767px) and (pointer: coarse)').matches;
+  const installed = window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || window.navigator.standalone === true;
+  if (!mobile || !installed) return;
   try {
     const registration = await navigator.serviceWorker.ready;
     await registration.showNotification(title, { body, icon: '/record-icon-192.png', badge: '/record-icon-192.png', tag: `record-${Date.now()}` });
