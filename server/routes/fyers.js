@@ -5,6 +5,8 @@ import { FyersSession } from '../models/fyersSession.js';
 
 const router = express.Router();
 const fyersApiBase = 'https://api-t1.fyers.in';
+const fyersFoMasterUrl = 'https://public.fyers.in/sym_details/NSE_FO_sym_master.json';
+let futuresMasterCache = { expiresAt: 0, contracts: new Map() };
 
 function configured() {
   const values = ['FYERS_APP_ID','FYERS_APP_SECRET','FYERS_REDIRECT_URI','FYERS_TOKEN_ENCRYPTION_KEY'].map(key => String(process.env[key] || '').trim());
@@ -45,10 +47,102 @@ function tokenExpiry() {
 }
 
 function fyersSymbol(value) {
-  const symbol = String(value || '').trim().toUpperCase();
+  const enteredSymbol = String(value || '').trim().toUpperCase();
+  // Keep compatibility with the older shortened symbol used in existing Sheets rows.
+  const symbol = enteredSymbol === 'SOLARIND' ? 'SOLARINDS' : enteredSymbol;
   if (!symbol || symbol.length > 40 || !/^[A-Z0-9&_.:-]+$/.test(symbol)) return null;
   if (symbol.startsWith('NSE:')) return symbol;
   return `NSE:${symbol}-EQ`;
+}
+
+function normalizedUnderlying(value) {
+  return String(value || '').toUpperCase().replace(/^NSE:/, '').replace(/-EQ$/, '').replace(/[^A-Z0-9]/g, '');
+}
+
+function expiryMilliseconds(value) {
+  const numeric = Number(value);
+  if (Number.isFinite(numeric) && numeric > 0) return numeric < 1e12 ? numeric * 1000 : numeric;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function istDateKey(value) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value));
+}
+
+async function nearestFuturesContracts(symbols) {
+  if (futuresMasterCache.expiresAt > Date.now()) return futuresMasterCache.contracts;
+  try {
+    const response = await fetch(fyersFoMasterUrl, { signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error(`FYERS symbol master returned ${response.status}`);
+    const master = await response.json();
+    const now = Date.now();
+    const contracts = new Map();
+    for (const [ticker, details] of Object.entries(master || {})) {
+      const symbol = String(details?.symTicker || ticker).toUpperCase();
+      if (!symbol.startsWith('NSE:') || !symbol.endsWith('FUT') || Number(details?.tradeStatus ?? 1) !== 1) continue;
+      const expiry = expiryMilliseconds(details?.expiryDate);
+      // FYERS expiry timestamps can point to midnight at the start of expiry day;
+      // keep that contract available for the full NSE trading session.
+      if (!expiry || istDateKey(expiry) < istDateKey(now)) continue;
+      const underlying = normalizedUnderlying(details?.underSym || details?.exSymName);
+      if (!underlying) continue;
+      const current = contracts.get(underlying);
+      const lotSize = Number(details?.minLotSize);
+      if (!current || expiry < current.expiry) contracts.set(underlying, {
+        symbol,
+        expiry,
+        lotSize: Number.isInteger(lotSize) && lotSize > 0 ? lotSize : null,
+        underlyingSymbol: String(details?.underSym || details?.exSymName || '').replace(/^NSE:/i, '').replace(/-EQ$/i, '').trim().toUpperCase()
+      });
+    }
+    futuresMasterCache = { expiresAt: now + 6 * 60 * 60 * 1000, contracts };
+  } catch (error) {
+    // A missing/stale public symbol master must not interrupt equity quote fallback.
+    futuresMasterCache = { expiresAt: Date.now() + 60 * 1000, contracts: new Map() };
+  }
+  return futuresMasterCache.contracts;
+}
+
+async function quotePairs(symbols) {
+  const contracts = await nearestFuturesContracts(symbols);
+  return symbols.map(symbol => {
+    const underlying = normalizedUnderlying(symbol === 'SOLARIND' ? 'SOLARINDS' : symbol);
+    const future = contracts.get(underlying);
+    return {
+      symbol,
+      primary: future?.symbol || fyersSymbol(symbol),
+      fallback: future ? fyersSymbol(symbol) : null,
+      expiry: future?.expiry || null
+    };
+  }).filter(pair => pair.primary);
+}
+
+async function fetchFyersQuotes(symbols, accessToken) {
+  if (!symbols.length) return new Map();
+  const url = new URL(`${fyersApiBase}/data/quotes`);
+  url.searchParams.set('symbols', symbols.join(','));
+  const response = await fetch(url, { headers: { Authorization: `${process.env.FYERS_APP_ID}:${accessToken}` } });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok || body.s === 'error') {
+    const error = new Error(body.message || 'FYERS could not return live quotes.');
+    error.status = response.status === 401 ? 401 : 502;
+    throw error;
+  }
+  return new Map((body.d || []).filter(item => item.s === 'ok').map(item => [String(item.n || item.v?.symbol || '').toUpperCase(), item.v]));
+}
+
+function formatQuote(pair, item, instrumentType = 'Equity') {
+  return {
+    symbol: pair.symbol,
+    price: Number(item.lp),
+    change: Number(item.ch || 0),
+    changePercent: Number(item.chp || 0),
+    timestamp: Number(item.tt || 0),
+    instrumentType,
+    contractSymbol: instrumentType === 'Futures' ? pair.primary : undefined,
+    expiry: instrumentType === 'Futures' ? pair.expiry : undefined
+  };
 }
 
 async function sessionFor(userId) {
@@ -65,6 +159,17 @@ router.get('/status', async (req, res, next) => {
       connected: Boolean(session && session.expiresAt > new Date()),
       expiresAt: session?.expiresAt || null
     });
+  } catch (error) { next(error); }
+});
+
+router.get('/lots', async (req, res, next) => {
+  try {
+    const contracts = await nearestFuturesContracts([]);
+    const lots = [...contracts.values()]
+      .filter(contract => contract.lotSize && contract.underlyingSymbol)
+      .map(contract => ({ symbol: contract.underlyingSymbol, lotSize: contract.lotSize, contractSymbol: contract.symbol, expiry: contract.expiry }));
+    res.set('Cache-Control', 'private, max-age=21600');
+    res.json({ lots, source: 'FYERS NSE derivatives symbol master', asOf: new Date().toISOString() });
   } catch (error) { next(error); }
 });
 
@@ -90,18 +195,19 @@ router.get('/quote', async (req, res, next) => {
   try {
     if (!configured()) return res.status(503).json({ error: 'FYERS is not configured on the server.' });
     const symbol = String(req.query.symbol || '').trim().toUpperCase();
-    const fyers = fyersSymbol(symbol);
-    if (!fyers) return res.status(400).json({ error: 'Enter a valid NSE symbol.' });
+    if (!fyersSymbol(symbol)) return res.status(400).json({ error: 'Enter a valid NSE symbol.' });
     const credentials = await sessionFor(req.user._id);
     if (!credentials) return res.status(401).json({ error: 'Connect FYERS to load live prices.' });
-    const url = new URL(`${fyersApiBase}/data/quotes`);
-    url.searchParams.set('symbols', fyers);
-    const response = await fetch(url, { headers: { Authorization: `${process.env.FYERS_APP_ID}:${credentials.accessToken}` } });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok || body.s === 'error') return res.status(response.status === 401 ? 401 : 502).json({ error: body.message || 'FYERS could not return this quote.' });
-    const quote = (body.d || []).find(item => item.s === 'ok' && Number.isFinite(Number(item.v?.lp)));
-    if (!quote) return res.status(404).json({ error: 'No live quote is available for this symbol.' });
-    res.json({ quote: { symbol, price: Number(quote.v.lp), change: Number(quote.v.ch || 0), changePercent: Number(quote.v.chp || 0), timestamp: Number(quote.v.tt || 0) } });
+    const [pair] = await quotePairs([symbol]);
+    const quotes = await fetchFyersQuotes([pair.primary], credentials.accessToken);
+    let item = quotes.get(pair.primary);
+    let type = pair.fallback ? 'Futures' : 'Equity';
+    if (!item && pair.fallback) {
+      item = (await fetchFyersQuotes([pair.fallback], credentials.accessToken)).get(pair.fallback);
+      type = 'Equity';
+    }
+    if (!item || !Number.isFinite(Number(item.lp))) return res.status(404).json({ error: 'No live quote is available for this symbol.' });
+    res.json({ quote: formatQuote(pair, item, type) });
   } catch (error) { next(error); }
 });
 
@@ -111,19 +217,23 @@ router.get('/quotes', async (req, res, next) => {
     const requested = String(req.query.symbols || '').split(',').map(value => value.trim().toUpperCase()).filter(Boolean);
     const symbols = [...new Set(requested)].slice(0, 50);
     if (!symbols.length) return res.json({ quotes: {} });
-    const pairs = symbols.map(symbol => ({ symbol, fyers: fyersSymbol(symbol) })).filter(pair => pair.fyers);
+    const pairs = await quotePairs(symbols);
     const credentials = await sessionFor(req.user._id);
     if (!credentials) return res.status(401).json({ error: 'Connect FYERS to load live prices.' });
-    const url = new URL(`${fyersApiBase}/data/quotes`);
-    url.searchParams.set('symbols', pairs.map(pair => pair.fyers).join(','));
-    const response = await fetch(url, { headers: { Authorization: `${process.env.FYERS_APP_ID}:${credentials.accessToken}` } });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok || body.s === 'error') return res.status(response.status === 401 ? 401 : 502).json({ error: body.message || 'FYERS could not return live quotes.' });
-    const responses = new Map((body.d || []).filter(item => item.s === 'ok').map(item => [String(item.n || item.v?.symbol || '').toUpperCase(), item.v]));
+    const responses = await fetchFyersQuotes(pairs.map(pair => pair.primary), credentials.accessToken);
+    const missingFallbacks = pairs.filter(pair => pair.fallback && !responses.has(pair.primary));
+    if (missingFallbacks.length) {
+      const fallbackQuotes = await fetchFyersQuotes([...new Set(missingFallbacks.map(pair => pair.fallback))], credentials.accessToken);
+      for (const [symbol, quote] of fallbackQuotes) responses.set(symbol, quote);
+    }
     const quotes = {};
     for (const pair of pairs) {
-      const item = responses.get(pair.fyers);
-      if (item && Number.isFinite(Number(item.lp))) quotes[pair.symbol] = { symbol: pair.symbol, price: Number(item.lp), change: Number(item.ch || 0), changePercent: Number(item.chp || 0), timestamp: Number(item.tt || 0) };
+      const item = responses.get(pair.primary);
+      if (item && Number.isFinite(Number(item.lp))) quotes[pair.symbol] = formatQuote(pair, item, pair.fallback ? 'Futures' : 'Equity');
+      else if (pair.fallback) {
+        const equity = responses.get(pair.fallback);
+        if (equity && Number.isFinite(Number(equity.lp))) quotes[pair.symbol] = formatQuote(pair, equity, 'Equity');
+      }
     }
     res.json({ quotes });
   } catch (error) { next(error); }

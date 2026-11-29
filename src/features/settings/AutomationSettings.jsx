@@ -4,18 +4,13 @@ import directory from '../../data/nseStocks.json';
 import futuresDirectory from '../../data/nseFuturesLots.json';
 import StockAutocomplete from '../../components/StockAutocomplete.jsx';
 import { api } from '../../services/api.js';
+import { getLiveFuturesLots, refreshFuturesLots, resolveDefaultFuturesLot, resolveFuturesLot } from '../../utils/futuresLots.js';
 import './automation-settings.css';
 
 const stocks = directory.stocks || [];
 const stockSymbols = new Set(stocks.map(stock => stock.symbol));
-const baseLots = new Map((futuresDirectory.stocks || []).map(stock => [stock.symbol, stock.lotSize]));
 const initialPermission = () => typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
-const effectiveLot = (symbol, overrides) => {
-  const key = String(symbol || '').trim().toUpperCase();
-  const override = overrides?.[key];
-  const custom = typeof override === 'number' ? override : override?.lotSize;
-  return Number.isInteger(Number(custom)) && Number(custom) > 0 ? Number(custom) : baseLots.get(key) || '';
-};
+const effectiveLot = (symbol, overrides, apiLots) => resolveFuturesLot(symbol, overrides, apiLots) || '';
 
 function parsePdfLotRows(text) {
   const found = new Map();
@@ -45,6 +40,7 @@ export default function AutomationSettings({ lotOverrides = {}, onLotOverridesCh
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [pdfRows, setPdfRows] = useState([]);
+  const [apiLots, setApiLots] = useState(getLiveFuturesLots);
   const [notificationPermission, setNotificationPermission] = useState(initialPermission);
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => localStorage.getItem('record-notifications-enabled') === 'true');
   const [mobileInstalled, setMobileInstalled] = useState(false);
@@ -52,15 +48,22 @@ export default function AutomationSettings({ lotOverrides = {}, onLotOverridesCh
   const [fullscreen, setFullscreen] = useState(Boolean(document.fullscreenElement));
   const [resumeFullscreen, setResumeFullscreen] = useState(() => localStorage.getItem('record-mobile-fullscreen') === 'true');
 
+  useEffect(() => {
+    const update = event => setApiLots(event.detail || getLiveFuturesLots());
+    window.addEventListener('record:live-futures-lots', update);
+    refreshFuturesLots();
+    return () => window.removeEventListener('record:live-futures-lots', update);
+  }, []);
+
   const filteredStocks = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
     const extras = Object.entries(lotOverrides || {}).filter(([symbol]) => !stockSymbols.has(symbol)).map(([symbol, value]) => ({ symbol, name: typeof value === 'object' ? value.name || symbol : symbol }));
     const universe = [...stocks, ...extras];
-    if (!query) return universe.filter(stock => effectiveLot(stock.symbol, lotOverrides)).slice(0, 12);
+    if (!query) return universe.filter(stock => effectiveLot(stock.symbol, lotOverrides, apiLots)).slice(0, 12);
     return universe.filter(stock => `${stock.symbol} ${stock.name}`.toLocaleLowerCase().includes(query)).slice(0, 12);
-  }, [search, lotOverrides]);
-  const selectedDefaultLot = baseLots.get(symbol.trim().toUpperCase()) || '';
-  const selectedEffectiveLot = effectiveLot(symbol, lotOverrides);
+  }, [search, lotOverrides, apiLots]);
+  const selectedDefaultLot = resolveDefaultFuturesLot(symbol, apiLots) || '';
+  const selectedEffectiveLot = effectiveLot(symbol, lotOverrides, apiLots);
   const customCount = Object.keys(lotOverrides || {}).length;
 
   useEffect(() => {
@@ -79,7 +82,7 @@ export default function AutomationSettings({ lotOverrides = {}, onLotOverridesCh
   function selectStock(stock) {
     setSymbol(stock.symbol);
     setStockName(stock.name || '');
-    setLotSize(String(effectiveLot(stock.symbol, lotOverrides) || stock.lotSize || ''));
+    setLotSize(String(effectiveLot(stock.symbol, lotOverrides, apiLots) || stock.lotSize || ''));
     setNotice('');
     setError('');
   }
@@ -105,8 +108,8 @@ export default function AutomationSettings({ lotOverrides = {}, onLotOverridesCh
     const next = { ...lotOverrides };
     delete next[key];
     onLotOverridesChange(next);
-    setLotSize(String(baseLots.get(key) || ''));
-    setNotice(baseLots.has(key) ? `${key} restored to the NSE lot size.` : `${key} custom lot size removed.`);
+    setLotSize(String(resolveDefaultFuturesLot(key, apiLots) || ''));
+    setNotice(resolveDefaultFuturesLot(key, apiLots) ? `${key} restored to the latest FYERS lot size.` : `${key} custom lot size removed.`);
     setError('');
   }
 
@@ -205,13 +208,13 @@ export default function AutomationSettings({ lotOverrides = {}, onLotOverridesCh
       <button className="btn subtle" type="button" onClick={toggleFullscreen} disabled={!fullscreenSupported}>{fullscreen ? 'Exit full screen' : 'Enter full screen'}</button>
     </div>}
 
-    <div className="automation-lots-heading"><div><h3>Stock futures lot sizes</h3><p>{stocks.length.toLocaleString('en-IN')} NSE stocks plus custom entries · {baseLots.size} NSE December 2026 defaults · {customCount} personal overrides.</p></div>
+    <div className="automation-lots-heading"><div><h3>Stock futures lot sizes</h3><p>{stocks.length.toLocaleString('en-IN')} NSE stocks plus custom entries · {apiLots.size.toLocaleString('en-IN')} live FYERS lots · {futuresDirectory.stocks.length} offline defaults · {customCount} personal overrides.</p></div>
       <label className="automation-pdf-button"><FileUp size={15}/>{busy ? 'Reading PDF…' : 'Import PDF'}<input type="file" accept="application/pdf,.pdf" disabled={busy} onChange={event => { readPdf(event.target.files?.[0]); event.target.value = ''; }}/></label>
     </div>
     <p className="automation-lots-note">Choose a stock to prefill its current quantity. Personal changes sync with your account; all quantity fields remain editable. PDF values are shown for review before saving.</p>
 
     <form className="automation-lot-form" onSubmit={saveLot}>
-      <label>Stock / symbol<StockAutocomplete value={symbol} onChange={event => { setSymbol(event.target.value.toUpperCase()); setStockName(''); setLotSize(effectiveLot(event.target.value, lotOverrides) ? String(effectiveLot(event.target.value, lotOverrides)) : ''); }} onSelect={selectStock} placeholder="Search the 1,501 stocks or type a symbol" autoComplete="off"/></label>
+      <label>Stock / symbol<StockAutocomplete value={symbol} onChange={event => { setSymbol(event.target.value.toUpperCase()); setStockName(''); setLotSize(effectiveLot(event.target.value, lotOverrides, apiLots) ? String(effectiveLot(event.target.value, lotOverrides, apiLots)) : ''); }} onSelect={selectStock} placeholder="Search the 1,501 stocks or type a symbol" autoComplete="off"/></label>
       <label>Stock name (optional)<input value={stockName} onChange={event => setStockName(event.target.value)} placeholder="Company name"/></label>
       <label>NSE Dec-26 lot<input value={selectedDefaultLot || 'Not in current F&O list'} readOnly/></label>
       <label>Current lot size<input type="number" min="1" max="1000000" step="1" value={lotSize} onChange={event => setLotSize(event.target.value)} placeholder="Enter whole-number quantity"/></label>
@@ -223,7 +226,7 @@ export default function AutomationSettings({ lotOverrides = {}, onLotOverridesCh
     {pdfRows.length > 0 && <div className="automation-pdf-review"><div className="automation-pdf-review-head"><div><b>Review detected lot sizes</b><small>Check every value against the source PDF before importing.</small></div><button className="btn primary" type="button" onClick={savePdfRows}><Check size={15}/> Save reviewed values</button></div><div className="automation-pdf-review-list">{pdfRows.map((row, index) => <label key={`${row.symbol}-${index}`}><span><b>{row.symbol}</b><small>{row.name}</small></span><input aria-label={`Lot size for ${row.symbol}`} type="number" min="1" step="1" value={row.lotSize} onChange={event => setPdfRows(current => current.map((item, rowIndex) => rowIndex === index ? { ...item, lotSize: event.target.value } : item))}/></label>)}</div></div>}
 
     <div className="automation-stock-directory"><div className="automation-directory-search"><Search size={16}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Find a stock and inspect its current lot size" aria-label="Search stocks and lot sizes"/></div>
-      <div className="automation-stock-list">{filteredStocks.map(stock => { const applied = effectiveLot(stock.symbol, lotOverrides); return <button type="button" key={stock.symbol} onClick={() => selectStock({ ...stock, lotSize: applied })}><span><b>{stock.symbol}</b><small>{stock.name}</small></span><span className={applied ? 'has-lot' : 'no-lot'}>{applied ? `Qty ${Number(applied).toLocaleString('en-IN')}` : 'No F&O lot'}{lotOverrides[stock.symbol] && <i>Custom</i>}</span></button>; })}</div>
+      <div className="automation-stock-list">{filteredStocks.map(stock => { const applied = effectiveLot(stock.symbol, lotOverrides, apiLots); return <button type="button" key={stock.symbol} onClick={() => selectStock({ ...stock, lotSize: applied })}><span><b>{stock.symbol}</b><small>{stock.name}</small></span><span className={applied ? 'has-lot' : 'no-lot'}>{applied ? `Qty ${Number(applied).toLocaleString('en-IN')}` : 'No F&O lot'}{lotOverrides[stock.symbol] && <i>Custom</i>}</span></button>; })}</div>
       {!filteredStocks.length && <p className="automation-feedback">No matching NSE stock. You can still type its symbol and enter a manual lot size above.</p>}
     </div>
   </section>;

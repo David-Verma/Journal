@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileSpreadsheet, Plus, Pencil, Trash2, X, RefreshCw, Share2, Download } from 'lucide-react';
 import { api } from '../../services/api.js';
 import { indiaDate } from '../../utils/trading.js';
@@ -49,6 +49,7 @@ export default function SheetsPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const selectedSymbol = useRef('');
+  const autoResultIds = useRef(new Set());
 
   async function loadEntries() {
     setLoading(true);
@@ -122,7 +123,7 @@ export default function SheetsPage() {
     }
   }
 
-  async function updateResult(entry, result) {
+  const updateResult = useCallback(async (entry, result) => {
     setUpdatingId(entry._id);
     setError('');
     try {
@@ -136,7 +137,22 @@ export default function SheetsPage() {
     } finally {
       setUpdatingId('');
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    for (const entry of entries) {
+      if (entry.result !== 'Pending' || !(Number(entry.tp) > Number(entry.sl))) continue;
+      const quote = liveQuotes[String(entry.symbol || '').toUpperCase()];
+      if (!quote || autoResultIds.current.has(entry._id)) continue;
+      const price = Number(quote.price);
+      const reachedResult = price >= Number(entry.tp) ? 'TP Hit'
+        : price <= Number(entry.sl) ? 'SL Hit'
+          : null;
+      if (!reachedResult) continue;
+      autoResultIds.current.add(entry._id);
+      updateResult(entry, reachedResult).finally(() => autoResultIds.current.delete(entry._id));
+    }
+  }, [entries, liveQuotes, updateResult]);
 
   function createExcelFile() {
     const ascending = [...entries].sort((a, b) => a.date.localeCompare(b.date));
@@ -310,7 +326,7 @@ export default function SheetsPage() {
 
   return <div className="sheets-page">
     <header className="page-head sheets-heading">
-      <div><div className="eyebrow">YOUR STOCK PLAN</div><h1>Sheets</h1><p>Save entry, target, stop loss, and quantity. Mark TP Hit or SL Hit to calculate profit or loss automatically.</p></div>
+      <div><div className="eyebrow">YOUR STOCK PLAN</div><h1>Sheets</h1><p>Save entry, target, stop loss, and quantity. Mark TP Hit or SL Hit to calculate profit or loss automatically.</p><small className="sheets-auto-result-note">Pending long setups check the latest quote about every 10 seconds and mark TP/SL when reached. You can edit the result anytime.</small></div>
       <div className="sheets-export-actions"><button className="btn primary" type="button" onClick={shareExcel} disabled={!entries.length || sharing}><Share2 size={16}/>{sharing ? 'Preparing file…' : 'Share Excel'}</button><button className="btn subtle" type="button" onClick={downloadExcel} disabled={!entries.length}><Download size={16}/> Download Excel</button></div>
     </header>
 
@@ -328,7 +344,7 @@ export default function SheetsPage() {
         <label>Entry price<input type="number" required min="0.01" step="0.01" value={form.entry} onChange={event => updateForm('entry', event.target.value)} placeholder="0.00"/></label>
         <label>Target price (TP)<input type="number" required min="0.01" step="0.01" value={form.tp} onChange={event => updateForm('tp', event.target.value)} placeholder="0.00"/></label>
         <label>Stop loss (SL)<input type="number" required min="0.01" step="0.01" value={form.sl} onChange={event => updateForm('sl', event.target.value)} placeholder="0.00"/></label>
-        <InvestmentQuantityInput quantity={form.quantity} investmentAmount={form.investmentAmount} quantityMode={form.quantityMode} price={form.entry} onChange={patch => setForm(current => ({ ...current, ...patch }))} quantityLabel="Share quantity · F&O lot auto-fills"/>
+        <InvestmentQuantityInput quantity={form.quantity} investmentAmount={form.investmentAmount} quantityMode={form.quantityMode} price={form.entry} onChange={patch => setForm(current => ({ ...current, ...patch }))} quantityLabel="Share quantity · F&O lot auto-fills" showNextShareTip/>
         <label>Result<select value={form.result} onChange={event => updateForm('result', event.target.value)}><option>Pending</option><option>TP Hit</option><option>SL Hit</option>{['Win','Loss','No Trade'].includes(form.result) && <option>{form.result}</option>}</select></label>
       </div>
       {form.result !== 'Pending' && <div className={`sheets-pnl-preview ${previewPnl === null ? 'unavailable' : previewPnl > 0 ? 'profit' : previewPnl < 0 ? 'loss' : 'flat'}`} aria-live="polite"><span>{previewPnl === null ? 'Enter entry, target, stop loss, and quantity to calculate P&L.' : previewPnl > 0 ? 'Calculated profit' : previewPnl < 0 ? 'Calculated loss' : 'Break-even'}</span>{previewPnl !== null && <b>{money(previewPnl)}</b>}</div>}
