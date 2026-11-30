@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowDownRight, ArrowUpRight, Minus, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { Activity, ArrowDownRight, ArrowUpRight, CalendarDays, FileSpreadsheet, Minus, Plus, RefreshCw, Search, Target, Trash2 } from 'lucide-react';
 import StockAutocomplete from '../../components/StockAutocomplete.jsx';
 import useLiveQuotes from '../../hooks/useLiveQuotes.js';
 import { api } from '../../services/api.js';
+import { indiaDate } from '../../utils/trading.js';
 import './live-market.css';
 
 const formatPrice = value => Number(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -17,6 +18,11 @@ export default function LiveMarketPage() {
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('symbol');
+  const [sessionDate, setSessionDate] = useState(() => indiaDate());
+  const [plannedStocks, setPlannedStocks] = useState([]);
+  const [sheetStocks, setSheetStocks] = useState([]);
+  const [optionStocks, setOptionStocks] = useState([]);
+  const [activityLoading, setActivityLoading] = useState(true);
 
   async function loadStocks() {
     setError('');
@@ -30,10 +36,40 @@ export default function LiveMarketPage() {
     }
   }
 
-  useEffect(() => { loadStocks(); }, []);
+  async function loadActivity() {
+    const today = indiaDate();
+    setSessionDate(today);
+    const [watchlistResult, sheetResult, optionResult] = await Promise.allSettled([
+      api('/watchlists'), api('/sheets'), api('/options')
+    ]);
+    if (watchlistResult.status === 'fulfilled') {
+      const activeToday = (watchlistResult.value.watchlists || []).filter(list => list.tradingDate === today && list.status === 'Active');
+      const details = await Promise.allSettled(activeToday.map(list => api(`/watchlists/${list._id}`)));
+      setPlannedStocks(details.flatMap(result => result.status === 'fulfilled'
+        ? (result.value.items || []).filter(item => !item.outcome || item.outcome === 'Pending').map(item => ({ ...item, watchlistName: result.value.watchlist?.name || 'Today’s Stocks' }))
+        : []));
+    }
+    if (sheetResult.status === 'fulfilled') setSheetStocks((sheetResult.value.entries || []).filter(item => item.result === 'Pending'));
+    if (optionResult.status === 'fulfilled') setOptionStocks((optionResult.value.entries || []).filter(item => item.result === 'Pending' && item.contractSymbol));
+    setActivityLoading(false);
+  }
+
+  useEffect(() => {
+    loadStocks();
+    loadActivity();
+    const timer = window.setInterval(() => {
+      if (indiaDate() !== sessionDate) loadActivity();
+    }, 30000);
+    const onSaved = () => loadActivity();
+    window.addEventListener('record:change-saved', onSaved);
+    return () => { window.clearInterval(timer); window.removeEventListener('record:change-saved', onSaved); };
+  }, [sessionDate]);
 
   const symbols = useMemo(() => stocks.map(stock => stock.symbol), [stocks]);
   const quotes = useLiveQuotes(symbols);
+  const plannedQuotes = useLiveQuotes(plannedStocks.map(item => item.symbol));
+  const sheetQuotes = useLiveQuotes(sheetStocks.map(item => item.symbol));
+  const optionQuotes = useLiveQuotes(optionStocks.map(item => item.contractSymbol));
   const visibleStocks = useMemo(() => {
     const filtered = stocks.filter(stock => `${stock.symbol} ${stock.stockName || ''}`.toLowerCase().includes(search.trim().toLowerCase()));
     return filtered.sort((a, b) => {
@@ -46,6 +82,12 @@ export default function LiveMarketPage() {
     const values = Object.values(quotes);
     return { live: values.length, up: values.filter(quote => Number(quote.change) > 0).length, down: values.filter(quote => Number(quote.change) < 0).length };
   }, [quotes]);
+
+  const sourceGroups = [
+    { id: 'planned', title: 'Today’s Watchlist', subtitle: `Pending stocks planned for ${sessionDate}`, icon: CalendarDays, rows: plannedStocks, quotes: plannedQuotes, symbolOf: item => item.symbol, nameOf: item => item.stockName || item.name || item.symbol, metaOf: item => `${item.symbol}${item.tradingType ? ` · ${item.tradingType}` : ''}` },
+    { id: 'sheets', title: 'Pending Sheets', subtitle: 'Underlying prices for open sheet plans', icon: FileSpreadsheet, rows: sheetStocks, quotes: sheetQuotes, symbolOf: item => item.symbol, nameOf: item => item.stockName || item.symbol, metaOf: item => `Entry ₹${formatPrice(item.entry)} · Qty ${Number(item.quantity) || 0}` },
+    { id: 'options', title: 'Pending Options', subtitle: 'Live premium for each selected option contract', icon: Target, rows: optionStocks, quotes: optionQuotes, symbolOf: item => item.contractSymbol, nameOf: item => item.stockName || item.symbol, metaOf: item => `${item.optionType || ''} ${item.strike || ''} · ${item.action || 'Buy'} · ${item.contractSymbol}` }
+  ];
 
   async function addStock(event) {
     event.preventDefault();
@@ -79,6 +121,23 @@ export default function LiveMarketPage() {
   return <div className="live-market-page">
     <header className="page-head"><div><div className="eyebrow">WORKSPACE · LIVE QUOTES</div><h1>Live Market</h1><p>Build your own live list. Quotes refresh automatically while this page is open.</p></div><span className={`live-market-status${quoteStats.live ? ' connected' : ''}`}><i/>{quoteStats.live ? 'Live · FYERS' : 'Waiting for FYERS'}</span></header>
     <section className="live-market-summary" aria-label="Live market summary"><div><small>Saved stocks</small><b>{stocks.length}</b></div><div><small>Live quotes</small><b>{quoteStats.live}</b></div><div className="market-positive"><small>Advancing</small><b>{quoteStats.up}</b></div><div className="market-negative"><small>Declining</small><b>{quoteStats.down}</b></div></section>
+    <section className="live-source-grid" aria-label="Live prices from your trading activity">
+      {sourceGroups.map(group => {
+        const Icon = group.icon;
+        return <article className="panel live-source-card" key={group.id}>
+          <header><span className="live-source-icon"><Icon size={17}/></span><div><h2>{group.title}</h2><p>{group.subtitle}</p></div><b className="live-source-count">{group.rows.length}</b></header>
+          {activityLoading ? <div className="live-source-empty"><RefreshCw className="spin" size={16}/> Loading…</div> : group.rows.length ? <div className="live-source-rows">{group.rows.map(item => {
+            const key = group.symbolOf(item);
+            const quote = group.quotes[String(key || '').toUpperCase()];
+            const change = Number(quote?.change || 0);
+            return <div className="live-source-row" key={item._id || `${group.id}:${key}:${item.date}`}>
+              <div className="live-source-identity"><b>{group.nameOf(item)}</b><small>{group.metaOf(item)}</small></div>
+              <div className="live-source-price">{quote ? <>₹{formatPrice(quote.price)}<small className={change > 0 ? 'up' : change < 0 ? 'down' : ''}>{formatChange(quote.change)} ({formatChange(quote.changePercent)}%)</small></> : <span className="live-source-wait">—</span>}</div>
+            </div>;
+          })}</div> : <div className="live-source-empty">No active {group.id === 'planned' ? 'stocks planned for today' : group.id === 'sheets' ? 'sheet positions' : 'option contracts'}.</div>}
+        </article>;
+      })}
+    </section>
     <section className="panel live-market-add"><div><span className="live-market-add-icon"><Plus size={18}/></span><div><h2>Add to Live Market</h2><p>Search NSE stocks or indices, then add them to your personal live list.</p></div></div><form onSubmit={addStock}><label className="live-market-search"><span className="sr-only">Search stock or index</span><StockAutocomplete value={symbol} onChange={event => { setSymbol(event.target.value.toUpperCase()); setSelectedStock(null); }} onSelect={stock => { setSymbol(stock.symbol); setSelectedStock(stock); }} placeholder="Search symbol or company name" autoComplete="off"/></label><button type="submit" className="btn primary" disabled={saving || !symbol.trim()}><Plus size={16}/>{saving ? 'Adding…' : 'Add stock'}</button></form></section>
     {error && <div className="live-market-error" role="alert">{error}</div>}
     <section className="panel live-market-list"><div className="live-market-list-head"><div><span className="eyebrow">YOUR SAVED LIST</span><h2>Tracked stocks</h2><p>Each quote refreshes about every 10 seconds.</p></div><button type="button" className="icon-btn live-market-refresh" onClick={loadStocks} aria-label="Refresh saved stocks"><RefreshCw size={16}/></button></div>

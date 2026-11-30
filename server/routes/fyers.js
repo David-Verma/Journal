@@ -591,7 +591,7 @@ router.get('/quotes', async (req, res, next) => {
     const quotes = {};
     for (const pair of pairs) {
       const item = responses.get(pair.primary);
-      if (item && Number.isFinite(Number(item.lp))) quotes[pair.symbol] = formatQuote(pair, item, pair.fallback ? 'Futures' : 'Equity');
+      if (item && Number.isFinite(Number(item.lp))) quotes[pair.symbol] = formatQuote(pair, item, pair.instrumentType === 'Options' ? 'Options' : pair.fallback ? 'Futures' : pair.instrumentType || 'Equity');
       else if (pair.fallback) {
         const equity = responses.get(pair.fallback);
         if (equity && Number.isFinite(Number(equity.lp))) quotes[pair.symbol] = formatQuote(pair, equity, 'Equity');
