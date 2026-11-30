@@ -7,61 +7,61 @@
 :root {
   font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color-scheme: dark;
-  --bg: #0b1117;
-  --sidebar: #0f171e;
-  --topbar: #101a21;
-  --panel: #141f27;
-  --panel2: #1a2931;
-  --elevated: #22343d;
-  --input: #111c23;
-  --border: #2a3b43;
-  --border-subtle: #203039;
-  --text: #edf5f2;
-  --muted: #899b9f;
-  --subtle: #b5c4c3;
-  --green: #24c99a;
-  --green-bg: rgba(36, 201, 154, 0.12);
-  --red: #f16b79;
-  --red-bg: rgba(241, 107, 121, 0.12);
-  --amber: #f3bb58;
-  --amber-bg: rgba(243, 187, 88, 0.12);
-  --blue: #1baa8b;
-  --blue-hover: #23bd9a;
-  --blue-light: #79ddc2;
+  --bg: #0a0f15;
+  --sidebar: #0d131b;
+  --topbar: #0d141d;
+  --panel: #121a24;
+  --panel2: #18232e;
+  --elevated: #202d3a;
+  --input: #0e151e;
+  --border: #293746;
+  --border-subtle: #202c38;
+  --text: #eef3fb;
+  --muted: #8e9cad;
+  --subtle: #bac5d2;
+  --green: #32d4a1;
+  --green-bg: rgba(50, 212, 161, 0.12);
+  --red: #ff7080;
+  --red-bg: rgba(255, 112, 128, 0.12);
+  --amber: #f4bd61;
+  --amber-bg: rgba(244, 189, 97, 0.12);
+  --blue: #6f9cff;
+  --blue-hover: #84aaff;
+  --blue-light: #a8c3ff;
   --purple: #a78bfa;
-  --shadow: 0 14px 38px rgba(0, 0, 0, 0.16);
+  --shadow: 0 18px 48px rgba(0, 0, 0, 0.22);
 }
 
 :root[data-record-theme="black"] {
   color-scheme: dark;
-  --bg:#050505; --sidebar:#080808; --topbar:#090909;
-  --panel:#0e0e0e; --panel2:#151515; --elevated:#202020; --input:#0a0a0a;
-  --border:#292929; --border-subtle:#1c1c1c; --text:#f5f5f5; --muted:#999999; --subtle:#c6c6c6;
-  --green:#31d39e; --green-bg:rgba(49,211,158,.12); --red:#ff697a; --red-bg:rgba(255,105,122,.12);
-  --amber:#f1bd58; --amber-bg:rgba(241,189,88,.12); --blue:#21a982; --blue-hover:#29bd93; --blue-light:#62ddb5;
-  --shadow:0 14px 38px rgba(0,0,0,.34);
+  --bg:#07090c; --sidebar:#0b0e12; --topbar:#0c1015;
+  --panel:#12171d; --panel2:#191f26; --elevated:#222b35; --input:#0e1319;
+  --border:#2b3541; --border-subtle:#202831; --text:#f2f5fa; --muted:#929daa; --subtle:#c0c8d2;
+  --green:#39d6a3; --green-bg:rgba(57,214,163,.12); --red:#ff7181; --red-bg:rgba(255,113,129,.12);
+  --amber:#f4c164; --amber-bg:rgba(244,193,100,.12); --blue:#77a1ff; --blue-hover:#91b2ff; --blue-light:#afc8ff;
+  --shadow:0 20px 54px rgba(0,0,0,.38);
 }
 
 .app.light {
   color-scheme: light;
-  --bg: #f3f7f6;
+  --bg: #f4f6fa;
   --sidebar: #ffffff;
   --topbar: #ffffff;
   --panel: #ffffff;
-  --panel2: #f1f6f5;
-  --elevated: #e6efed;
-  --input: #f7faf9;
-  --border: #d9e5e2;
-  --border-subtle: #e8efed;
-  --text: #172a29;
-  --muted: #637b79;
-  --subtle: #415c59;
+  --panel2: #f7f8fb;
+  --elevated: #edf1f7;
+  --input: #fbfcfe;
+  --border: #dfe5ed;
+  --border-subtle: #e9edf3;
+  --text: #172131;
+  --muted: #68768a;
+  --subtle: #46556a;
   --green: #0d9f75;
   --red: #dc5364;
   --amber: #c18a28;
-  --blue: #15806c;
-  --blue-hover: #116d5c;
-  --blue-light: #167f6c;
+  --blue: #426fe0;
+  --blue-hover: #315cc8;
+  --blue-light: #426fe0;
   --shadow: 0 12px 32px rgba(29, 53, 87, 0.09);
 }
 
@@ -905,4 +905,108 @@ body { overflow-x:hidden; }
  .settings-save-row .btn { width:100%;justify-content:center; }
  .open-stock-row.completed { grid-template-columns:minmax(0,1fr) auto; }
  .open-stock-result-actions .result-btn { min-height:40px; }
+}
+
+/* RECORD visual system: layered graphite surfaces, clear market colors, and consistent interaction states. */
+html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+body { background: var(--bg); }
+.app.dark {
+  background-image:
+    radial-gradient(ellipse at 86% -12%, color-mix(in srgb, var(--blue) 8%, transparent), transparent 38%),
+    radial-gradient(ellipse at 8% 92%, color-mix(in srgb, var(--green) 3%, transparent), transparent 35%);
+}
+.app.true-dark {
+  background: var(--bg);
+  background-image: radial-gradient(ellipse at 85% -15%, rgba(89, 122, 191, .055), transparent 38%);
+}
+.app.light {
+  background-image: radial-gradient(ellipse at 88% -14%, rgba(83, 119, 207, .07), transparent 38%);
+}
+.sidebar {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sidebar) 96%, var(--blue) 4%), var(--sidebar) 40%);
+  border-right-color: color-mix(in srgb, var(--border) 72%, transparent);
+}
+.brand-mark, .portfolio-logo, .mobile-exit-mark {
+  background: linear-gradient(145deg, #35d4a4 0%, #149b82 100%);
+  box-shadow: 0 8px 22px rgba(22, 181, 141, .2), inset 0 1px rgba(255,255,255,.18);
+}
+.workspace {
+  border-color: color-mix(in srgb, var(--border) 75%, transparent);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--panel2) 55%, var(--panel)), var(--panel));
+}
+.nav-item { border-radius: 11px; }
+.nav-item.active {
+  background: color-mix(in srgb, var(--blue) 12%, var(--panel));
+  color: var(--text);
+}
+.nav-item.active::before { background: var(--green); }
+.nav-item.active svg { color: var(--green); }
+.app.light .nav-item.active { background: color-mix(in srgb, var(--blue) 9%, white); }
+.topbar {
+  border-bottom-color: color-mix(in srgb, var(--border) 70%, transparent);
+  background: color-mix(in srgb, var(--topbar) 88%, transparent);
+  box-shadow: 0 8px 28px rgba(0,0,0,.045);
+}
+.page-head h1 { letter-spacing: -.045em; }
+.eyebrow { color: color-mix(in srgb, var(--blue-light) 75%, var(--muted)); }
+.panel, .stat-card, .account-settings-page .settings-card, .holiday-calendar-panel,
+.holiday-editor, .holiday-list-panel, .open-stock-panel, .active-positions-panel {
+  border-color: color-mix(in srgb, var(--border) 86%, transparent);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--panel) 93%, var(--blue) 7%), var(--panel) 64%);
+  box-shadow: 0 14px 38px rgba(0,0,0,.13), inset 0 1px rgba(255,255,255,.025);
+}
+.stat-card, .panel { border-radius: 17px; }
+.stat-card:hover, .panel.interactive-stat:hover {
+  border-color: color-mix(in srgb, var(--blue) 34%, var(--border));
+  box-shadow: 0 18px 42px rgba(0,0,0,.19), 0 0 0 1px color-mix(in srgb, var(--blue) 8%, transparent);
+}
+.stat-top { color: var(--subtle); }
+.stat-card > strong { letter-spacing: -.045em; }
+.btn {
+  border-radius: 11px;
+  transition: transform 170ms ease, border-color 170ms ease, background 170ms ease, box-shadow 170ms ease, filter 170ms ease;
+}
+.btn:hover:not(:disabled) { transform: translateY(-1px); border-color: color-mix(in srgb, var(--blue) 46%, var(--border)); }
+.btn.primary {
+  border-color: color-mix(in srgb, var(--blue) 80%, white 20%);
+  background: linear-gradient(135deg, var(--blue-hover), var(--blue));
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--blue) 20%, transparent), inset 0 1px rgba(255,255,255,.16);
+}
+.btn.primary:hover:not(:disabled) {
+  border-color: var(--blue-hover);
+  background: linear-gradient(135deg, var(--blue-light), var(--blue-hover));
+  box-shadow: 0 11px 25px color-mix(in srgb, var(--blue) 24%, transparent);
+}
+.icon-btn, .mini-action { border-radius: 10px; }
+input, select, textarea {
+  border-color: color-mix(in srgb, var(--border) 90%, transparent);
+  border-radius: 10px;
+  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+input:hover, select:hover, textarea:hover { border-color: color-mix(in srgb, var(--blue) 30%, var(--border)); }
+input:focus, select:focus, textarea:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 15%, transparent);
+}
+th { letter-spacing: .045em; text-transform: uppercase; }
+tbody tr { transition: background-color 140ms ease; }
+.modal { border-radius: 20px; box-shadow: 0 30px 90px rgba(0,0,0,.48), inset 0 1px rgba(255,255,255,.04); }
+.toast { border-radius: 12px; backdrop-filter: blur(12px); }
+.app.light .panel, .app.light .stat-card, .app.light .account-settings-page .settings-card,
+.app.light .holiday-calendar-panel, .app.light .holiday-editor, .app.light .holiday-list-panel,
+.app.light .open-stock-panel, .app.light .active-positions-panel {
+  background: linear-gradient(145deg, #fff, #fbfcfe 72%);
+  box-shadow: 0 12px 30px rgba(29, 45, 73, .055), inset 0 1px #fff;
+}
+.app.light .btn.primary {
+  border-color: var(--blue);
+  background: linear-gradient(135deg, #527ff0, #3d68d7);
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(62, 105, 218, .18);
+}
+@media (max-width: 700px) {
+  .topbar { box-shadow: 0 5px 20px rgba(0,0,0,.07); }
+  .content { padding-top: 25px; }
+  .panel, .stat-card { border-radius: 15px; }
+  .btn { min-height: 42px; }
 }
