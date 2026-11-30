@@ -47,15 +47,15 @@ export default function TradeModal({ onClose, onSave, initial, strategies }) {
         <label>Entry time (IST)<input type="time" value={values.entryTime || ''} onChange={event => set('entryTime', event.target.value)}/></label>
         <label>Trade type<select value={values.tradeType || 'Intraday'} onChange={event => set('tradeType', event.target.value)}><option>Intraday</option><option>Swing</option><option>Positional</option></select></label>
         <label>Direction<select value={values.direction || 'Long'} onChange={event => set('direction', event.target.value)}><option>Long</option><option>Short</option></select></label>
-        <label>Actual entry *<input type="number" step="0.05" value={values.entry || ''} onChange={event => set('entry', event.target.value)}/></label>
-        <label>Stop loss<input type="number" step="0.05" value={values.sl || ''} onChange={event => set('sl', event.target.value)}/></label>
-        <label>Target<input type="number" step="0.05" value={values.target || ''} onChange={event => set('target', event.target.value)}/></label>
+        <label>Actual entry *<input type="number" step="any" value={values.entry || ''} onChange={event => set('entry', event.target.value)}/></label>
+        <label>Stop loss<input type="number" step="any" value={values.sl || ''} onChange={event => set('sl', event.target.value)}/></label>
+        <label>Target<input type="number" step="any" value={values.target || ''} onChange={event => set('target', event.target.value)}/></label>
         <InvestmentQuantityInput quantity={values.quantity} investmentAmount={values.investmentAmount} quantityMode={values.quantityMode} price={values.entry} onChange={patch => setValues(current => ({ ...current, ...patch }))} quantityLabel="Share quantity · F&O lot auto-fills"/>
         <label>Strategy<select value={values.strategy || ''} onChange={event => set('strategy', event.target.value)}>{strategies.map(strategy => <option key={strategy}>{strategy}</option>)}</select></label>
-        <label>Charges (₹)<input type="number" min="0" step="0.01" value={values.charges ?? '0'} onChange={event => set('charges', event.target.value)}/></label>
+        <label>Charges (₹)<input type="number" min="0" step="any" value={values.charges ?? '0'} onChange={event => set('charges', event.target.value)}/></label>
         <label>Trade status<select value={values.status || 'Open'} onChange={event => { const status = event.target.value; setValues(current => ({ ...current, status, ...(status === 'Closed' && current.status !== 'Closed' ? { exitDate: today(), exitTime: indiaTime() } : {}) })); }}><option>Open</option><option>Closed</option></select></label>
         {values.status === 'Closed' && <>
-          <label>Exit price *<input type="number" step="0.05" value={values.exit || ''} onChange={event => set('exit', event.target.value)}/></label>
+          <label>Exit price *<input type="number" step="any" value={values.exit || ''} onChange={event => set('exit', event.target.value)}/></label>
           <label>Exit date<input type="date" value={values.exitDate || today()} onChange={event => set('exitDate', event.target.value)}/></label>
           <label>Exit time (IST)<input type="time" value={values.exitTime || ''} onChange={event => set('exitTime', event.target.value)}/></label>
           <label>Exit reason<select value={values.exitReason || ''} onChange={event => set('exitReason', event.target.value)}><option value="">Select reason</option><option>Target hit</option><option>Stop loss hit</option><option>Manual exit</option><option>Time-based exit</option><option>Other</option></select></label>

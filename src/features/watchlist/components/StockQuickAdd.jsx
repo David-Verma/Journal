@@ -77,7 +77,7 @@ export default function StockQuickAdd({ onAdd, busy }) {
         <div>
           <label>
             Planned entry price
-            <input type="number" min="0.01" step="0.05" value={entry} onChange={event => setEntry(event.target.value)} placeholder="Price per share"/>
+            <input type="number" min="0.01" step="any" value={entry} onChange={event => setEntry(event.target.value)} placeholder="Price per share"/>
           </label>
           <InvestmentQuantityInput
             quantity={quantity}

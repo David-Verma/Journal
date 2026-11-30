@@ -23,10 +23,10 @@ export default function OutcomeEntryForm({ entry, saving, onChange, onCancel, on
       <label>Trade direction<select value={entry.actualDirection} onChange={event => onChange('actualDirection', event.target.value)}><option value="Buy">Buy</option><option value="Sell">Sell</option></select></label>
       <label>Entry time (IST)<input type="time" required value={entry.actualEntryTime || ''} onChange={event => onChange('actualEntryTime', event.target.value)}/></label>
       <label>Exit time (IST)<input type="time" required value={entry.actualExitTime || ''} onChange={event => onChange('actualExitTime', event.target.value)}/></label>
-      <label>Entry price (₹)<input type="number" min="0.01" step="0.01" required value={entry.actualEntry} onChange={event => onChange('actualEntry', event.target.value)}/></label>
-      <label>Exit price (₹)<input type="number" min="0.01" step="0.01" required value={entry.actualExit} onChange={event => onChange('actualExit', event.target.value)}/></label>
+      <label>Entry price (₹)<input type="number" min="0.01" step="any" required value={entry.actualEntry} onChange={event => onChange('actualEntry', event.target.value)}/></label>
+      <label>Exit price (₹)<input type="number" min="0.01" step="any" required value={entry.actualExit} onChange={event => onChange('actualExit', event.target.value)}/></label>
       <label>Quantity / lot size<input type="number" min="1" step="1" required value={entry.actualQuantity} onChange={event => onChange('actualQuantity', event.target.value)}/></label>
-      <label>Charges (₹)<input type="number" min="0" step="0.01" value={entry.actualCharges} onChange={event => onChange('actualCharges', event.target.value)}/></label>
+      <label>Charges (₹)<input type="number" min="0" step="any" value={entry.actualCharges} onChange={event => onChange('actualCharges', event.target.value)}/></label>
     </div>
     <div className={`outcome-pnl-preview ${valid ? net > 0 ? 'positive' : net < 0 ? 'negative' : 'neutral' : ''}`} aria-live="polite">
       <span>{valid ? net > 0 ? 'Calculated profit' : net < 0 ? 'Calculated loss' : 'Break-even' : 'Enter prices and quantity to calculate P&L'}</span>

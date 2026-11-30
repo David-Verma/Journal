@@ -837,9 +837,9 @@ function WatchModal({onClose,onSave,strategies,initial}){
    <label>Planned trading date *<input type="date" value={v.date} onChange={event=>set('date',event.target.value)}/></label>
    <label>Trade type<select value={v.tradeType} onChange={event=>set('tradeType',event.target.value)}><option>Intraday</option><option>Swing</option><option>Positional</option></select></label>
    <label>Strategy<select value={v.strategy} onChange={event=>set('strategy',event.target.value)}>{strategies.map(strategy=><option key={strategy}>{strategy}</option>)}</select></label>
-   <label>Planned entry (optional)<input type="number" step="0.05" value={v.entry} onChange={event=>set('entry',event.target.value)}/></label>
-   <label>Stop loss (optional)<input type="number" step="0.05" value={v.sl} onChange={event=>set('sl',event.target.value)}/></label>
-   <label>Target (optional)<input type="number" step="0.05" value={v.target} onChange={event=>set('target',event.target.value)}/></label>
+   <label>Planned entry (optional)<input type="number" step="any" value={v.entry} onChange={event=>set('entry',event.target.value)}/></label>
+   <label>Stop loss (optional)<input type="number" step="any" value={v.sl} onChange={event=>set('sl',event.target.value)}/></label>
+   <label>Target (optional)<input type="number" step="any" value={v.target} onChange={event=>set('target',event.target.value)}/></label>
    <InvestmentQuantityInput quantity={v.quantity} investmentAmount={v.investmentAmount} quantityMode={v.quantityMode} price={v.entry} onChange={patch=>setV(current=>({...current,...patch}))} quantityLabel="Planned shares · F&O lot auto-fills"/>
   </div>
   {v.quantityMode==='investment'&&!sizingValid&&<p className="sheets-message error">Enter a planned entry price and budget that covers at least one whole share.</p>}

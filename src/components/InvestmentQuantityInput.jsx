@@ -46,7 +46,7 @@ export default function InvestmentQuantityInput({
         <button type="button" aria-pressed={quantityMode === 'investment'} className={quantityMode === 'investment' ? 'selected' : ''} onClick={() => changeMode('investment')}>Investment amount</button>
       </div>
       {quantityMode === 'investment' ? <>
-        <label>{budgetLabel}<input type="number" min="0.01" step="0.01" inputMode="decimal" value={investmentAmount} onChange={event => changeAmount(event.target.value)} placeholder="e.g. 100000"/></label>
+        <label>{budgetLabel}<input type="number" min="0.01" step="any" inputMode="decimal" value={investmentAmount} onChange={event => changeAmount(event.target.value)} placeholder="e.g. 100000"/></label>
         {unitPrice > 0 ? <div className="investment-share-preview" aria-live="polite">
           <b>{shares === '' ? '0' : Number(shares).toLocaleString('en-IN')} {Number(shares) === 1 ? 'share' : 'shares'}</b>
           <span>{shares === '' || Number(shares) < 1 ? 'Budget is below one share at this entry price.' : `${formatINR(used)} used; ${formatINR(leftover)} left over`}</span>
