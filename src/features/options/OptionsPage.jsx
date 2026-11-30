@@ -156,9 +156,12 @@ export default function OptionsPage() {
       const result = await api(`/fyers/option-target-premium?${query.toString()}`);
       if (requestId !== targetRequest.current[premiumField]) return;
       if (!result.matched) {
-        const status = result.watching === false ? 'No trigger was found before this option expired.' : 'Watching live after entry; no trigger has been found yet.';
+        const enteredAt = `${displayDate(form.date)} ${form.entryTime} IST`;
+        const status = result.watching === false
+          ? `No one-minute candle reached ₹${requestedLevel} before this option expired (entry ${enteredAt}).`
+          : `No one-minute candle reached ₹${requestedLevel} after ${enteredAt}. Waiting for a trigger.`;
         setTargetWatchStatus(current => ({ ...current, [premiumField]: status }));
-        setNotice(result.watching === false ? `${requestedLevel} was not reached before expiry. You can still edit the premium manually.` : `${requestedLevel} has not been reached since entry. RECORD is watching live prices while this Options page is open.`);
+        setNotice(result.watching === false ? `${status} You can enter the premium manually.` : `${status} Live quotes are checked while this Options page is open.`);
         return;
       }
       setForm(current => current[levelField] === requestedLevel && current.contractSymbol === contractSymbol && current.date === form.date && current.entryTime === form.entryTime && current.symbol === form.symbol ? { ...current, [premiumField]: String(result.premium) } : current);
@@ -166,7 +169,11 @@ export default function OptionsPage() {
       setTargetWatchStatus(current => ({ ...current, [premiumField]: '' }));
       setNotice(`Underlying level first hit on ${displayDate(result.hitDate)} at ${result.candleTime} IST. Filled the option premium from that minute; you can edit it.`);
     } catch (lookupError) {
-      if (requestId === targetRequest.current[premiumField]) setError(lookupError instanceof Error ? lookupError.message : 'Could not find a matching historical option premium. You can enter it manually.');
+      if (requestId === targetRequest.current[premiumField]) {
+        const message = lookupError instanceof Error ? lookupError.message : 'Could not find a matching historical option premium.';
+        setTargetWatchStatus(current => ({ ...current, [premiumField]: `Lookup error: ${message} Enter the premium manually or retry.` }));
+        setError(message);
+      }
     } finally {
       if (requestId === targetRequest.current[premiumField]) setTargetPremiumLoading(current => ({ ...current, [premiumField]: false }));
     }
@@ -312,6 +319,11 @@ export default function OptionsPage() {
   }
 
   function update(key, value) { setForm(current => ({ ...current, [key]: value })); }
+  function updatePremium(key, value) {
+    update(key, value);
+    const premiumField = key === 'target' ? 'target' : 'stopLoss';
+    setTargetWatchStatus(current => ({ ...current, [premiumField]: '' }));
+  }
   function chooseOption(contract) {
     if (!contract) { setForm(current => ({ ...current, contractSymbol: '', strike: '', entry: '', lotSize: '' })); return; }
     setTargetPremiumTimes({ target: '', stopLoss: '' });
@@ -398,11 +410,11 @@ export default function OptionsPage() {
           <div className="options-underlying-heading"><div><b>Underlying price levels</b><small>Enter stock or index prices. RECORD finds the matching option premium automatically.</small></div><div className="options-underlying-tools"><span className="options-underlying-quote"><small>{isLiveSession ? `${underlyingQuote?.instrumentType || 'FYERS'} reference` : 'Historical session'}</small><b>{isLiveSession ? (underlyingPrice ? money(underlyingPrice) : 'Waiting for quote') : displayDate(form.date)}</b></span><button type="button" className="text-btn" disabled={!currentContract || (isLiveSession && (!underlyingPrice || !referenceOptionPremium)) || (!isLiveSession && !form.underlyingTarget && !form.underlyingStopLoss)} onClick={refreshTargetPremiums}><RefreshCw size={13}/> {isLiveSession ? 'Refresh estimate' : 'Find premium'}</button></div></div>
           <div className="options-underlying-grid">
             <label>Underlying target · TP<input type="number" min="0.01" step="0.05" value={form.underlyingTarget} onChange={event => updateUnderlyingTarget('underlyingTarget', 'target', event.target.value)} placeholder="Stock / index price"/></label>
-            <label>Option TP premium · editable<input type="number" min="0" step="0.01" value={form.target} onChange={event => update('target', event.target.value)} placeholder={isLiveSession ? 'Auto-estimated from TP' : 'Auto-fetch after entering TP'}/><small className="options-field-hint">{targetPremiumLoading.target ? 'Checking every session since entry…' : targetPremiumTimes.target ? `Triggered ${targetPremiumTimes.target} IST; editable.` : targetWatchStatus.target || (!isLiveSession ? 'Searches from entry date through today, then watches live.' : !currentContract?.greeks || currentContract.greeks.delta === null || currentContract.greeks.delta === undefined ? 'No contract Greeks; enter premium manually.' : 'Live estimate until the underlying target is triggered.')}</small></label>
+            <label>Option TP premium · editable<input type="number" min="0" step="0.01" value={form.target} onChange={event => updatePremium('target', event.target.value)} placeholder={targetWatchStatus.target ? 'Enter manually or wait for TP trigger' : isLiveSession ? 'Auto-estimated from TP' : 'Auto-fetch after entering TP'}/><small className={`options-field-hint${targetWatchStatus.target.startsWith('Lookup error:') ? ' lookup-error' : targetPremiumTimes.target ? ' triggered' : targetWatchStatus.target ? ' waiting' : ''}`}>{targetPremiumLoading.target ? 'Checking every session since entry…' : targetPremiumTimes.target ? `Triggered ${targetPremiumTimes.target} IST; editable.` : targetWatchStatus.target || (!isLiveSession ? 'Searches from entry date through today, then watches live.' : !currentContract?.greeks || currentContract.greeks.delta === null || currentContract.greeks.delta === undefined ? 'No contract Greeks; enter premium manually.' : 'Live estimate until the underlying target is triggered.')}</small></label>
             <label>Underlying stop · SL<input type="number" min="0.01" step="0.05" value={form.underlyingStopLoss} onChange={event => updateUnderlyingTarget('underlyingStopLoss', 'stopLoss', event.target.value)} placeholder="Stock / index price"/></label>
-            <label>Option SL premium · editable<input type="number" min="0" step="0.01" value={form.stopLoss} onChange={event => update('stopLoss', event.target.value)} placeholder={isLiveSession ? 'Auto-estimated from SL' : 'Auto-fetch after entering SL'}/><small className="options-field-hint">{targetPremiumLoading.stopLoss ? 'Checking every session since entry…' : targetPremiumTimes.stopLoss ? `Triggered ${targetPremiumTimes.stopLoss} IST; editable.` : targetWatchStatus.stopLoss || (!isLiveSession ? 'Searches from entry date through today, then watches live.' : !currentContract?.greeks || currentContract.greeks.delta === null || currentContract.greeks.delta === undefined ? 'No contract Greeks; enter premium manually.' : 'Live estimate until the underlying stop is triggered.')}</small></label>
+            <label>Option SL premium · editable<input type="number" min="0" step="0.01" value={form.stopLoss} onChange={event => updatePremium('stopLoss', event.target.value)} placeholder={targetWatchStatus.stopLoss ? 'Enter manually or wait for SL trigger' : isLiveSession ? 'Auto-estimated from SL' : 'Auto-fetch after entering SL'}/><small className={`options-field-hint${targetWatchStatus.stopLoss.startsWith('Lookup error:') ? ' lookup-error' : targetPremiumTimes.stopLoss ? ' triggered' : targetWatchStatus.stopLoss ? ' waiting' : ''}`}>{targetPremiumLoading.stopLoss ? 'Checking every session since entry…' : targetPremiumTimes.stopLoss ? `Triggered ${targetPremiumTimes.stopLoss} IST; editable.` : targetWatchStatus.stopLoss || (!isLiveSession ? 'Searches from entry date through today, then watches live.' : !currentContract?.greeks || currentContract.greeks.delta === null || currentContract.greeks.delta === undefined ? 'No contract Greeks; enter premium manually.' : 'Live estimate until the underlying stop is triggered.')}</small></label>
           </div>
-          <p className="options-underlying-disclaimer">Live quotes are watched while this Options page is open. RECORD also checks one-minute history from your entry date through the option expiry/current date, then fills the matching option premium. Review or edit the captured value as needed.</p>
+          <p className="options-underlying-disclaimer">A premium is filled only after the underlying reaches your level. Historical matches use the selected option’s close from the same one-minute candle; live quotes are checked about every 10 seconds while this page is open. If FYERS cannot supply a matching candle, the field shows the lookup error and stays editable.</p>
         </section>
         <label>Buy / sell lots<input type="number" min="1" step="1" required value={form.lots} onChange={event => update('lots', event.target.value)}/></label>
         <label>Lot size · editable<input type="number" min="1" step="1" required value={form.lotSize} onChange={event => update('lotSize', event.target.value)} placeholder="Filled from contract data"/></label>
