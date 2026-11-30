@@ -9,7 +9,7 @@ import useLiveQuotes from '../../hooks/useLiveQuotes.js';
 import { fetchFyersQuote } from '../../services/fyers.js';
 import './sheets.css';
 
-const emptyForm = () => ({ symbol: '', date: indiaDate(), entry: '', tp: '', sl: '', quantity: '', quantityMode: 'quantity', investmentAmount: '', result: 'Pending' });
+const emptyForm = () => ({ symbol: '', date: indiaDate(), entry: '', tp: '', sl: '', quantity: '', quantityMode: 'quantity', investmentAmount: '', result: 'Pending', exitPrice: '' });
 const displayDate = value => new Intl.DateTimeFormat('en-IN', {
   timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'
 }).format(new Date(`${value}T12:00:00+05:30`));
@@ -18,7 +18,9 @@ const dateInIndia = value => value ? new Intl.DateTimeFormat('en-CA', {
 }).format(new Date(value)) : '';
 const xmlEscape = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
 const sheetPnl = entry => {
-  const price = entry.result === 'TP Hit' || entry.result === 'Win' ? Number(entry.tp) : entry.result === 'SL Hit' || entry.result === 'Loss' ? Number(entry.sl) : null;
+  const price = entry.result === 'Exit' ? Number(entry.exitPrice)
+    : entry.result === 'TP Hit' || entry.result === 'Win' ? Number(entry.tp)
+      : entry.result === 'SL Hit' || entry.result === 'Loss' ? Number(entry.sl) : null;
   const buyPrice = Number(entry.entry);
   const quantity = Number(entry.quantity);
   return price !== null && Number.isFinite(price) && Number.isFinite(buyPrice) && buyPrice > 0 && Number.isInteger(quantity) && quantity > 0
@@ -63,7 +65,7 @@ export default function SheetsPage() {
 
   async function loadEntries() {
     setLoading(true);
-    setError('');
+    setError(''); setNotice('');
     try {
       const result = await api('/sheets');
       setEntries(result.entries || []);
@@ -95,7 +97,7 @@ export default function SheetsPage() {
     setSaving(true);
     setError('');
     setNotice('');
-    const payload = { ...form, symbol: form.symbol.trim().toUpperCase(), entry: Number(form.entry), tp: Number(form.tp), sl: Number(form.sl), quantity: Number(form.quantity), investmentAmount: form.quantityMode === 'investment' ? Number(form.investmentAmount) : null };
+    const payload = { ...form, symbol: form.symbol.trim().toUpperCase(), entry: Number(form.entry), tp: Number(form.tp), sl: Number(form.sl), quantity: Number(form.quantity), investmentAmount: form.quantityMode === 'investment' ? Number(form.investmentAmount) : null, exitPrice: form.result === 'Exit' ? Number(form.exitPrice) : null };
     try {
       const result = await api(editingId ? `/sheets/${editingId}` : '/sheets', {
         method: editingId ? 'PUT' : 'POST', body: JSON.stringify(payload)
@@ -116,7 +118,7 @@ export default function SheetsPage() {
   function editEntry(entry) {
     selectedSymbol.current = entry.symbol;
     setEditingId(entry._id);
-    setForm({ symbol: entry.symbol, date: entry.date, entry: entry.entry ? String(entry.entry) : '', tp: String(entry.tp), sl: String(entry.sl), quantity: entry.quantity ? String(entry.quantity) : '', quantityMode: entry.investmentAmount ? 'investment' : 'quantity', investmentAmount: entry.investmentAmount ? String(entry.investmentAmount) : '', result: entry.result || 'Pending' });
+    setForm({ symbol: entry.symbol, date: entry.date, entry: entry.entry ? String(entry.entry) : '', tp: String(entry.tp), sl: String(entry.sl), quantity: entry.quantity ? String(entry.quantity) : '', quantityMode: entry.investmentAmount ? 'investment' : 'quantity', investmentAmount: entry.investmentAmount ? String(entry.investmentAmount) : '', result: entry.result || 'Pending', exitPrice: entry.exitPrice ? String(entry.exitPrice) : '' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -135,13 +137,16 @@ export default function SheetsPage() {
 
   const updateResult = useCallback(async (entry, result) => {
     setUpdatingId(entry._id);
-    setError('');
+    setError(''); setNotice('');
     try {
+      const exitQuote = result === 'Exit' ? await fetchFyersQuote(entry.symbol) : null;
+      if (result === 'Exit' && !(Number(exitQuote?.price) > 0)) throw new Error(`Could not fetch a current price for ${entry.symbol}. The trade is still pending.`);
       const saved = await api(`/sheets/${entry._id}`, {
         method: 'PUT',
-        body: JSON.stringify({ symbol: entry.symbol, date: entry.date, entry: Number(entry.entry), tp: Number(entry.tp), sl: Number(entry.sl), quantity: Number(entry.quantity), investmentAmount: entry.investmentAmount ?? null, result })
+        body: JSON.stringify({ symbol: entry.symbol, date: entry.date, entry: Number(entry.entry), tp: Number(entry.tp), sl: Number(entry.sl), quantity: Number(entry.quantity), investmentAmount: entry.investmentAmount ?? null, result, exitPrice: result === 'Exit' ? Number(exitQuote.price) : null })
       });
       setEntries(current => current.map(value => value._id === entry._id ? { ...value, ...saved.entry } : value));
+      if (result === 'Exit') setNotice(`${entry.symbol} exited at ${money(exitQuote.price)}. TP and SL remain saved.`);
     } catch (updateError) {
       setError(updateError.message || 'Could not update the result.');
     } finally {
@@ -165,14 +170,14 @@ export default function SheetsPage() {
   }, [entries, liveQuotes, updateResult]);
 
   function createExcelFile() {
-    const headers = ['Stock name / symbol', 'Date', 'Entry', 'Lot / quantity', 'TP', 'SL', 'Result', 'Profit / Loss Amount (₹)', 'Exit date'];
+    const headers = ['Stock name / symbol', 'Date', 'Entry', 'Lot / quantity', 'TP', 'SL', 'Result', 'Exit price', 'Profit / Loss Amount (₹)', 'Exit date'];
     const row = values => '<Row>' + values.map(value => '<Cell><Data ss:Type="' + (typeof value === 'number' && Number.isFinite(value) ? 'Number' : 'String') + '">' + xmlEscape(value) + '</Data></Cell>').join('') + '</Row>';
     const rows = [row(headers), ...entries.map(entry => {
       const closed = entry.result && entry.result !== 'Pending';
       const pnl = sheetPnl(entry);
       // Older records predate exitDate; updatedAt is the best available date for those rows.
       const exitDate = closed ? entry.exitDate || dateInIndia(entry.updatedAt) : '';
-      return row([entry.symbol, entry.date, entry.entry, entry.quantity, entry.tp, entry.sl, entry.result || 'Pending', pnl ?? '', exitDate]);
+      return row([entry.symbol, entry.date, entry.entry, entry.quantity, entry.tp, entry.sl, entry.result || 'Pending', entry.exitPrice ?? '', pnl ?? '', exitDate]);
     })].join('');
     const workbook = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Sheets"><Table>' + rows + '</Table></Worksheet></Workbook>';
     return new File([workbook], 'RECORD-Sheets-' + indiaDate() + '.xls', { type: 'application/vnd.ms-excel' });
@@ -228,7 +233,8 @@ export default function SheetsPage() {
         <label>Target price (TP)<input type="number" required min="0.01" step="any" value={form.tp} onChange={event => updateForm('tp', event.target.value)} placeholder="0.00"/></label>
         <label>Stop loss (SL)<input type="number" required min="0.01" step="any" value={form.sl} onChange={event => updateForm('sl', event.target.value)} placeholder="0.00"/></label>
         <InvestmentQuantityInput quantity={form.quantity} investmentAmount={form.investmentAmount} quantityMode={form.quantityMode} price={form.entry} onChange={patch => setForm(current => ({ ...current, ...patch }))} quantityLabel="Share quantity · F&O lot auto-fills" showNextShareTip/>
-        <label>Result<select value={form.result} onChange={event => updateForm('result', event.target.value)}><option>Pending</option><option>TP Hit</option><option>SL Hit</option>{['Win','Loss','No Trade'].includes(form.result) && <option>{form.result}</option>}</select></label>
+        <label>Result<select value={form.result} onChange={event => updateForm('result', event.target.value)}><option>Pending</option><option>TP Hit</option><option>SL Hit</option>{form.result === 'Exit' && <option>Exit</option>}{['Win','Loss','No Trade'].includes(form.result) && <option>{form.result}</option>}</select></label>
+        {form.result === 'Exit' && <label>Exit price<input type="number" required min="0.01" step="any" value={form.exitPrice} onChange={event => updateForm('exitPrice', event.target.value)} placeholder="Captured LTP"/></label>}
       </div>
       {form.result !== 'Pending' && <div className={`sheets-pnl-preview ${previewPnl === null ? 'unavailable' : previewPnl > 0 ? 'profit' : previewPnl < 0 ? 'loss' : 'flat'}`} aria-live="polite"><span>{previewPnl === null ? 'Enter entry, target, stop loss, and quantity to calculate P&L.' : previewPnl > 0 ? 'Calculated profit' : previewPnl < 0 ? 'Calculated loss' : 'Break-even'}</span>{previewPnl !== null && <b>{money(previewPnl)}</b>}</div>}
       {error && <p className="sheets-message error" role="alert">{error}</p>}
@@ -248,7 +254,7 @@ export default function SheetsPage() {
           <div className="sheets-price"><small>TP</small><b>{Number(entry.tp).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>
           <div className="sheets-price"><small>SL</small><b>{Number(entry.sl).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>
           <div className="sheets-price"><small>QTY · SHARES</small><b>{entry.quantity || '—'}</b>{entry.investmentAmount && <small>BUDGET {money(entry.investmentAmount)}</small>}</div>
-          <div className="sheets-result-block"><select className={`sheets-result sheets-result-select ${entry.result.toLowerCase().replaceAll(' ', '-')}`} aria-label={`Result for ${entry.symbol}`} value={entry.result} disabled={updatingId === entry._id} onChange={event => updateResult(entry, event.target.value)}><option>Pending</option><option>TP Hit</option><option>SL Hit</option>{['Win','Loss','No Trade'].includes(entry.result) && <option>{entry.result}</option>}</select>{sheetPnl(entry) !== null && <b className={`sheets-realized ${sheetPnl(entry) > 0 ? 'profit' : sheetPnl(entry) < 0 ? 'loss' : 'flat'}`}>{money(sheetPnl(entry))}</b>}{entry.result === 'Pending' && <div className="sheets-unrealized" aria-live="polite"><small>Unrealized P&amp;L</small><b className={unrealizedPnl === null ? '' : unrealizedPnl > 0 ? 'profit' : unrealizedPnl < 0 ? 'loss' : 'flat'}>{unrealizedPnl === null ? 'Waiting for live price' : money(unrealizedPnl)}</b></div>}</div>
+          <div className="sheets-result-block"><select className={`sheets-result sheets-result-select ${entry.result.toLowerCase().replaceAll(' ', '-')}`} aria-label={`Result for ${entry.symbol}`} value={entry.result} disabled={updatingId === entry._id} onChange={event => updateResult(entry, event.target.value)}><option>Pending</option><option>TP Hit</option><option>SL Hit</option><option>Exit</option>{['Win','Loss','No Trade'].includes(entry.result) && <option>{entry.result}</option>}</select>{entry.result === 'Exit' && entry.exitPrice > 0 && <small className="sheets-exit-price">Exited at {money(entry.exitPrice)}</small>}{sheetPnl(entry) !== null && <b className={`sheets-realized ${sheetPnl(entry) > 0 ? 'profit' : sheetPnl(entry) < 0 ? 'loss' : 'flat'}`}>{money(sheetPnl(entry))}</b>}{entry.result === 'Pending' && <div className="sheets-unrealized" aria-live="polite"><small>Unrealized P&amp;L</small><b className={unrealizedPnl === null ? '' : unrealizedPnl > 0 ? 'profit' : unrealizedPnl < 0 ? 'loss' : 'flat'}>{unrealizedPnl === null ? 'Waiting for live price' : money(unrealizedPnl)}</b></div>}</div>
           <div className="sheets-entry-actions"><button className="icon-btn" type="button" onClick={() => editEntry(entry)} aria-label={`Edit ${entry.symbol}`}><Pencil size={15}/></button><button className="icon-btn sheets-delete" type="button" onClick={() => deleteEntry(entry)} aria-label={`Delete ${entry.symbol}`}><Trash2 size={15}/></button></div>
         </article>})}</div>
         : <div className="panel sheets-empty"><span className="sheets-empty-icon"><FileSpreadsheet size={22}/></span><b>No stocks in Sheets yet</b><p>Add your first stock above. Your saved plans will appear here.</p></div>}

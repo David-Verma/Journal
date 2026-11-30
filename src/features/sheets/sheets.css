@@ -46,7 +46,9 @@
 .sheets-result.no-trade{color:var(--amber)}
 .sheets-result.tp-hit{border-color:color-mix(in srgb,var(--green) 30%,var(--border));background:color-mix(in srgb,var(--green) 12%,var(--panel));color:var(--green)}
 .sheets-result.sl-hit{border-color:color-mix(in srgb,var(--red) 30%,var(--border));background:color-mix(in srgb,var(--red) 12%,var(--panel));color:var(--red)}
+.sheets-result.exit{border-color:color-mix(in srgb,var(--blue) 30%,var(--border));background:color-mix(in srgb,var(--blue) 10%,var(--panel));color:var(--blue)}
 .sheets-result-block{display:grid;justify-items:start;gap:4px}
+.sheets-exit-price{color:var(--muted);font-size:10px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sheets-realized{font-size:12px;font-variant-numeric:tabular-nums}
 .sheets-realized.profit{color:var(--green)}
 .sheets-realized.loss{color:var(--red)}

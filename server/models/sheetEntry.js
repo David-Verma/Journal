@@ -9,7 +9,8 @@ const sheetEntrySchema = new mongoose.Schema({
   sl: { type: Number, required: true, min: 0.01 },
   quantity: { type: Number, required: true, min: 1, validate: Number.isInteger },
   investmentAmount: { type: Number, min: 0.01 },
-  result: { type: String, enum: ['Pending', 'TP Hit', 'SL Hit', 'Win', 'Loss', 'No Trade'], default: 'Pending' },
+  result: { type: String, enum: ['Pending', 'TP Hit', 'SL Hit', 'Exit', 'Win', 'Loss', 'No Trade'], default: 'Pending' },
+  exitPrice: { type: Number, min: 0.01 },
   exitDate: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ }
 }, { timestamps: true });
 

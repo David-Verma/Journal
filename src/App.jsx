@@ -67,7 +67,9 @@ function performanceRows(trades = [], stocks = [], sheets = [], options = []) {
        rows.push({ date: entry.exitDate || entry.date, entryDate: entry.date, exitDate: entry.exitDate, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Sheets', pnl: 0, gross: 0, charges: 0, outcome: 'No Trade', entry: entry.entry, exit: entry.exit, quantity: entry.quantity });
       continue;
     }
-    const exit = ['TP Hit', 'Win'].includes(entry.result) ? Number(entry.tp) : ['SL Hit', 'Loss'].includes(entry.result) ? Number(entry.sl) : NaN;
+    const exit = entry.result === 'Exit' ? Number(entry.exitPrice)
+      : ['TP Hit', 'Win'].includes(entry.result) ? Number(entry.tp)
+        : ['SL Hit', 'Loss'].includes(entry.result) ? Number(entry.sl) : NaN;
     const value = Number.isFinite(exit) && Number(entry.entry) > 0 && Number(entry.quantity) > 0 ? (exit - Number(entry.entry)) * Number(entry.quantity) : null;
      if (value !== null) rows.push({ date: entry.exitDate || entry.date, entryDate: entry.date, exitDate: entry.exitDate, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Sheets', pnl: value, gross: value, charges: 0, outcome: value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: entry.entry, exit, quantity: entry.quantity });
   }
