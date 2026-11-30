@@ -50,6 +50,8 @@ export default function OptionsPage() {
   const [resultFilter, setResultFilter] = useState('All');
   const [historyDate, setHistoryDate] = useState(indiaDate());
   const [allDates, setAllDates] = useState(false);
+  const [historyFrom, setHistoryFrom] = useState('');
+  const [historyTo, setHistoryTo] = useState('');
   const [chain, setChain] = useState(null);
   const [chainLoading, setChainLoading] = useState(false);
   const [chainError, setChainError] = useState('');
@@ -130,7 +132,27 @@ export default function OptionsPage() {
     const matchesText = `${item.symbol} ${item.stockName} ${item.optionType} ${item.strike}`.toLowerCase().includes(search.trim().toLowerCase());
     return matchesText && (resultFilter === 'All' || item.result === resultFilter);
   }), [entries, search, resultFilter]);
-  const dateFiltered = useMemo(() => visible.filter(item => allDates || item.date === historyDate), [visible, allDates, historyDate]);
+  const dateRangeEntries = useMemo(() => visible.filter(item => (!historyFrom || item.date >= historyFrom) && (!historyTo || item.date <= historyTo)), [visible, historyFrom, historyTo]);
+  const dateFiltered = useMemo(() => dateRangeEntries.filter(item => allDates || item.date === historyDate), [dateRangeEntries, allDates, historyDate]);
+  const sessionCards = useMemo(() => {
+    const groups = new Map();
+    for (const item of dateRangeEntries) {
+      if (!groups.has(item.date)) groups.set(item.date, []);
+      groups.get(item.date).push(item);
+    }
+    return [...groups.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([date, items]) => {
+      const results = items.map(item => ({ item, pnl: pnlFor(item) }));
+      return {
+        date, count: items.length,
+        wins: items.filter(item => ['Win', 'TP Hit'].includes(item.result)).length,
+        losses: items.filter(item => ['Loss', 'SL Hit'].includes(item.result)).length,
+        noTrade: items.filter(item => item.result === 'No Trade').length,
+        pending: items.filter(item => item.result === 'Pending').length,
+        quantity: items.reduce((sum, item) => sum + (Number(item.quantity) || quantityFor(item)), 0),
+        pnl: results.reduce((sum, result) => sum + (result.pnl || 0), 0)
+      };
+    });
+  }, [dateRangeEntries]);
   const dayGroups = useMemo(() => {
     const groups = new Map();
     for (const item of dateFiltered) {
@@ -376,8 +398,7 @@ export default function OptionsPage() {
     try {
       const result = await api(editingId ? `/options/${editingId}` : '/options', { method: editingId ? 'PUT' : 'POST', body: JSON.stringify(payload) });
       setEntries(current => (editingId ? current.map(item => item._id === editingId ? result.entry : item) : [result.entry, ...current]).sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt || '').localeCompare(String(a.createdAt || ''))));
-      setHistoryDate(result.entry.date);
-      setAllDates(false);
+      setHistoryFrom(''); setHistoryTo(''); setHistoryDate(result.entry.date); setAllDates(false);
       setForm(emptyForm()); setEditingId(''); setTargetPremiumTimes({ target: '', stopLoss: '' }); setTargetWatchStatus({ target: '', stopLoss: '' }); setError(''); setNotice(editingId ? 'Option record updated.' : 'Option trade recorded and shown below.');
     } catch (saveError) { setError(friendlyError(saveError, 'Could not save this option trade.')); }
     finally { setSaving(false); }
@@ -401,6 +422,12 @@ export default function OptionsPage() {
       const resultValue = await api(`/options/${item._id}`, { method: 'PUT', body: JSON.stringify({ ...item, result, exit }) });
       setEntries(current => current.map(value => value._id === item._id ? resultValue.entry : value));
     } catch (updateError) { setError(updateError instanceof Error ? updateError.message : 'Could not update this option result.'); }
+  }
+
+  function openSession(date) {
+    setHistoryDate(date);
+    setAllDates(false);
+    window.setTimeout(() => document.getElementById('options-selected-session')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 40);
   }
 
   return <div className="options-page">
@@ -454,10 +481,12 @@ export default function OptionsPage() {
       <div className="options-filters">
         <label><Search size={16}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search symbol or strike"/></label>
         <select value={resultFilter} onChange={event => setResultFilter(event.target.value)} aria-label="Filter option results">{['All', 'Pending', 'TP Hit', 'SL Hit', 'Win', 'Loss', 'No Trade'].map(value => <option key={value}>{value}</option>)}</select>
-        <label className="options-date-filter"><span>Trading date</span><input type="date" value={historyDate} onChange={event => { setHistoryDate(event.target.value); setAllDates(false); }} disabled={allDates}/></label>
-        <button type="button" className={`options-all-dates ${allDates ? 'active' : ''}`} onClick={() => setAllDates(value => !value)}>{allDates ? 'Showing all dates' : 'All dates'}</button>
+        <label className="options-range-filter"><span>From</span><input type="date" value={historyFrom} max={historyTo || undefined} onChange={event => { setHistoryFrom(event.target.value); setAllDates(true); }}/></label>
+        <label className="options-range-filter"><span>To</span><input type="date" value={historyTo} min={historyFrom || undefined} onChange={event => { setHistoryTo(event.target.value); setAllDates(true); }}/></label>
+        <button type="button" className={`options-all-dates ${allDates ? 'active' : ''}`} onClick={() => { setHistoryFrom(''); setHistoryTo(''); setAllDates(true); }}>{allDates && !historyFrom && !historyTo ? 'All dates' : 'Clear dates'}</button>
       </div>
-      {loading ? <div className="panel options-empty"><RefreshCw className="spin" size={19}/> Loading options…</div> : dateFiltered.length ? <div className="options-day-groups">{dayGroups.map(([date, dayEntries]) => {
+      {!loading && sessionCards.length > 0 && <div className="options-session-cards" aria-label="Trading sessions">{sessionCards.map(session => <button type="button" key={session.date} className={`options-session-card ${!allDates && historyDate === session.date ? 'selected' : ''}`} onClick={() => openSession(session.date)}><span className="options-session-card-date"><CalendarDays size={16}/>{displayDate(session.date)}</span><span className="options-session-card-count">{session.count} {session.count === 1 ? 'trade' : 'trades'} · {session.quantity.toLocaleString('en-IN')} qty</span><span className="options-session-card-stats"><span className="positive">{session.wins} wins</span><span className="negative">{session.losses} losses</span><span className="neutral">{session.noTrade} no trade</span><b className={session.pnl > 0 ? 'positive' : session.pnl < 0 ? 'negative' : ''}>{money(session.pnl)}</b></span></button>)}</div>}
+      {loading ? <div className="panel options-empty"><RefreshCw className="spin" size={19}/> Loading options…</div> : dateFiltered.length ? <div className="options-day-groups" id="options-selected-session">{dayGroups.map(([date, dayEntries]) => {
         const dayPnl = dayEntries.reduce((sum, item) => sum + (pnlFor(item) || 0), 0);
         const dayQuantity = dayEntries.reduce((sum, item) => sum + (Number(item.quantity) || quantityFor(item)), 0);
         return <section className="options-day-group" key={date}>
@@ -473,7 +502,7 @@ export default function OptionsPage() {
             </article>;
           })}</div>
         </section>;
-      })}</div> : <div className="panel options-empty"><Activity size={23}/><b>{search || resultFilter !== 'All' ? 'No matching option records' : allDates ? 'No option trades recorded yet' : `No option trades for ${displayDate(historyDate)}`}</b><span>Use the form above to record a CE or PE trade. Choose All dates to review earlier sessions.</span></div>}
+      })}</div> : <div className="panel options-empty"><Activity size={23}/><b>{search || resultFilter !== 'All' ? 'No matching option records' : allDates ? dateRangeEntries.length ? 'No option trades in this date range' : 'No option trades recorded yet' : `No option trades for ${displayDate(historyDate)}`}</b><span>{sessionCards.length && !allDates ? 'Choose a trading-session card above to open its trades.' : 'Use the form above to record a CE or PE trade. Use the date range or session cards to review earlier sessions.'}</span></div>}
     </section>
   </div>;
 }
