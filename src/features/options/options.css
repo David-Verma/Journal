@@ -1,4 +1,5 @@
 .options-page{display:grid;gap:16px;min-width:0}
+.option-expiry-error{grid-column:1/-1;margin:0}
 .options-page .page-head{margin-bottom:0}
 .options-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .options-overview article{display:grid;gap:6px;padding:14px 15px;border:1px solid var(--border);border-radius:12px;background:var(--panel)}

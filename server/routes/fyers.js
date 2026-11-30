@@ -72,6 +72,27 @@ function istDateKey(value) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value));
 }
 
+function expiryDateKey(value) {
+  const raw = String(value || '').trim();
+  let year, month, day;
+  let match = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(raw);
+  if (match) [, year, month, day] = match;
+  else {
+    match = /^(\d{1,2})[-/\s]([A-Za-z]{3,9}|\d{1,2})[-/\s](\d{4})$/.exec(raw);
+    if (!match) return '';
+    [, day, month, year] = match;
+    if (/^[A-Za-z]/.test(month)) {
+      const monthNumber = new Date(`${month.slice(0, 3)} 1, 2000`).getMonth();
+      if (Number.isNaN(monthNumber)) return '';
+      month = String(monthNumber + 1);
+    }
+  }
+  const y = Number(year), m = Number(month), d = Number(day);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return '';
+  return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
 async function nearestFuturesContracts(symbols) {
   if (futuresMasterCache.expiresAt > Date.now()) return futuresMasterCache.contracts;
   try {
@@ -256,11 +277,7 @@ router.get('/options-chain', async (req, res, next) => {
 
     const today = istDateKey(Date.now());
     const expiries = (Array.isArray(data.expiryData) ? data.expiryData : [])
-      .map(item => {
-        const [day, month, year] = String(item.date || '').split('-');
-        const date = year && month && day ? `${year}-${month}-${day}` : '';
-        return { date, label: String(item.date || ''), timestamp: String(item.expiry || '') };
-      })
+      .map(item => ({ date: expiryDateKey(item.date), label: String(item.date || ''), timestamp: String(item.expiry || '') }))
       .filter(item => item.date && item.date >= today && item.timestamp)
       .sort((a, b) => a.date.localeCompare(b.date));
     if (!expiries.length) return res.status(404).json({ error: 'FYERS has no upcoming option expiry for this stock or index.' });
