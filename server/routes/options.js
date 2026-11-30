@@ -22,6 +22,12 @@ function optionFields(body = {}) {
   const contractSymbol = String(body.contractSymbol || '').trim().toUpperCase().slice(0, 60);
   const date = String(body.date || '');
   const entryTime = String(body.entryTime || '');
+  const targetHitDate = String(body.targetHitDate || '');
+  const targetHitTime = String(body.targetHitTime || '');
+  const stopLossHitDate = String(body.stopLossHitDate || '');
+  const stopLossHitTime = String(body.stopLossHitTime || '');
+  const exitDate = String(body.exitDate || '');
+  const exitTime = String(body.exitTime || '');
   const expiry = String(body.expiry || '');
   const expiryTimestamp = String(body.expiryTimestamp || '').slice(0, 20);
   const action = String(body.action || '');
@@ -43,6 +49,8 @@ function optionFields(body = {}) {
   if (!symbol || symbol.length > 30) throw new Error('Enter a valid stock or index symbol.');
   if (!validDate(date) || !date) throw new Error('Choose a valid trade date.');
   if (entryTime && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(entryTime)) throw new Error('Enter a valid entry time.');
+  if (!validDate(targetHitDate) || !validDate(stopLossHitDate) || !validDate(exitDate)) throw new Error('Enter valid TP, SL, and exit dates.');
+  if ([targetHitTime, stopLossHitTime, exitTime].some(value => value && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value))) throw new Error('Enter valid TP, SL, and exit times.');
   if (!validDate(expiry)) throw new Error('Choose a valid expiry date.');
   if (!['Buy', 'Sell'].includes(action)) throw new Error('Choose Buy or Sell.');
   if (!['CE', 'PE'].includes(optionType)) throw new Error('Choose CE or PE.');
@@ -54,7 +62,7 @@ function optionFields(body = {}) {
   // TP/SL premium targets are optional. A trigger can be recorded before its
   // exact option premium is available; its P&L remains unset until an exit is entered.
   if (['Win', 'Loss'].includes(result) && !(exit > 0)) throw new Error('Enter the exit premium before recording a manual Win or Loss.');
-  return { symbol, stockName, contractSymbol, date, entryTime, action, optionType, expiryTimestamp, strike, expiry: expiry || undefined, entry, target, stopLoss, underlyingTarget, underlyingStopLoss, lots, lotSize, quantity, investmentAmount: entry * quantity, exit, result, charges };
+  return { symbol, stockName, contractSymbol, date, entryTime, targetHitDate, targetHitTime, stopLossHitDate, stopLossHitTime, action, optionType, expiryTimestamp, strike, expiry: expiry || undefined, entry, target, stopLoss, underlyingTarget, underlyingStopLoss, lots, lotSize, quantity, investmentAmount: entry * quantity, exit, exitDate, exitTime, result, charges };
 }
 
 router.get('/options', async (req, res, next) => {

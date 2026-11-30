@@ -7,6 +7,10 @@ const optionEntrySchema = new mongoose.Schema({
   contractSymbol: { type: String, trim: true, uppercase: true, maxlength: 60, default: '' },
   date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
   entryTime: { type: String, default: '', validate: value => !value || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) },
+  targetHitDate: { type: String, default: '', validate: value => !value || /^\d{4}-\d{2}-\d{2}$/.test(value) },
+  targetHitTime: { type: String, default: '', validate: value => !value || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) },
+  stopLossHitDate: { type: String, default: '', validate: value => !value || /^\d{4}-\d{2}-\d{2}$/.test(value) },
+  stopLossHitTime: { type: String, default: '', validate: value => !value || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) },
   action: { type: String, enum: ['Buy', 'Sell'], required: true },
   optionType: { type: String, enum: ['CE', 'PE'], required: true },
   expiryTimestamp: { type: String, default: '' },
@@ -22,6 +26,8 @@ const optionEntrySchema = new mongoose.Schema({
   quantity: { type: Number, required: true, min: 1, validate: Number.isInteger },
   investmentAmount: { type: Number, required: true, min: 0.01 },
   exit: { type: Number, min: 0 },
+  exitDate: { type: String, default: '', validate: value => !value || /^\d{4}-\d{2}-\d{2}$/.test(value) },
+  exitTime: { type: String, default: '', validate: value => !value || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) },
   result: { type: String, enum: ['Pending', 'TP Hit', 'SL Hit', 'Win', 'Loss', 'No Trade'], default: 'Pending' },
   charges: { type: Number, min: 0, default: 0 }
 }, { timestamps: true });
