@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowDownRight, ArrowUpRight, CalendarDays, Check, Pencil, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { Activity, ArrowDownRight, ArrowUpRight, CalendarDays, Check, ChevronLeft, ChevronRight, Pencil, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import StockAutocomplete from '../../components/StockAutocomplete.jsx';
 import LivePrice from '../../components/LivePrice.jsx';
 import { api } from '../../services/api.js';
@@ -10,7 +10,7 @@ import './options.css';
 const indiaTime = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
 const isWeekend = date => date && [0, 6].includes(new Date(`${date}T12:00:00+05:30`).getUTCDay());
 const isOutsideMarketHours = time => Boolean(time && (time < '09:15' || time >= '15:30'));
-const emptyForm = () => ({ symbol: '', stockName: '', contractSymbol: '', date: indiaDate(), entryTime: indiaTime(), action: 'Buy', optionType: 'CE', strike: '', expiry: '', expiryTimestamp: '', entry: '', target: '', stopLoss: '', underlyingTarget: '', underlyingStopLoss: '', enableTarget: false, enableStopLoss: false, targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '', lots: '1', lotSize: '', exit: '', exitDate: '', exitTime: '', result: 'Pending', charges: '0' });
+const emptyForm = () => ({ symbol: '', stockName: '', contractSymbol: '', entryGreeks: null, date: indiaDate(), entryTime: indiaTime(), action: 'Buy', optionType: 'CE', strike: '', expiry: '', expiryTimestamp: '', entry: '', target: '', stopLoss: '', underlyingTarget: '', underlyingStopLoss: '', enableTarget: false, enableStopLoss: false, targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '', lots: '1', lotSize: '', exit: '', exitDate: '', exitTime: '', result: 'Pending', charges: '0' });
 const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(Number(value) || 0);
 const quantityFor = item => (Number(item.lots) || 0) * (Number(item.lotSize) || 0);
 const investedFor = item => (Number(item.entry) || 0) * (Number(item.quantity) || quantityFor(item));
@@ -32,11 +32,50 @@ const pnlFor = item => {
   const gross = (item.action === 'Sell' ? Number(item.entry) - exit : exit - Number(item.entry)) * quantity;
   return gross - (Number(item.charges) || 0);
 };
+const latestEodMark = item => [...(item.eodMarks || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null;
+const premiumPointsFor = (item, exitValue) => {
+  const exit = Number(exitValue) || 0, entry = Number(item.entry) || 0;
+  return exit > 0 && entry > 0 ? (item.action === 'Sell' ? entry - exit : exit - entry) : null;
+};
+const percentReturnFor = (item, value) => {
+  const basis = investedFor(item);
+  return Number.isFinite(value) && basis > 0 ? value / basis * 100 : null;
+};
+const greekSummary = greeks => ['delta','gamma','theta','vega','iv'].map(key => {
+  const value = greeks?.[key];
+  return value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) ? `${key[0].toUpperCase()} ${Number(value).toFixed(2)}` : null;
+}).filter(Boolean).join(' · ');
 const displayDate = value => value ? new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${value}T12:00:00+05:30`)) : '—';
 
 const friendlyError = (error, fallback) => error instanceof TypeError && error.message === 'Failed to fetch'
   ? 'Could not reach the RECORD server. Check your connection and retry.'
   : error instanceof Error ? error.message : fallback;
+
+function TradingDateField({ value, onChange, holidays = [] }) {
+  const [open, setOpen] = useState(false);
+  const selected = value || indiaDate();
+  const [month, setMonth] = useState(() => selected.slice(0, 7));
+  const first = new Date(`${month}-01T12:00:00Z`);
+  const offset = first.getUTCDay();
+  const days = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  const labels = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(`${selected}T12:00:00+05:30`));
+  const shiftMonth = amount => {
+    const next = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + amount, 1));
+    setMonth(`${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, '0')}`);
+  };
+  return <div className="option-calendar-field">
+    <button type="button" className="option-date-trigger" aria-expanded={open} onClick={() => { setMonth(selected.slice(0, 7)); setOpen(current => !current); }}><CalendarDays size={15}/><span>{value ? labels : 'Select date'}</span><ChevronRight size={15}/></button>
+    {open && <div className="option-date-popover" role="dialog" aria-label="Choose an NSE trading date">
+      <header><button type="button" className="icon-btn" onClick={() => shiftMonth(-1)} aria-label="Previous month"><ChevronLeft size={16}/></button><b>{new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(first)}</b><button type="button" className="icon-btn" disabled={month >= indiaDate().slice(0, 7)} onClick={() => shiftMonth(1)} aria-label="Next month"><ChevronRight size={16}/></button></header>
+      <div className="option-date-grid">{['Su','Mo','Tu','We','Th','Fr','Sa'].map(day => <span key={day} className="option-date-weekday">{day}</span>)}{Array.from({ length: offset }, (_, i) => <span key={`blank-${i}`}/>)}{Array.from({ length: days }, (_, i) => {
+        const day = i + 1, key = `${month}-${String(day).padStart(2, '0')}`;
+        const weekend = isWeekend(key), holiday = holidays.includes(key), disabled = weekend || holiday || key > indiaDate();
+        return <button type="button" key={key} disabled={disabled} aria-pressed={value === key} className={`${weekend || holiday ? 'holiday' : 'trading'}${value === key ? ' selected' : ''}`} title={weekend ? 'Weekend · market closed' : holiday ? 'Marked market holiday' : 'NSE trading day'} onClick={() => { onChange(key); setOpen(false); }}>{day}</button>;
+      })}</div>
+      <footer><span><i className="trading-dot"/>Trading day</span><span><i className="holiday-dot"/>Holiday / weekend</span></footer>
+    </div>}
+  </div>;
+}
 
 export default function OptionsPage() {
   const [entries, setEntries] = useState([]);
@@ -68,6 +107,7 @@ export default function OptionsPage() {
   const [targetPremiumTimes, setTargetPremiumTimes] = useState({ target: '', stopLoss: '' });
   const [targetWatchStatus, setTargetWatchStatus] = useState({ target: '', stopLoss: '' });
   const [trackingWarnings, setTrackingWarnings] = useState({});
+  const [holidayDates, setHolidayDates] = useState([]);
 
   async function loadEntries() {
     setError('');
@@ -80,6 +120,14 @@ export default function OptionsPage() {
   }
 
   useEffect(() => { loadEntries(); }, []);
+
+  useEffect(() => {
+    let active = true;
+    api('/market-days').then(result => { if (active) setHolidayDates((result.days || []).filter(day => day.isHoliday).map(day => day.date)); }).catch(() => {});
+    const refresh = () => loadEntries();
+    window.addEventListener('record:options-refresh', refresh);
+    return () => { active = false; window.removeEventListener('record:options-refresh', refresh); };
+  }, []);
 
   async function loadOptionChain(symbol, expiryTimestamp = '', preserveContract = false) {
     if (!symbol) return;
@@ -126,7 +174,9 @@ export default function OptionsPage() {
     count: entries.length,
     pending: entries.filter(item => item.result === 'Pending').length,
     invested: entries.reduce((sum, item) => sum + investedFor(item), 0),
-    pnl: entries.reduce((sum, item) => sum + (pnlFor(item) || 0), 0)
+    pnl: entries.reduce((sum, item) => sum + (pnlFor(item) || 0), 0),
+    unrealized: entries.filter(item => item.result === 'Pending').reduce((sum, item) => sum + (latestEodMark(item)?.markToMarket || 0), 0),
+    markedCount: entries.filter(item => item.result === 'Pending' && latestEodMark(item)).length
   }), [entries]);
   const visible = useMemo(() => entries.filter(item => {
     const matchesText = `${item.symbol} ${item.stockName} ${item.optionType} ${item.strike}`.toLowerCase().includes(search.trim().toLowerCase());
@@ -399,7 +449,7 @@ export default function OptionsPage() {
     const premium = quoteEntry || contract.ltp;
     const targetEstimate = isLiveSession ? estimatedOptionPremium(form.underlyingTarget, spot, premium, contract.greeks) : null;
     const stopEstimate = isLiveSession ? estimatedOptionPremium(form.underlyingStopLoss, spot, premium, contract.greeks) : null;
-    setForm(current => ({ ...current, contractSymbol: contract.symbol, optionType: contract.optionType, strike: String(contract.strike), entry: quoteEntry ? String(quoteEntry) : '', target: targetEstimate !== null ? String(targetEstimate) : current.target, stopLoss: stopEstimate !== null ? String(stopEstimate) : current.stopLoss, targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '', lotSize: contract.lotSize ? String(contract.lotSize) : current.lotSize, expiry: chain?.selectedExpiry?.date || current.expiry, expiryTimestamp: chain?.selectedExpiry?.timestamp || current.expiryTimestamp }));
+    setForm(current => ({ ...current, contractSymbol: contract.symbol, entryGreeks: contract.greeks || null, optionType: contract.optionType, strike: String(contract.strike), entry: quoteEntry ? String(quoteEntry) : '', target: targetEstimate !== null ? String(targetEstimate) : current.target, stopLoss: stopEstimate !== null ? String(stopEstimate) : current.stopLoss, targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '', lotSize: contract.lotSize ? String(contract.lotSize) : current.lotSize, expiry: chain?.selectedExpiry?.date || current.expiry, expiryTimestamp: chain?.selectedExpiry?.timestamp || current.expiryTimestamp }));
   }
   function updateAction(action) {
     setForm(current => {
@@ -428,7 +478,7 @@ export default function OptionsPage() {
     setChain(null);
     setTargetPremiumTimes({ target: item.targetHitDate ? `${item.targetHitDate} ${item.targetHitTime || ''}`.trim() : '', stopLoss: item.stopLossHitDate ? `${item.stopLossHitDate} ${item.stopLossHitTime || ''}`.trim() : '' });
     setTargetWatchStatus({ target: '', stopLoss: '' });
-    setForm({ symbol: item.symbol, stockName: item.stockName || '', contractSymbol: item.contractSymbol || '', date: item.date, entryTime: item.entryTime || '', action: item.action, optionType: item.optionType, strike: String(item.strike), expiry: item.expiry || '', expiryTimestamp: item.expiryTimestamp || '', entry: String(item.entry), target: item.target ? String(item.target) : '', stopLoss: item.stopLoss ? String(item.stopLoss) : '', underlyingTarget: item.underlyingTarget ? String(item.underlyingTarget) : '', underlyingStopLoss: item.underlyingStopLoss ? String(item.underlyingStopLoss) : '', enableTarget: Number(item.underlyingTarget) > 0 || Number(item.target) > 0, enableStopLoss: Number(item.underlyingStopLoss) > 0 || Number(item.stopLoss) > 0, targetHitDate: item.targetHitDate || '', targetHitTime: item.targetHitTime || '', stopLossHitDate: item.stopLossHitDate || '', stopLossHitTime: item.stopLossHitTime || '', lots: String(item.lots), lotSize: String(item.lotSize), exit: item.exit ? String(item.exit) : '', exitDate: item.exitDate || '', exitTime: item.exitTime || '', result: item.result, charges: String(item.charges || 0) });
+    setForm({ symbol: item.symbol, stockName: item.stockName || '', contractSymbol: item.contractSymbol || '', entryGreeks: item.entryGreeks || null, date: item.date, entryTime: item.entryTime || '', action: item.action, optionType: item.optionType, strike: String(item.strike), expiry: item.expiry || '', expiryTimestamp: item.expiryTimestamp || '', entry: String(item.entry), target: item.target ? String(item.target) : '', stopLoss: item.stopLoss ? String(item.stopLoss) : '', underlyingTarget: item.underlyingTarget ? String(item.underlyingTarget) : '', underlyingStopLoss: item.underlyingStopLoss ? String(item.underlyingStopLoss) : '', enableTarget: Number(item.underlyingTarget) > 0 || Number(item.target) > 0, enableStopLoss: Number(item.underlyingStopLoss) > 0 || Number(item.stopLoss) > 0, targetHitDate: item.targetHitDate || '', targetHitTime: item.targetHitTime || '', stopLossHitDate: item.stopLossHitDate || '', stopLossHitTime: item.stopLossHitTime || '', lots: String(item.lots), lotSize: String(item.lotSize), exit: item.exit ? String(item.exit) : '', exitDate: item.exitDate || '', exitTime: item.exitTime || '', result: item.result, charges: String(item.charges || 0) });
     if (item.contractSymbol) loadOptionChain(item.symbol, item.expiryTimestamp || '', true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -437,6 +487,7 @@ export default function OptionsPage() {
     event.preventDefault();
     if (saving) return;
     if (!form.symbol.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(form.date) || !(Number(form.entry) > 0)) { setError('Enter the underlying, entry date, and a valid entry premium.'); return; }
+    if (!editingId && (isWeekend(form.date) || holidayDates.includes(form.date))) { setError('Choose an NSE trading day. Weekends and marked holidays are unavailable.'); return; }
     if (['Win', 'Loss'].includes(form.result) && !(Number(form.exit) > 0)) { setError('Enter the exit premium before recording a manual Win or Loss.'); return; }
     if (form.exit && !(Number(form.exit) > 0)) { setError('Exit premium must be a positive number.'); return; }
     if ((form.enableTarget && form.underlyingTarget && !(Number(form.underlyingTarget) > 0)) || (form.enableStopLoss && form.underlyingStopLoss && !(Number(form.underlyingStopLoss) > 0))) { setError('TP and SL prices must be positive, or left blank.'); return; }
@@ -446,7 +497,7 @@ export default function OptionsPage() {
     if (!form.contractSymbol || !(selectedStrike > 0)) { setError('Select an option contract. Its strike price will fill automatically.'); return; }
     if (!Number.isInteger(Number(form.lots)) || Number(form.lots) < 1 || !Number.isInteger(Number(form.lotSize)) || Number(form.lotSize) < 1) { setError('Enter valid whole lots and lot size.'); return; }
     setSaving(true); setError(''); setNotice('');
-    const payload = { ...form, symbol: form.symbol.trim().toUpperCase(), contractSymbol: form.contractSymbol, entry: Number(form.entry), strike: selectedStrike, target: form.enableTarget && form.target ? Number(form.target) : null, stopLoss: form.enableStopLoss && form.stopLoss ? Number(form.stopLoss) : null, underlyingTarget: form.enableTarget && form.underlyingTarget ? Number(form.underlyingTarget) : null, underlyingStopLoss: form.enableStopLoss && form.underlyingStopLoss ? Number(form.underlyingStopLoss) : null, targetHitDate: form.enableTarget ? form.targetHitDate : '', targetHitTime: form.enableTarget ? form.targetHitTime : '', stopLossHitDate: form.enableStopLoss ? form.stopLossHitDate : '', stopLossHitTime: form.enableStopLoss ? form.stopLossHitTime : '', lots: Number(form.lots), lotSize: Number(form.lotSize), quantity: draftQuantity, investmentAmount: draftInvestment, exit: form.exit ? Number(form.exit) : null, charges: Number(form.charges) || 0 };
+    const payload = { ...form, symbol: form.symbol.trim().toUpperCase(), contractSymbol: form.contractSymbol, entryGreeks: currentContract?.greeks || form.entryGreeks || null, entry: Number(form.entry), strike: selectedStrike, target: form.enableTarget && form.target ? Number(form.target) : null, stopLoss: form.enableStopLoss && form.stopLoss ? Number(form.stopLoss) : null, underlyingTarget: form.enableTarget && form.underlyingTarget ? Number(form.underlyingTarget) : null, underlyingStopLoss: form.enableStopLoss && form.underlyingStopLoss ? Number(form.underlyingStopLoss) : null, targetHitDate: form.enableTarget ? form.targetHitDate : '', targetHitTime: form.enableTarget ? form.targetHitTime : '', stopLossHitDate: form.enableStopLoss ? form.stopLossHitDate : '', stopLossHitTime: form.enableStopLoss ? form.stopLossHitTime : '', lots: Number(form.lots), lotSize: Number(form.lotSize), quantity: draftQuantity, investmentAmount: draftInvestment, exit: form.exit ? Number(form.exit) : null, charges: Number(form.charges) || 0 };
     try {
       const result = await api(editingId ? `/options/${editingId}` : '/options', { method: editingId ? 'PUT' : 'POST', body: JSON.stringify(payload) });
       setEntries(current => (editingId ? current.map(item => item._id === editingId ? result.entry : item) : [result.entry, ...current]).sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt || '').localeCompare(String(a.createdAt || ''))));
@@ -486,13 +537,13 @@ export default function OptionsPage() {
 
   return <div className="options-page">
     <header className="page-head"><div><div className="eyebrow">WORKSPACE · DERIVATIVES JOURNAL</div><h1>Options</h1><p>Record your CE and PE trades, track invested premium, and review realized P&amp;L.</p></div></header>
-    <section className="options-overview" aria-label="Options totals"><article><small>Option records</small><b>{metrics.count}</b></article><article><small>Pending trades</small><b>{metrics.pending}</b></article><article><small>Total premium invested</small><b>{money(metrics.invested)}</b></article><article className={metrics.pnl > 0 ? 'positive' : metrics.pnl < 0 ? 'negative' : ''}><small>Realized P&amp;L</small><b>{money(metrics.pnl)}</b></article></section>
+    <section className="options-overview" aria-label="Options totals"><article><small>Option records</small><b>{metrics.count}</b></article><article><small>Pending trades</small><b>{metrics.pending}</b></article><article><small>Total premium value</small><b>{money(metrics.invested)}</b></article><article className={metrics.unrealized > 0 ? 'positive' : metrics.unrealized < 0 ? 'negative' : ''}><small>Unrealized · latest close</small><b>{metrics.markedCount ? money(metrics.unrealized) : '—'}</b><small>Separate from realized P&amp;L</small></article><article className={metrics.pnl > 0 ? 'positive' : metrics.pnl < 0 ? 'negative' : ''}><small>Realized P&amp;L</small><b>{money(metrics.pnl)}</b></article></section>
     <form className="panel options-form" noValidate onSubmit={saveEntry}>
       <div className="options-form-heading"><div><span className="options-form-icon"><Activity size={18}/></span><div><h2>{editingId ? 'Edit option trade' : 'Record an option trade'}</h2><p>Keep option records here, separate from your stock plans and trade history.</p></div></div>{editingId && <button type="button" className="icon-btn" onClick={() => { setEditingId(''); setForm(emptyForm()); setTargetWatchStatus({ target: '', stopLoss: '' }); }} aria-label="Cancel edit"><X size={17}/></button>}</div>
       <div className="options-fields">
         <div className="options-section-label"><span>01</span><div><b>Session &amp; instrument</b><small>Choose what you traded and when.</small></div></div>
         <label className="option-symbol-field">Stock / underlying<StockAutocomplete required maxLength="30" value={form.symbol} onChange={event => { chainRequest.current += 1; setChain(null); setChainError(''); setChainAsOf(''); setForm(current => ({ ...current, symbol: event.target.value.toUpperCase(), stockName: '', contractSymbol: '', strike: '', expiry: '', expiryTimestamp: '', entry: '', target: '', stopLoss: '', underlyingTarget: '', underlyingStopLoss: '', targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '', lotSize: '' })); }} onSelect={stock => { chainRequest.current += 1; setChain(null); setTargetPremiumTimes({ target: '', stopLoss: '' }); setTargetWatchStatus({ target: '', stopLoss: '' }); setForm(current => ({ ...current, symbol: stock.symbol, stockName: stock.name, contractSymbol: '', strike: '', expiry: '', expiryTimestamp: '', entry: '', target: '', stopLoss: '', underlyingTarget: '', underlyingStopLoss: '', targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '', lotSize: stock.lotSize ? String(stock.lotSize) : '' })); loadOptionChain(stock.symbol); }} placeholder="Search stock or index" autoComplete="off"/></label>
-        <label className="option-trading-date">Entry date<input type="date" required value={form.date} onChange={event => { const date = event.target.value; setTargetPremiumTimes({ target: '', stopLoss: '' }); setTargetWatchStatus({ target: '', stopLoss: '' }); setForm(current => ({ ...current, date, entry: '', target: '', stopLoss: '', targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '', exitDate: '', exitTime: '' })); }}/>{isWeekend(form.date) && <small className="option-market-note">NSE is closed on weekends. No option candle exists for this date.</small>}</label>
+         <label className="option-trading-date">Entry date<TradingDateField value={form.date} holidays={holidayDates} onChange={date => { setError(''); setTargetPremiumTimes({ target: '', stopLoss: '' }); setTargetWatchStatus({ target: '', stopLoss: '' }); setForm(current => ({ ...current, date, entry: '', target: '', stopLoss: '', targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '', exitDate: '', exitTime: '' })); }}/><small className="options-field-hint">Choose a highlighted NSE session. Holiday dates are unavailable.</small></label>
         <label>Entry time · IST<input type="time" value={form.entryTime} onChange={event => update('entryTime', event.target.value)}/>{isOutsideMarketHours(form.entryTime) && <small className="option-market-note">Entry premium lookup needs 09:15–15:29. TP/SL checks continue on later sessions.</small>}</label>
         <label>Position<select value={form.action} onChange={event => updateAction(event.target.value)}><option>Buy</option><option>Sell</option></select></label>
         <div className="options-section-label"><span>02</span><div><b>Option contract</b><small>Set the expiry, side, and strike.</small></div></div>
@@ -528,7 +579,7 @@ export default function OptionsPage() {
         <label>Result<select value={form.result} onChange={event => updateResult(event.target.value)}><option>Pending</option><option>TP Hit</option><option>SL Hit</option><option>Win</option><option>Loss</option><option>No Trade</option></select></label>
         <label>Exit premium · needed for P&amp;L<input type="number" min="0" step="any" value={form.exit} onChange={event => update('exit', event.target.value)} placeholder={form.result === 'TP Hit' ? 'Optional if TP premium is blank' : form.result === 'SL Hit' ? 'Optional if SL premium is blank' : 'Set when closing'}/><small className="options-field-hint">TP and SL can be saved blank and edited later. P&amp;L appears once an exit premium is available.</small></label>
         {form.result !== 'Pending' && <>
-          <label>Exit date<input type="date" value={form.exitDate} onChange={event => update('exitDate', event.target.value)} required={['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(form.result)}/></label>
+           <label>Exit date<TradingDateField value={form.exitDate} holidays={holidayDates} onChange={date => update('exitDate', date)}/><small className="options-field-hint">Select the NSE session when you closed this position.</small></label>
           <label>Exit time · IST<input type="time" value={form.exitTime} onChange={event => update('exitTime', event.target.value)} required={['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(form.result)}/></label>
         </>}
         <label>Charges<input type="number" min="0" step="any" value={form.charges} onChange={event => update('charges', event.target.value)}/></label>
@@ -538,7 +589,7 @@ export default function OptionsPage() {
         {chainLoading && <div className="option-chain-loading"><RefreshCw size={16} className="spin"/> Loading live option chain and lot size…</div>}
         {chainError && <p className="options-message error">{chainError} You can still enter the contract details manually.</p>}
         {chainNotice && <p className="option-chain-notice">{chainNotice}</p>}
-        {currentContract && <div className="option-contract-details"><div className="option-contract-symbol"><small>Selected contract</small><b>{currentContract.symbol}</b><span>{currentContract.lotSize ? `FYERS lot size ${Number(currentContract.lotSize).toLocaleString('en-IN')}` : 'Lot size unavailable from contract master; enter it below.'}</span></div><div><small>Underlying LTP</small><b>{chain?.underlyingQuote ? money(chain.underlyingQuote) : '—'}</b></div><div><small>Option LTP</small><b>{money(currentOptionQuote?.price || currentContract.ltp)}</b></div><div><small>Bid · Ask</small><b>{money(currentContract.bid)} · {money(currentContract.ask)}</b></div><div><small>Open interest · Volume</small><b>{Number(currentContract.openInterest).toLocaleString('en-IN')} · {Number(currentContract.volume).toLocaleString('en-IN')}</b></div>{currentContract.greeks && <div className="option-greeks"><small>Delta · Gamma · Theta · Vega · IV</small><b>{['delta','gamma','theta','vega','iv'].map(key => Number.isFinite(Number(currentContract.greeks[key])) ? `${key[0].toUpperCase()} ${Number(currentContract.greeks[key]).toFixed(2)}` : null).filter(Boolean).join(' · ')}</b></div>}</div>}
+        {currentContract && <div className="option-contract-details"><div className="option-contract-symbol"><small>Selected contract</small><b>{currentContract.symbol}</b><span>{currentContract.lotSize ? `FYERS lot size ${Number(currentContract.lotSize).toLocaleString('en-IN')}` : 'Lot size unavailable from contract master; enter it below.'}</span></div><div><small>Underlying LTP</small><b>{chain?.underlyingQuote ? money(chain.underlyingQuote) : '—'}</b></div><div><small>Option LTP</small><b>{money(currentOptionQuote?.price || currentContract.ltp)}</b></div><div><small>Bid · Ask</small><b>{money(currentContract.bid)} · {money(currentContract.ask)}</b></div><div><small>Open interest · Volume</small><b>{Number(currentContract.openInterest).toLocaleString('en-IN')} · {Number(currentContract.volume).toLocaleString('en-IN')}</b></div>{greekSummary(currentContract.greeks) && <div className="option-greeks"><small>Live Greeks snapshot</small><b>{greekSummary(currentContract.greeks)}</b></div>}</div>}
         {chainAsOf && <small className="option-chain-timestamp">Chain snapshot {new Date(chainAsOf).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })} IST · selected option LTP refreshes while this page is open.</small>}
       </section>
       {error && <p className="options-message error" role="alert">{error}</p>}{notice && <p className="options-message success" role="status">{notice}</p>}
@@ -564,7 +615,27 @@ export default function OptionsPage() {
             const KindIcon = pnl > 0 ? ArrowUpRight : pnl < 0 ? ArrowDownRight : CalendarDays;
             return <article className="panel options-record" key={item._id}>
               <div className="options-record-top"><div className="options-contract-icon">{item.optionType}</div><div className="options-contract-name"><h3>{item.symbol} <span>{item.strike} {item.optionType}</span></h3><p>{item.contractSymbol || item.stockName || 'Option contract'} · {item.action} · Entry {displayDate(item.date)}{item.entryTime ? ` ${item.entryTime} IST` : ''}{item.exitDate ? ` · Exit ${displayDate(item.exitDate)}${item.exitTime ? ` ${item.exitTime} IST` : ''}` : ''} · {item.expiry ? `Exp ${displayDate(item.expiry)}` : 'Expiry not set'}</p>{(item.targetHitDate || item.stopLossHitDate) && <small className="option-level-sub">{item.targetHitDate && `TP reached ${displayDate(item.targetHitDate)}${item.targetHitTime ? ` ${item.targetHitTime} IST` : ''}`}{item.targetHitDate && item.stopLossHitDate ? ' · ' : ''}{item.stopLossHitDate && `SL reached ${displayDate(item.stopLossHitDate)}${item.stopLossHitTime ? ` ${item.stopLossHitTime} IST` : ''}`}</small>}{item.result === 'Pending' && optionQuotes[item.contractSymbol] && <LivePrice compact quote={optionQuotes[item.contractSymbol]}/>}</div><span className={`options-action-badge ${item.action.toLowerCase()}`}>{item.action}</span><label className="options-result-control"><span className={`options-result-badge ${item.result.toLowerCase().replaceAll(' ', '-')}`}>{item.result}</span><select value={item.result} onChange={event => markResult(item, event.target.value)} aria-label={`Update result for ${item.symbol}`}>{['Pending', 'TP Hit', 'SL Hit', 'Win', 'Loss', 'No Trade'].map(value => <option key={value}>{value}</option>)}</select></label><div className="options-record-actions"><button type="button" className="icon-btn" onClick={() => editEntry(item)} aria-label={`Edit ${item.symbol} option`}><Pencil size={15}/></button><button type="button" className="icon-btn danger" onClick={() => deleteEntry(item)} aria-label={`Delete ${item.symbol} option`}><Trash2 size={15}/></button></div></div>
-              <div className="options-record-metrics"><div><small>Entry premium</small><b>{money(item.entry)}</b></div><div><small>Exit premium</small><b>{item.exit ? money(item.exit) : '—'}</b></div><div><small>Lots · quantity</small><b>{item.lots} · {quantity.toLocaleString('en-IN')}</b></div><div><small>Invested</small><b>{money(investedFor(item))}</b></div><div className="options-level-metric"><small>Option TP · SL</small><b>{item.target ? money(item.target) : '—'} · {item.stopLoss ? money(item.stopLoss) : '—'}</b><small className="option-level-sub">Underlying {item.underlyingTarget ? money(item.underlyingTarget) : '—'} · {item.underlyingStopLoss ? money(item.underlyingStopLoss) : '—'}</small></div><div className={pnl > 0 ? 'positive' : pnl < 0 ? 'negative' : ''}><small>Realized P&amp;L</small><b>{pnl === null ? '—' : <><KindIcon size={13}/>{money(pnl)}</>}</b></div></div>
+               {(() => {
+                 const mark = latestEodMark(item);
+                 const liveMarkPnl = item.result === 'Pending' && optionQuotes[item.contractSymbol]?.price
+                   ? ((item.action === 'Sell' ? Number(item.entry) - Number(optionQuotes[item.contractSymbol].price) : Number(optionQuotes[item.contractSymbol].price) - Number(item.entry)) * quantity) - (Number(item.charges) || 0)
+                   : null;
+                 const mtm = liveMarkPnl ?? (item.result === 'Pending' ? mark?.markToMarket : null);
+                 const returnValue = pnl ?? mtm;
+                 const points = premiumPointsFor(item, item.exit || (item.result === 'Pending' ? optionQuotes[item.contractSymbol]?.price || mark?.premium : 0));
+                 return <div className="options-record-metrics">
+                   <div><small>Entry premium</small><b>{money(item.entry)}</b></div>
+                   <div><small>Exit premium</small><b>{item.exit ? money(item.exit) : '—'}</b></div>
+                   <div><small>Lots · quantity</small><b>{item.lots} · {quantity.toLocaleString('en-IN')}</b></div>
+                   <div><small>Total invested</small><b>{money(investedFor(item))}</b></div>
+                   <div><small>Premium points</small><b>{points === null ? '—' : `${points > 0 ? '+' : ''}${points.toFixed(2)}`}</b></div>
+                   <div><small>Return</small><b className={returnValue > 0 ? 'positive' : returnValue < 0 ? 'negative' : ''}>{percentReturnFor(item, returnValue) === null ? '—' : `${percentReturnFor(item, returnValue).toFixed(2)}%`}</b></div>
+                   <div className="options-level-metric"><small>Option TP · SL</small><b>{item.target ? money(item.target) : '—'} · {item.stopLoss ? money(item.stopLoss) : '—'}</b><small className="option-level-sub">Underlying {item.underlyingTarget ? money(item.underlyingTarget) : '—'} · {item.underlyingStopLoss ? money(item.underlyingStopLoss) : '—'}</small></div>
+                   <div className={pnl > 0 ? 'positive' : pnl < 0 ? 'negative' : ''}><small>Realized P&amp;L</small><b>{pnl === null ? '—' : <><KindIcon size={13}/>{money(pnl)}</>}</b></div>
+                   {item.result === 'Pending' && <div className={mtm > 0 ? 'positive' : mtm < 0 ? 'negative' : ''}><small>Unrealized · {mark ? `EOD ${displayDate(mark.date)}` : 'Live'}</small><b>{mtm === null ? '—' : money(mtm)}</b></div>}
+                   {greekSummary(item.entryGreeks) && <div className="option-greeks"><small>Entry Greeks snapshot</small><b>{greekSummary(item.entryGreeks)}</b></div>}
+                 </div>;
+               })()}
               {trackingWarnings[item._id] && <p className="options-tracking-warning" role="status">{trackingWarnings[item._id]}</p>}
             </article>;
           })}</div>

@@ -20,6 +20,7 @@ function optionFields(body = {}) {
   const symbol = String(body.symbol || '').trim().toUpperCase();
   const stockName = String(body.stockName || '').trim().slice(0, 120);
   const contractSymbol = String(body.contractSymbol || '').trim().toUpperCase().slice(0, 60);
+  const entryGreeks = body.entryGreeks && typeof body.entryGreeks === 'object' ? Object.fromEntries(['delta','gamma','theta','vega','iv'].map(key => [key, body.entryGreeks[key] !== null && body.entryGreeks[key] !== undefined && body.entryGreeks[key] !== '' && Number.isFinite(Number(body.entryGreeks[key])) ? Number(body.entryGreeks[key]) : null])) : null;
   const date = String(body.date || '');
   const entryTime = String(body.entryTime || '');
   const targetHitDate = String(body.targetHitDate || '');
@@ -62,7 +63,7 @@ function optionFields(body = {}) {
   // TP/SL premium targets are optional. A trigger can be recorded before its
   // exact option premium is available; its P&L remains unset until an exit is entered.
   if (['Win', 'Loss'].includes(result) && !(exit > 0)) throw new Error('Enter the exit premium before recording a manual Win or Loss.');
-  return { symbol, stockName, contractSymbol, date, entryTime, targetHitDate, targetHitTime, stopLossHitDate, stopLossHitTime, action, optionType, expiryTimestamp, strike, expiry: expiry || undefined, entry, target, stopLoss, underlyingTarget, underlyingStopLoss, lots, lotSize, quantity, investmentAmount: entry * quantity, exit, exitDate, exitTime, result, charges };
+  return { symbol, stockName, contractSymbol, entryGreeks, date, entryTime, targetHitDate, targetHitTime, stopLossHitDate, stopLossHitTime, action, optionType, expiryTimestamp, strike, expiry: expiry || undefined, entry, target, stopLoss, underlyingTarget, underlyingStopLoss, lots, lotSize, quantity, investmentAmount: entry * quantity, exit, exitDate, exitTime, result, charges };
 }
 
 router.get('/options', async (req, res, next) => {

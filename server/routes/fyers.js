@@ -2,6 +2,8 @@ import express from 'express';
 import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { FyersSession } from '../models/fyersSession.js';
+import { OptionEntry } from '../models/optionEntry.js';
+import { MarketDay } from '../models/marketDay.js';
 
 const router = express.Router();
 const fyersApiBase = 'https://api-t1.fyers.in';
@@ -189,6 +191,62 @@ async function sessionFor(userId) {
   if (!session || session.expiresAt <= new Date()) return null;
   return { session, accessToken: openToken(session) };
 }
+
+// Save a once-per-session closing premium snapshot for pending option records.
+// This is mark-to-market only and does not set result/exit or affect realized P&L.
+router.post('/options-eod-marks', async (req, res, next) => {
+  try {
+    if (!configured()) return res.status(503).json({ error: 'FYERS is not configured on the server.' });
+    const userId = req.user._id;
+    const now = new Date();
+    const today = istDateKey(now);
+    const nowTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
+    const credentials = await sessionFor(userId);
+    if (!credentials) return res.status(401).json({ error: 'Connect FYERS to capture option closing marks.' });
+    const holidays = new Set((await MarketDay.find({ userId, isHoliday: true }).select('date').lean()).map(day => day.date));
+    // Include expired contracts too: their final available session is the expiry
+    // session (or the prior exchange session when expiry falls on a holiday).
+    const entries = await OptionEntry.find({ userId, result: 'Pending', contractSymbol: { $ne: '' } }).sort({ date: 1 }).limit(100);
+    const updated = [];
+    for (const entry of entries) {
+      // Use the latest missing market session. Today is eligible after NSE close;
+      // if the app was closed, the next visit catches the most recent session.
+      let markDate = today;
+      if (nowTime < '15:30') markDate = istDateKey(new Date(new Date(`${today}T12:00:00+05:30`).valueOf() - 86400000));
+      if (entry.expiry && entry.expiry < markDate) markDate = entry.expiry;
+      while (true) {
+        const weekday = new Date(`${markDate}T12:00:00+05:30`).getUTCDay();
+        if (weekday !== 0 && weekday !== 6 && !holidays.has(markDate)) break;
+        markDate = istDateKey(new Date(new Date(`${markDate}T12:00:00+05:30`).valueOf() - 86400000));
+      }
+      if (markDate < entry.date || entry.eodMarks?.some(mark => mark.date === markDate)) continue;
+      const expired = Boolean(entry.expiry && entry.expiry < today);
+      const url = new URL(expired ? `${fyersApiBase}/data/history/fno/expired/historical-data` : `${fyersApiBase}/data/history`);
+      url.searchParams.set('symbol', entry.contractSymbol);
+      url.searchParams.set('resolution', '1');
+      url.searchParams.set('date_format', expired ? '1' : '0');
+      url.searchParams.set('range_from', expired ? markDate : String(Math.floor(new Date(`${markDate}T09:15:00+05:30`).valueOf() / 1000)));
+      url.searchParams.set('range_to', expired ? markDate : String(Math.floor(new Date(`${markDate}T15:30:00+05:30`).valueOf() / 1000)));
+      let response;
+      let body;
+      try {
+        response = await fetch(url, { headers: { Authorization: `${process.env.FYERS_APP_ID}:${credentials.accessToken}` }, signal: AbortSignal.timeout(12000) });
+        body = await response.json().catch(() => ({}));
+      } catch { continue; }
+      if (!response.ok || body.s === 'error' || body.s === 'no_data') continue;
+      const candle = (Array.isArray(body.candles) ? body.candles : []).filter(row => Array.isArray(row) && Number(row[0]) > 0 && Number(row[4]) > 0).sort((a, b) => Number(b[0]) - Number(a[0]))[0];
+      const premium = Number(candle?.[4]);
+      if (!(premium > 0)) continue;
+      const quantity = Number(entry.quantity) || Number(entry.lots) * Number(entry.lotSize);
+      const mtmGross = (entry.action === 'Sell' ? Number(entry.entry) - premium : premium - Number(entry.entry)) * quantity;
+      const markToMarket = mtmGross - (Number(entry.charges) || 0);
+      entry.eodMarks.push({ date: markDate, premium, markToMarket, capturedAt: new Date(), priceBasis: 'last one-minute close' });
+      await entry.save();
+      updated.push({ id: String(entry._id), date: markDate, premium, markToMarket });
+    }
+    res.json({ updated, checked: entries.length, asOf: now.toISOString(), realized: false });
+  } catch (error) { next(error); }
+});
 
 router.get('/status', async (req, res, next) => {
   try {

@@ -1384,6 +1384,15 @@ tbody tr { transition: background-color .14s ease; }
 .pnl-day-breakdown article b { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .pnl-day-breakdown article small, .pnl-day-breakdown > p { color: var(--muted); font-size: 10px; }
 .pnl-day-breakdown article strong { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; }
+.pnl-source-select { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px; }
+.pnl-source-select button { display:grid; gap:5px; min-width:0; padding:12px; border:1px solid var(--border-subtle); border-radius:11px; background:var(--panel2); color:var(--text); text-align:left; cursor:pointer; transition:border-color .16s ease,background .16s ease,transform .16s ease; }
+.pnl-source-select button:hover { transform:translateY(-1px); border-color:color-mix(in srgb,var(--blue) 55%,var(--border)); }
+.pnl-source-select button.active { border-color:var(--blue); background:color-mix(in srgb,var(--blue) 10%,var(--panel2)); box-shadow:0 0 0 1px color-mix(in srgb,var(--blue) 12%,transparent); }
+.pnl-source-select button span { font-size:11px; font-weight:750; }
+.pnl-source-select button b { font-size:14px; font-variant-numeric:tabular-nums; }
+.pnl-source-select button small { color:var(--muted); font-size:10px; }
+.pnl-source-note { color:var(--muted); font-size:11px; line-height:1.6; }
+.pnl-day-breakdown article small { white-space:normal; line-height:1.45; }
 .pnl-performance-modal { width: min(1120px, calc(100vw - 48px)); max-height: calc(100dvh - 48px); }
 .options-fields input::placeholder, .options-fields textarea::placeholder,
 input::placeholder, textarea::placeholder { color: color-mix(in srgb, var(--muted) 72%, transparent); opacity: 1; }
@@ -1393,5 +1402,6 @@ input:disabled, select:disabled, button:disabled { cursor: not-allowed; }
 @media (max-width: 700px) {
   .pnl-performance-modal { width: 100%; max-height: min(92dvh, 900px); }
   .pnl-detail-grid { grid-template-columns: 1fr; }
+  .pnl-source-select { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .pnl-day-breakdown > div { max-height: 30dvh; }
 }

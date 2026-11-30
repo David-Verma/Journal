@@ -50,30 +50,30 @@ function performanceRows(trades = [], stocks = [], sheets = [], options = []) {
   const rows = [];
   const closedTrades = trades.filter(trade => trade.status === 'Closed');
   for (const trade of closedTrades) {
-    if (trade.recordedOutcome === 'No Trade') { rows.push({ date: trade.exitDate || trade.date, symbol: trade.symbol, name: trade.stockName || trade.symbol, source: 'Trades', pnl: 0, outcome: 'No Trade' }); continue; }
+     if (trade.recordedOutcome === 'No Trade') { rows.push({ date: trade.exitDate || trade.date, symbol: trade.symbol, name: trade.stockName || trade.symbol, source: 'Stock', pnl: 0, outcome: 'No Trade', entry: trade.entry, exit: trade.exit, quantity: trade.quantity, direction: directionLabel(trade) }); continue; }
     const hasPrices = Number(trade.entry) > 0 && Number(trade.exit) > 0 && Number(trade.quantity) > 0;
     const value = hasPrices ? pnl(trade) : null;
-    rows.push({ date: trade.exitDate || trade.date, symbol: trade.symbol, name: trade.stockName || trade.symbol, source: 'Trades', pnl: value, outcome: value === null ? (trade.recordedOutcome || 'Unpriced') : value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral' });
+     rows.push({ date: trade.exitDate || trade.date, symbol: trade.symbol, name: trade.stockName || trade.symbol, source: 'Stock', pnl: value, outcome: value === null ? (trade.recordedOutcome || 'Unpriced') : value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: trade.entry, exit: trade.exit, quantity: trade.quantity, direction: directionLabel(trade) });
   }
   for (const stock of stocks) {
     if (!['Win', 'Loss', 'No Trade'].includes(stock.outcome) || closedTrades.some(trade => planMatchesTrade(stock, trade))) continue;
     const value = stock.outcome === 'No Trade' ? 0 : calculateRecordedStockPnl(stock);
-    rows.push({ date: stock.date || stock.tradingDate, symbol: stock.symbol, name: stock.stockName || stock.symbol, source: 'Watchlists', pnl: value, outcome: stock.outcome === 'No Trade' ? 'No Trade' : value === null ? stock.outcome : value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral' });
+     rows.push({ date: stock.date || stock.tradingDate, symbol: stock.symbol, name: stock.stockName || stock.symbol, source: 'Stock', pnl: value, outcome: stock.outcome === 'No Trade' ? 'No Trade' : value === null ? stock.outcome : value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: stock.entry, exit: stock.exit, quantity: stock.quantity, direction: stock.position || stock.direction });
   }
   for (const entry of sheets) {
     if (entry.result === 'Pending') continue;
     if (entry.result === 'No Trade') {
-      rows.push({ date: entry.exitDate || entry.date, symbol: entry.symbol, name: entry.symbol, source: 'Sheets', pnl: 0, outcome: 'No Trade' });
+       rows.push({ date: entry.exitDate || entry.date, symbol: entry.symbol, name: entry.symbol, source: 'Sheets', pnl: 0, outcome: 'No Trade', entry: entry.entry, exit: entry.exit, quantity: entry.quantity });
       continue;
     }
     const exit = ['TP Hit', 'Win'].includes(entry.result) ? Number(entry.tp) : ['SL Hit', 'Loss'].includes(entry.result) ? Number(entry.sl) : NaN;
     const value = Number.isFinite(exit) && Number(entry.entry) > 0 && Number(entry.quantity) > 0 ? (exit - Number(entry.entry)) * Number(entry.quantity) : null;
-    if (value !== null) rows.push({ date: entry.exitDate || entry.date, symbol: entry.symbol, name: entry.symbol, source: 'Sheets', pnl: value, outcome: value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral' });
+     if (value !== null) rows.push({ date: entry.exitDate || entry.date, symbol: entry.symbol, name: entry.symbol, source: 'Sheets', pnl: value, outcome: value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: entry.entry, exit, quantity: entry.quantity });
   }
   for (const entry of options) {
     if (entry.result === 'Pending') continue;
     if (entry.result === 'No Trade') {
-      rows.push({ date: entry.exitDate || entry.date, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Options', pnl: 0, outcome: 'No Trade' });
+       rows.push({ date: entry.exitDate || entry.date, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Options', pnl: 0, outcome: 'No Trade', entry: entry.entry, exit: entry.exit, quantity: entry.quantity, contract: `${entry.strike} ${entry.optionType}`, action: entry.action });
       continue;
     }
     const exit = Number(entry.exit) || (entry.result === 'TP Hit' ? Number(entry.target) : entry.result === 'SL Hit' ? Number(entry.stopLoss) : 0);
@@ -81,7 +81,7 @@ function performanceRows(trades = [], stocks = [], sheets = [], options = []) {
     if (!(exit > 0 && Number(entry.entry) > 0 && quantity > 0)) continue;
     const gross = (entry.action === 'Sell' ? Number(entry.entry) - exit : exit - Number(entry.entry)) * quantity;
     const value = gross - (Number(entry.charges) || 0);
-    rows.push({ date: entry.exitDate || entry.date, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Options', pnl: value, outcome: value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral' });
+     rows.push({ date: entry.exitDate || entry.date, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Options', pnl: value, outcome: value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: entry.entry, exit, quantity, contract: `${entry.strike} ${entry.optionType}`, action: entry.action });
   }
   return rows.filter(row => row.date);
 }
@@ -133,7 +133,7 @@ function rangePerformance(rows, { start, end }) {
   for (const row of priced) byStock.set(row.symbol, (byStock.get(row.symbol) || 0) + row.pnl);
   const stocks = [...byStock.entries()].map(([symbol, value]) => ({ symbol, pnl: value })).sort((a, b) => b.pnl - a.pnl);
   const totalTrades = wins + losses + neutral;
-  return { totalTrades, wins, losses, neutral, noTrades, net, pricedCount: priced.length, winRate: totalTrades ? wins / totalTrades * 100 : 0, bestDay: days[0] || null, worstDay: days.at(-1) || null, bestStock: stocks[0] || null, worstStock: stocks.at(-1) || null, averageDay: days.length ? net / days.length : 0, sources: ['Trades', 'Watchlists', 'Sheets', 'Options'].map(source => ({ source, net: priced.filter(row => row.source === source).reduce((sum, row) => sum + row.pnl, 0), count: selected.filter(row => row.source === source).length })) };
+  return { totalTrades, wins, losses, neutral, noTrades, net, pricedCount: priced.length, winRate: totalTrades ? wins / totalTrades * 100 : 0, bestDay: days[0] || null, worstDay: days.at(-1) || null, bestStock: stocks[0] || null, worstStock: stocks.at(-1) || null, averageDay: days.length ? net / days.length : 0, sources: ['Stock', 'Sheet', 'Option'].map(source => ({ source, net: priced.filter(row => source==='Stock' ? ['Stock'].includes(row.source) : row.source===`${source}s`).reduce((sum, row) => sum + row.pnl, 0), count: selected.filter(row => source==='Stock' ? row.source==='Stock' : row.source===`${source}s`).length })) };
 }
 function load(){ try { return {...seed,...JSON.parse(localStorage.getItem('record-data')||'{}')}; } catch { return seed; } }
 const navGroups = [
@@ -196,6 +196,18 @@ function App(){
  },[authReady,pwa.installed]);
  useEffect(()=>{if(!authReady)return;const splash=document.getElementById('record-boot-splash');if(!splash)return;requestAnimationFrame(()=>splash.classList.add('is-leaving'));const timer=window.setTimeout(()=>splash.remove(),440);return()=>window.clearTimeout(timer);},[authReady]);
  useEffect(()=>{let active=true;(async()=>{if(!token){setAuthReady(true);return;}try{const me=await api('/me');const remote=await api('/data');if(!active)return;setUser(me.user);const {avatarDataUrl,...accountProfile}=me.user;const nextData={...seed,...remote.data,lotOverrides:remote.data?.lotOverrides||{},profile:{...remote.data.profile,...accountProfile}};setDb(nextData);try{localStorage.setItem('record-data',JSON.stringify(nextData));localStorage.setItem('record-user',JSON.stringify(me.user));}catch{}setSyncError('');setAuthReady(true);}catch(e){if(!active)return;try{const cachedData=localStorage.getItem('record-data');const cachedUser=localStorage.getItem('record-user');if((!navigator.onLine||e instanceof TypeError)&&cachedData&&cachedUser){setDb({...seed,...JSON.parse(cachedData)});setUser(JSON.parse(cachedUser));setSyncError('Offline view. Reconnect before editing or syncing.');setAuthReady(true);return;}}catch{}localStorage.removeItem('record-token');setToken('');setUser(null);setAuthReady(true);}})();return()=>{active=false};},[token]);
+  useEffect(()=>{
+   if(!token||!authReady||!pwa.online)return;
+   let active=true,busy=false;
+   const capture=async()=>{
+    if(busy)return;busy=true;
+     try{const result=await api('/fyers/options-eod-marks',{method:'POST',body:'{}'});if(active&&result.updated?.length){window.dispatchEvent(new Event('record:options-refresh'));window.dispatchEvent(new CustomEvent('record:change-saved',{detail:{message:`Captured ${result.updated.length} pending option end-of-day mark${result.updated.length===1?'':'s'}. Mark-to-market only; realized P&L unchanged.`}}));}}
+    catch{/* Live marks are optional when FYERS is disconnected or the service is unavailable. */}
+    finally{busy=false;}
+   };
+   capture();const interval=window.setInterval(capture,5*60*1000);
+   return()=>{active=false;window.clearInterval(interval);};
+  },[token,authReady,pwa.online]);
  useEffect(()=>{const timer=window.setInterval(()=>{const next=indiaDate();setMarketDate(current=>current===next?current:next);},30000);return()=>window.clearInterval(timer);},[]);
  useEffect(()=>{const onSaved=event=>notifyRecord('RECORD updated',event.detail?.message||'A change was saved to your account.');window.addEventListener('record:change-saved',onSaved);return()=>window.removeEventListener('record:change-saved',onSaved);},[]);
  useEffect(()=>{localStorage.setItem('record-theme',theme);document.documentElement.dataset.recordTheme=theme;document.documentElement.style.colorScheme=theme==='light'?'light':'dark';const themeColor=document.querySelector('meta[name="theme-color"]');if(themeColor)themeColor.content=theme==='black'?'#050505':theme==='light'?'#f3f7f6':'#0b1117';},[theme]);
@@ -426,20 +438,25 @@ function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSetting
  </div>;
 }
 function PnlPerformanceDialog({rows,loading,onClose}){
- const [period,setPeriod]=useState('month'),[anchor,setAnchor]=useState(indiaDate());
- const range=periodRange(period,anchor),summary=rangePerformance(rows,range);
- const dailyRows=useMemo(()=>rows.filter(row=>row.date>=range.start&&row.date<=range.end).sort((a,b)=>b.date.localeCompare(a.date)||((b.pnl||0)-(a.pnl||0))),[rows,range.start,range.end]);
+  const [period,setPeriod]=useState('month'),[anchor,setAnchor]=useState(indiaDate()),[source,setSource]=useState('All');
+  const range=periodRange(period,anchor);
+  const periodRows=useMemo(()=>rows.filter(row=>row.date>=range.start&&row.date<=range.end),[rows,range.start,range.end]);
+  const matchesSource=row=>source==='All'||(source==='Stock'?row.source==='Stock':row.source===`${source}s`);
+  const summary=rangePerformance(periodRows.filter(matchesSource),{start:range.start,end:range.end});
+  const sourceSummary=rangePerformance(periodRows,{start:range.start,end:range.end});
+  const dailyRows=useMemo(()=>periodRows.filter(matchesSource).sort((a,b)=>b.date.localeCompare(a.date)||((b.pnl||0)-(a.pnl||0))),[periodRows,source]);
  const label=period==='month'
   ? new Date(`${anchor}T12:00:00+05:30`).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',month:'long',year:'numeric'})
   : `${displayIndiaDate(range.start)} – ${displayIndiaDate(range.end)}`;
  return <Modal title="P&L performance" subtitle="One account view across closed trades, completed watchlist results, Sheets and Options. Pending positions are excluded." onClose={onClose} className="pnl-performance-modal">
   {loading?<div className="pnl-loading-state"><i className="loading-ring"/><span>Loading your complete trading history…</span></div>:<div className="pnl-period-dialog">
-   <div className="pnl-period-tabs" role="tablist" aria-label="P&L reporting period"><button type="button" role="tab" aria-selected={period==='week'} className={period==='week'?'active':''} onClick={()=>setPeriod('week')}>Weekly</button><button type="button" role="tab" aria-selected={period==='month'} className={period==='month'?'active':''} onClick={()=>setPeriod('month')}>Monthly</button></div>
+    <div className="pnl-period-tabs" role="tablist" aria-label="P&L reporting period"><button type="button" role="tab" aria-selected={period==='week'} className={period==='week'?'active':''} onClick={()=>setPeriod('week')}>Weekly</button><button type="button" role="tab" aria-selected={period==='month'} className={period==='month'?'active':''} onClick={()=>setPeriod('month')}>Monthly</button></div>
    <div className="pnl-period-navigation"><button className="icon-btn" type="button" aria-label="Previous period" onClick={()=>setAnchor(value=>shiftPeriod(period,value,-1))}><ChevronLeft size={18}/></button><b>{label}</b><button className="icon-btn" type="button" aria-label="Next period" onClick={()=>setAnchor(value=>shiftPeriod(period,value,1))}><ChevronRight size={18}/></button></div>
+    <div className="pnl-source-select" aria-label="Filter performance source">{[{name:'All',net:sourceSummary.net,count:sourceSummary.totalTrades+sourceSummary.noTrades},{name:'Stock',net:sourceSummary.sources.find(item=>item.source==='Stock')?.net||0,count:sourceSummary.sources.find(item=>item.source==='Stock')?.count||0},{name:'Sheet',net:sourceSummary.sources.find(item=>item.source==='Sheet')?.net||0,count:sourceSummary.sources.find(item=>item.source==='Sheet')?.count||0},{name:'Option',net:sourceSummary.sources.find(item=>item.source==='Option')?.net||0,count:sourceSummary.sources.find(item=>item.source==='Option')?.count||0}].map(item=><button key={item.name} type="button" className={source===item.name?'active':''} onClick={()=>setSource(item.name)}><span>{item.name}</span><b className={item.net>0?'positive':item.net<0?'negative':''}>{money(item.net)}</b><small>{item.count} results</small></button>)}</div>
    <div className="pnl-period-metrics"><div><span>Total trades</span><b>{summary.totalTrades}</b></div><div className="positive"><span>Wins</span><b>{summary.wins}</b></div><div className="negative"><span>Losses</span><b>{summary.losses}</b></div><div className="neutral-value"><span>No trade</span><b>{summary.noTrades}</b></div><div><span>Neutral</span><b>{summary.neutral}</b></div><div><span>Win rate</span><b>{summary.winRate.toFixed(1)}%</b></div></div>
    <div className={`pnl-period-net ${summary.net>0?'positive':summary.net<0?'negative':'neutral-value'}`}><span>Net realized P&amp;L</span><strong>{money(summary.net)}</strong></div>
-   <div className="pnl-detail-grid"><section><h3>Period highlights</h3><div><span>Best day</span><b>{summary.bestDay?`${displayIndiaDate(summary.bestDay.date)} · ${money(summary.bestDay.pnl)}`:'—'}</b></div><div><span>Worst day</span><b>{summary.worstDay?`${displayIndiaDate(summary.worstDay.date)} · ${money(summary.worstDay.pnl)}`:'—'}</b></div><div><span>Average realized day</span><b>{money(summary.averageDay)}</b></div><div><span>Best stock</span><b>{summary.bestStock?`${summary.bestStock.symbol} · ${money(summary.bestStock.pnl)}`:'—'}</b></div><div><span>Worst stock</span><b>{summary.worstStock?`${summary.worstStock.symbol} · ${money(summary.worstStock.pnl)}`:'—'}</b></div><div><span>Priced results</span><b>{summary.pricedCount}</b></div></section><section><h3>By source</h3>{summary.sources.map(source=><div key={source.source}><span>{source.source} · {source.count} results</span><b className={source.net>0?'positive':source.net<0?'negative':''}>{money(source.net)}</b></div>)}</section></div>
-   <section className="pnl-day-breakdown"><h3>Results in this period</h3>{dailyRows.length?<div>{dailyRows.map((row,index)=><article key={`${row.source}-${row.symbol}-${row.date}-${index}`}><span><b>{row.name||row.symbol}</b><small>{displayIndiaDate(row.date)} · {row.source} · {row.outcome}</small></span><strong className={row.pnl>0?'positive':row.pnl<0?'negative':''}>{Number.isFinite(row.pnl)?money(row.pnl):'Amount unavailable'}</strong></article>)}</div>:<p>No completed results in this period.</p>}</section>
+    <div className="pnl-detail-grid"><section><h3>{source==='All'?'Period highlights':`${source} highlights`}</h3><div><span>Best day</span><b>{summary.bestDay?`${displayIndiaDate(summary.bestDay.date)} · ${money(summary.bestDay.pnl)}`:'—'}</b></div><div><span>Worst day</span><b>{summary.worstDay?`${displayIndiaDate(summary.worstDay.date)} · ${money(summary.worstDay.pnl)}`:'—'}</b></div><div><span>Average realized day</span><b>{money(summary.averageDay)}</b></div><div><span>Top symbol</span><b>{summary.bestStock?`${summary.bestStock.symbol} · ${money(summary.bestStock.pnl)}`:'—'}</b></div><div><span>Lowest symbol</span><b>{summary.worstStock?`${summary.worstStock.symbol} · ${money(summary.worstStock.pnl)}`:'—'}</b></div><div><span>Priced results</span><b>{summary.pricedCount}</b></div></section><section><h3>How this is counted</h3><p className="pnl-source-note">Only completed, priced results contribute to realized P&amp;L. Pending option marks and open positions stay out of this report. No-trade results count in activity, not in profit.</p><div><span>Selected source</span><b>{source}</b></div><div><span>Completed outcomes</span><b>{summary.totalTrades}</b></div><div><span>No-trade records</span><b>{summary.noTrades}</b></div></section></div>
+    <section className="pnl-day-breakdown"><h3>{source==='All'?'Results in this period':`${source} results`}</h3>{dailyRows.length?<div>{dailyRows.map((row,index)=><article key={`${row.source}-${row.symbol}-${row.date}-${index}`}><span><b>{row.name||row.symbol}{row.contract?` · ${row.contract}`:''}</b><small>{displayIndiaDate(row.date)} · {row.source} · {row.outcome}{row.direction||row.action?` · ${row.direction||row.action}`:''}{row.quantity?` · Qty ${Number(row.quantity).toLocaleString('en-IN')}`:''}{row.entry?` · Entry ${money(row.entry)}`:''}{row.exit?` · Exit ${money(row.exit)}`:''}</small></span><strong className={row.pnl>0?'positive':row.pnl<0?'negative':''}>{Number.isFinite(row.pnl)?money(row.pnl):'Amount unavailable'}</strong></article>)}</div>:<p>No completed results in this period.</p>}</section>
   </div>}
  </Modal>;
 }

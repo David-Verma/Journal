@@ -5,6 +5,7 @@ const optionEntrySchema = new mongoose.Schema({
   symbol: { type: String, required: true, trim: true, uppercase: true, maxlength: 30 },
   stockName: { type: String, trim: true, maxlength: 120, default: '' },
   contractSymbol: { type: String, trim: true, uppercase: true, maxlength: 60, default: '' },
+  entryGreeks: { type: mongoose.Schema.Types.Mixed, default: null },
   date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
   entryTime: { type: String, default: '', validate: value => !value || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) },
   targetHitDate: { type: String, default: '', validate: value => !value || /^\d{4}-\d{2}-\d{2}$/.test(value) },
@@ -25,6 +26,14 @@ const optionEntrySchema = new mongoose.Schema({
   lotSize: { type: Number, required: true, min: 1, validate: Number.isInteger },
   quantity: { type: Number, required: true, min: 1, validate: Number.isInteger },
   investmentAmount: { type: Number, required: true, min: 0.01 },
+  // Daily option close marks are valuation snapshots only; they never close a trade.
+  eodMarks: [{
+    date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
+    premium: { type: Number, required: true, min: 0 },
+    markToMarket: { type: Number, required: true },
+    capturedAt: { type: Date, default: Date.now },
+    priceBasis: { type: String, default: 'last one-minute close' }
+  }],
   exit: { type: Number, min: 0 },
   exitDate: { type: String, default: '', validate: value => !value || /^\d{4}-\d{2}-\d{2}$/.test(value) },
   exitTime: { type: String, default: '', validate: value => !value || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) },
