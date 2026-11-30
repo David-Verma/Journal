@@ -51,7 +51,9 @@ function optionFields(body = {}) {
   if (underlyingStopLoss !== null && underlyingStopLoss <= 0) throw new Error('Underlying stop loss must be greater than zero.');
   if (!Number.isInteger(lots) || lots < 1 || !Number.isInteger(lotSize) || lotSize < 1 || !Number.isSafeInteger(quantity)) throw new Error('Enter valid whole lots and lot size.');
   if (!['Pending', 'TP Hit', 'SL Hit', 'Win', 'Loss', 'No Trade'].includes(result)) throw new Error('Choose a valid result.');
-  if (['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(result) && !(exit > 0)) throw new Error('Enter an exit premium or set a target/stop loss before closing this option trade.');
+  // TP/SL premium targets are optional. A trigger can be recorded before its
+  // exact option premium is available; its P&L remains unset until an exit is entered.
+  if (['Win', 'Loss'].includes(result) && !(exit > 0)) throw new Error('Enter the exit premium before recording a manual Win or Loss.');
   return { symbol, stockName, contractSymbol, date, entryTime, action, optionType, expiryTimestamp, strike, expiry: expiry || undefined, entry, target, stopLoss, underlyingTarget, underlyingStopLoss, lots, lotSize, quantity, investmentAmount: entry * quantity, exit, result, charges };
 }
 
