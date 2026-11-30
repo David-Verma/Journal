@@ -7,7 +7,8 @@ import { indiaDate } from '../../utils/trading.js';
 import useLiveQuotes from '../../hooks/useLiveQuotes.js';
 import './options.css';
 
-const emptyForm = () => ({ symbol: '', stockName: '', contractSymbol: '', date: indiaDate(), action: 'Buy', optionType: 'CE', strike: '', expiry: '', expiryTimestamp: '', entry: '', target: '', stopLoss: '', lots: '1', lotSize: '', exit: '', result: 'Pending', charges: '0' });
+const indiaTime = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+const emptyForm = () => ({ symbol: '', stockName: '', contractSymbol: '', date: indiaDate(), entryTime: indiaTime(), action: 'Buy', optionType: 'CE', strike: '', expiry: '', expiryTimestamp: '', entry: '', target: '', stopLoss: '', lots: '1', lotSize: '', exit: '', result: 'Pending', charges: '0' });
 const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(Number(value) || 0);
 const quantityFor = item => (Number(item.lots) || 0) * (Number(item.lotSize) || 0);
 const investedFor = item => (Number(item.entry) || 0) * (Number(item.quantity) || quantityFor(item));
@@ -38,6 +39,7 @@ export default function OptionsPage() {
   const [chainError, setChainError] = useState('');
   const [chainNotice, setChainNotice] = useState('');
   const [chainAsOf, setChainAsOf] = useState('');
+  const [historyPriceLoading, setHistoryPriceLoading] = useState(false);
   const chainRequest = React.useRef(0);
 
   async function loadEntries() {
@@ -75,6 +77,22 @@ export default function OptionsPage() {
     } finally { if (requestId === chainRequest.current) setChainLoading(false); }
   }
 
+  async function fetchHistoricalPremium() {
+    if (!form.contractSymbol || !form.date || !form.entryTime) {
+      setError('Choose an option contract, trading date, and entry time first.');
+      return;
+    }
+    setHistoryPriceLoading(true); setError(''); setNotice('');
+    try {
+      const query = new URLSearchParams({ symbol: form.contractSymbol, date: form.date, time: form.entryTime });
+      const result = await api(`/fyers/option-history?${query.toString()}`);
+      update('entry', String(result.price));
+      setNotice(`Loaded the ${result.candleTime} IST one-minute ${result.priceBasis} (${money(result.price)}). You can edit the premium before saving.`);
+    } catch (historyError) {
+      setError(historyError instanceof Error ? historyError.message : 'Could not load the historical option premium. Enter it manually.');
+    } finally { setHistoryPriceLoading(false); }
+  }
+
   const draftQuantity = (Number(form.lots) || 0) * (Number(form.lotSize) || 0);
   const draftInvestment = (Number(form.entry) || 0) * draftQuantity;
   const metrics = useMemo(() => ({
@@ -104,12 +122,12 @@ export default function OptionsPage() {
   function update(key, value) { setForm(current => ({ ...current, [key]: value })); }
   function chooseOption(contract) {
     if (!contract) { setForm(current => ({ ...current, contractSymbol: '', strike: '', entry: '', lotSize: '' })); return; }
-    const quoteEntry = form.action === 'Buy' ? (contract.ask || contract.ltp) : (contract.bid || contract.ltp);
+    const quoteEntry = form.date === indiaDate() ? (form.action === 'Buy' ? (contract.ask || contract.ltp) : (contract.bid || contract.ltp)) : 0;
     setForm(current => ({ ...current, contractSymbol: contract.symbol, optionType: contract.optionType, strike: String(contract.strike), entry: quoteEntry ? String(quoteEntry) : '', lotSize: contract.lotSize ? String(contract.lotSize) : current.lotSize, expiry: chain?.selectedExpiry?.date || current.expiry, expiryTimestamp: chain?.selectedExpiry?.timestamp || current.expiryTimestamp }));
   }
   function updateAction(action) {
     setForm(current => {
-      const premium = currentContract ? (action === 'Buy' ? (currentContract.ask || currentContract.ltp) : (currentContract.bid || currentContract.ltp)) : 0;
+      const premium = currentContract && current.date === indiaDate() ? (action === 'Buy' ? (currentContract.ask || currentContract.ltp) : (currentContract.bid || currentContract.ltp)) : 0;
       return { ...current, action, ...(premium ? { entry: String(premium) } : {}) };
     });
   }
@@ -119,7 +137,7 @@ export default function OptionsPage() {
   function editEntry(item) {
     setEditingId(item._id);
     setChain(null);
-    setForm({ symbol: item.symbol, stockName: item.stockName || '', contractSymbol: item.contractSymbol || '', date: item.date, action: item.action, optionType: item.optionType, strike: String(item.strike), expiry: item.expiry || '', expiryTimestamp: item.expiryTimestamp || '', entry: String(item.entry), target: item.target ? String(item.target) : '', stopLoss: item.stopLoss ? String(item.stopLoss) : '', lots: String(item.lots), lotSize: String(item.lotSize), exit: item.exit ? String(item.exit) : '', result: item.result, charges: String(item.charges || 0) });
+    setForm({ symbol: item.symbol, stockName: item.stockName || '', contractSymbol: item.contractSymbol || '', date: item.date, entryTime: item.entryTime || '', action: item.action, optionType: item.optionType, strike: String(item.strike), expiry: item.expiry || '', expiryTimestamp: item.expiryTimestamp || '', entry: String(item.entry), target: item.target ? String(item.target) : '', stopLoss: item.stopLoss ? String(item.stopLoss) : '', lots: String(item.lots), lotSize: String(item.lotSize), exit: item.exit ? String(item.exit) : '', result: item.result, charges: String(item.charges || 0) });
     if (item.contractSymbol) loadOptionChain(item.symbol, item.expiryTimestamp || '', true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -166,7 +184,8 @@ export default function OptionsPage() {
       <div className="options-form-heading"><div><span className="options-form-icon"><Activity size={18}/></span><div><h2>{editingId ? 'Edit option trade' : 'Record an option trade'}</h2><p>Keep option records here, separate from your stock plans and trade history.</p></div></div>{editingId && <button type="button" className="icon-btn" onClick={() => { setEditingId(''); setForm(emptyForm()); }} aria-label="Cancel edit"><X size={17}/></button>}</div>
       <div className="options-fields">
         <label className="option-symbol-field">Stock / underlying<StockAutocomplete required maxLength="30" value={form.symbol} onChange={event => { update('symbol', event.target.value.toUpperCase()); update('stockName', ''); }} onSelect={stock => { setChain(null); setForm(current => ({ ...current, symbol: stock.symbol, stockName: stock.name, contractSymbol: '', strike: '', expiry: '', expiryTimestamp: '', entry: '', lotSize: stock.lotSize ? String(stock.lotSize) : '' })); loadOptionChain(stock.symbol); }} placeholder="Search stock or index" autoComplete="off"/></label>
-        <label>Trading date<input type="date" required value={form.date} onChange={event => update('date', event.target.value)}/></label>
+        <label>Trading date<input type="date" required value={form.date} onChange={event => { const date = event.target.value; setForm(current => ({ ...current, date, ...(date !== indiaDate() ? { entry: '' } : {}) })); }}/></label>
+        <label>Entry time · IST<input type="time" value={form.entryTime} onChange={event => update('entryTime', event.target.value)}/></label>
         <label>Position<select value={form.action} onChange={event => updateAction(event.target.value)}><option>Buy</option><option>Sell</option></select></label>
         <label>Option side<select value={form.optionType} onChange={event => setForm(current => ({ ...current, optionType: event.target.value, contractSymbol: '', strike: '', entry: '' }))}><option>CE</option><option>PE</option></select></label>
         {chain?.expiries?.length ? <label>Expiry<select disabled={chainLoading} value={form.expiryTimestamp} onChange={event => loadOptionChain(form.symbol, event.target.value)}>{chain.expiries.map(expiry => <option key={expiry.timestamp} value={expiry.timestamp}>{expiry.label}{expiry.timestamp === chain.expiries[0]?.timestamp ? ' · nearest' : ''}</option>)}</select></label> : <label>Expiry date<input type="date" value={form.expiry} onChange={event => { update('expiry', event.target.value); update('expiryTimestamp', ''); }}/></label>}
@@ -174,7 +193,7 @@ export default function OptionsPage() {
         <label>Strike price<input type="number" min="0.01" step="0.05" required value={form.strike} onChange={event => setForm(current => ({ ...current, strike: event.target.value, contractSymbol: Number(event.target.value) === Number(currentContract?.strike) ? current.contractSymbol : '' }))} placeholder="Select a contract or enter manually"/></label>
         <label>Buy / sell lots<input type="number" min="1" step="1" required value={form.lots} onChange={event => update('lots', event.target.value)}/></label>
         <label>Lot size · editable<input type="number" min="1" step="1" required value={form.lotSize} onChange={event => update('lotSize', event.target.value)} placeholder="Filled from contract data"/></label>
-        <label>Entry premium · editable<input type="number" min="0.01" step="0.01" required value={form.entry} onChange={event => update('entry', event.target.value)} placeholder={form.action === 'Buy' ? 'Ask premium' : 'Bid premium'}/>{currentOptionQuote && <LivePrice compact quote={currentOptionQuote}/>}</label>
+        <label className="option-entry-field">Entry premium · editable<input type="number" min="0.01" step="0.01" required value={form.entry} onChange={event => update('entry', event.target.value)} placeholder={form.date === indiaDate() ? (form.action === 'Buy' ? 'Ask premium' : 'Bid premium') : 'Fetch from selected date & time'}/>{form.date === indiaDate() && currentOptionQuote && <LivePrice compact quote={currentOptionQuote}/>}<button type="button" className="option-fetch-premium" disabled={historyPriceLoading || !form.contractSymbol || !form.entryTime} onClick={fetchHistoricalPremium}>{historyPriceLoading ? <><RefreshCw size={13} className="spin"/> Looking up candle…</> : <><CalendarDays size={13}/> Fetch premium at {form.entryTime || 'entry time'} IST</>}</button></label>
         <label>Target premium (TP)<input type="number" min="0" step="0.01" value={form.target} onChange={event => update('target', event.target.value)} placeholder="Optional"/></label>
         <label>Stop premium (SL)<input type="number" min="0" step="0.01" value={form.stopLoss} onChange={event => update('stopLoss', event.target.value)} placeholder="Optional"/></label>
         <label>Result<select value={form.result} onChange={event => updateResult(event.target.value)}><option>Pending</option><option>TP Hit</option><option>SL Hit</option><option>Win</option><option>Loss</option><option>No Trade</option></select></label>
@@ -210,7 +229,7 @@ export default function OptionsPage() {
             const quantity = Number(item.quantity) || quantityFor(item);
             const KindIcon = pnl > 0 ? ArrowUpRight : pnl < 0 ? ArrowDownRight : CalendarDays;
             return <article className="panel options-record" key={item._id}>
-              <div className="options-record-top"><div className="options-contract-icon">{item.optionType}</div><div className="options-contract-name"><h3>{item.symbol} <span>{item.strike} {item.optionType}</span></h3><p>{item.contractSymbol || item.stockName || 'Option contract'} · {item.action} · {item.expiry ? `Exp ${displayDate(item.expiry)}` : 'Expiry not set'}</p>{item.result === 'Pending' && optionQuotes[item.contractSymbol] && <LivePrice compact quote={optionQuotes[item.contractSymbol]}/>}</div><span className={`options-action-badge ${item.action.toLowerCase()}`}>{item.action}</span><label className="options-result-control"><span className={`options-result-badge ${item.result.toLowerCase().replaceAll(' ', '-')}`}>{item.result}</span><select value={item.result} onChange={event => markResult(item, event.target.value)} aria-label={`Update result for ${item.symbol}`}>{['Pending', 'TP Hit', 'SL Hit', 'Win', 'Loss', 'No Trade'].map(value => <option key={value}>{value}</option>)}</select></label><div className="options-record-actions"><button type="button" className="icon-btn" onClick={() => editEntry(item)} aria-label={`Edit ${item.symbol} option`}><Pencil size={15}/></button><button type="button" className="icon-btn danger" onClick={() => deleteEntry(item)} aria-label={`Delete ${item.symbol} option`}><Trash2 size={15}/></button></div></div>
+              <div className="options-record-top"><div className="options-contract-icon">{item.optionType}</div><div className="options-contract-name"><h3>{item.symbol} <span>{item.strike} {item.optionType}</span></h3><p>{item.contractSymbol || item.stockName || 'Option contract'} · {item.action} · {item.entryTime ? `Entry ${item.entryTime} IST · ` : ''}{item.expiry ? `Exp ${displayDate(item.expiry)}` : 'Expiry not set'}</p>{item.result === 'Pending' && optionQuotes[item.contractSymbol] && <LivePrice compact quote={optionQuotes[item.contractSymbol]}/>}</div><span className={`options-action-badge ${item.action.toLowerCase()}`}>{item.action}</span><label className="options-result-control"><span className={`options-result-badge ${item.result.toLowerCase().replaceAll(' ', '-')}`}>{item.result}</span><select value={item.result} onChange={event => markResult(item, event.target.value)} aria-label={`Update result for ${item.symbol}`}>{['Pending', 'TP Hit', 'SL Hit', 'Win', 'Loss', 'No Trade'].map(value => <option key={value}>{value}</option>)}</select></label><div className="options-record-actions"><button type="button" className="icon-btn" onClick={() => editEntry(item)} aria-label={`Edit ${item.symbol} option`}><Pencil size={15}/></button><button type="button" className="icon-btn danger" onClick={() => deleteEntry(item)} aria-label={`Delete ${item.symbol} option`}><Trash2 size={15}/></button></div></div>
               <div className="options-record-metrics"><div><small>Entry premium</small><b>{money(item.entry)}</b></div><div><small>Exit premium</small><b>{item.exit ? money(item.exit) : '—'}</b></div><div><small>Lots · quantity</small><b>{item.lots} · {quantity.toLocaleString('en-IN')}</b></div><div><small>Invested</small><b>{money(investedFor(item))}</b></div><div><small>Target · stop</small><b>{item.target ? money(item.target) : '—'} · {item.stopLoss ? money(item.stopLoss) : '—'}</b></div><div className={pnl > 0 ? 'positive' : pnl < 0 ? 'negative' : ''}><small>Realized P&amp;L</small><b>{pnl === null ? '—' : <><KindIcon size={13}/>{money(pnl)}</>}</b></div></div>
             </article>;
           })}</div>

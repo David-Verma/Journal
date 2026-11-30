@@ -21,6 +21,7 @@ function optionFields(body = {}) {
   const stockName = String(body.stockName || '').trim().slice(0, 120);
   const contractSymbol = String(body.contractSymbol || '').trim().toUpperCase().slice(0, 60);
   const date = String(body.date || '');
+  const entryTime = String(body.entryTime || '');
   const expiry = String(body.expiry || '');
   const expiryTimestamp = String(body.expiryTimestamp || '').slice(0, 20);
   const action = String(body.action || '');
@@ -39,6 +40,7 @@ function optionFields(body = {}) {
   if (result === 'SL Hit' && !(exit > 0) && stopLoss > 0) exit = stopLoss;
   if (!symbol || symbol.length > 30) throw new Error('Enter a valid stock or index symbol.');
   if (!validDate(date) || !date) throw new Error('Choose a valid trade date.');
+  if (entryTime && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(entryTime)) throw new Error('Enter a valid entry time.');
   if (!validDate(expiry)) throw new Error('Choose a valid expiry date.');
   if (!['Buy', 'Sell'].includes(action)) throw new Error('Choose Buy or Sell.');
   if (!['CE', 'PE'].includes(optionType)) throw new Error('Choose CE or PE.');
@@ -46,7 +48,7 @@ function optionFields(body = {}) {
   if (!Number.isInteger(lots) || lots < 1 || !Number.isInteger(lotSize) || lotSize < 1 || !Number.isSafeInteger(quantity)) throw new Error('Enter valid whole lots and lot size.');
   if (!['Pending', 'TP Hit', 'SL Hit', 'Win', 'Loss', 'No Trade'].includes(result)) throw new Error('Choose a valid result.');
   if (['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(result) && !(exit > 0)) throw new Error('Enter an exit premium or set a target/stop loss before closing this option trade.');
-  return { symbol, stockName, contractSymbol, date, action, optionType, expiryTimestamp, strike, expiry: expiry || undefined, entry, target, stopLoss, lots, lotSize, quantity, investmentAmount: entry * quantity, exit, result, charges };
+  return { symbol, stockName, contractSymbol, date, entryTime, action, optionType, expiryTimestamp, strike, expiry: expiry || undefined, entry, target, stopLoss, lots, lotSize, quantity, investmentAmount: entry * quantity, exit, result, charges };
 }
 
 router.get('/options', async (req, res, next) => {
@@ -61,7 +63,7 @@ router.post('/options', async (req, res, next) => {
     const entry = await OptionEntry.create({ userId: userIdFor(req), ...optionFields(req.body) });
     res.status(201).json({ entry });
   } catch (error) {
-    if (error instanceof Error && error.name !== 'ValidationError') return res.status(400).json({ error: error.message });
+    if (error instanceof Error && (error.name === 'Error' || error.name === 'ValidationError')) return res.status(400).json({ error: error.message });
     next(error);
   }
 });
@@ -77,7 +79,7 @@ router.put('/options/:id', async (req, res, next) => {
     if (!entry) return res.status(404).json({ error: 'Option record not found.' });
     res.json({ entry });
   } catch (error) {
-    if (error instanceof Error && error.name !== 'ValidationError') return res.status(400).json({ error: error.message });
+    if (error instanceof Error && (error.name === 'Error' || error.name === 'ValidationError')) return res.status(400).json({ error: error.message });
     next(error);
   }
 });

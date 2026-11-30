@@ -294,6 +294,51 @@ router.get('/options-chain', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.get('/option-history', async (req, res, next) => {
+  try {
+    if (!configured()) return res.status(503).json({ error: 'FYERS is not configured on the server.' });
+    const symbol = String(req.query.symbol || '').trim().toUpperCase();
+    const date = String(req.query.date || '').trim();
+    const time = String(req.query.time || '').trim();
+    if (!/^NSE:[A-Z0-9&_.-]+(?:CE|PE)$/.test(symbol)) return res.status(400).json({ error: 'Select a valid FYERS option contract before looking up its historical premium.' });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) return res.status(400).json({ error: 'Choose a valid trading date and entry time.' });
+    const target = new Date(`${date}T${time}:00+05:30`);
+    const dateParts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(target);
+    const localDate = `${dateParts.find(part => part.type === 'year')?.value}-${dateParts.find(part => part.type === 'month')?.value}-${dateParts.find(part => part.type === 'day')?.value}`;
+    if (Number.isNaN(target.valueOf()) || localDate !== date) return res.status(400).json({ error: 'Choose a valid trading date and entry time.' });
+    if (target.valueOf() > Date.now()) return res.status(400).json({ error: 'That entry time is in the future. Choose a past market time.' });
+    const credentials = await sessionFor(req.user._id);
+    if (!credentials) return res.status(401).json({ error: 'Connect FYERS to look up historical option premiums.' });
+
+    const targetEpoch = Math.floor(target.valueOf() / 1000);
+    const url = new URL(`${fyersApiBase}/data/history`);
+    url.searchParams.set('symbol', symbol);
+    url.searchParams.set('resolution', '1');
+    url.searchParams.set('date_format', '0');
+    url.searchParams.set('range_from', String(targetEpoch - 240));
+    url.searchParams.set('range_to', String(targetEpoch + 60));
+    const response = await fetch(url, { headers: { Authorization: `${process.env.FYERS_APP_ID}:${credentials.accessToken}` }, signal: AbortSignal.timeout(12000) });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || body.s === 'error') return res.status(response.status === 401 ? 401 : 502).json({ error: body.message || 'FYERS could not load historical candles for this option contract.' });
+    const candles = Array.isArray(body.candles) ? body.candles : [];
+    const requestedMinute = Math.floor(targetEpoch / 60) * 60;
+    const exactMinute = candles.find(item => Array.isArray(item) && Number(item[0]) === requestedMinute);
+    const completedMinute = candles
+      .filter(item => Array.isArray(item) && Number(item[0]) + 60 <= targetEpoch)
+      .sort((a, b) => Number(b[0]) - Number(a[0]))[0];
+    const candle = exactMinute || completedMinute;
+    const price = exactMinute ? Number(candle?.[1]) : Number(candle?.[4]);
+    const priceTimestamp = exactMinute ? Number(candle?.[0]) : Number(candle?.[0]) + 60;
+    if (!candle || !Number.isFinite(price) || targetEpoch - priceTimestamp > 180) {
+      return res.status(404).json({ error: 'No one-minute premium candle was available near that time. This contract may be expired or have no trade at that minute; enter the premium manually.' });
+    }
+    const candleDate = new Date(priceTimestamp * 1000);
+    const candleTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(candleDate);
+    res.set('Cache-Control', 'private, max-age=60');
+    res.json({ symbol, date, requestedTime: time, candleTime, priceBasis: exactMinute ? 'minute open' : 'previous minute close', resolution: '1 minute', price, open: Number(candle[1]), high: Number(candle[2]), low: Number(candle[3]), close: Number(candle[4]), volume: Number(candle[5]) || 0, asOf: new Date().toISOString() });
+  } catch (error) { next(error); }
+});
+
 router.get('/quotes', async (req, res, next) => {
   try {
     if (!configured()) return res.status(503).json({ error: 'FYERS is not configured on the server.' });
