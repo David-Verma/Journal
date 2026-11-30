@@ -35,6 +35,8 @@ function optionFields(body = {}) {
   let exit = optionalNumber(body.exit, 'Exit price');
   const target = optionalNumber(body.target, 'Target');
   const stopLoss = optionalNumber(body.stopLoss, 'Stop loss');
+  const underlyingTarget = optionalNumber(body.underlyingTarget, 'Underlying target');
+  const underlyingStopLoss = optionalNumber(body.underlyingStopLoss, 'Underlying stop loss');
   const charges = optionalNumber(body.charges, 'Charges') ?? 0;
   if (result === 'TP Hit' && !(exit > 0) && target > 0) exit = target;
   if (result === 'SL Hit' && !(exit > 0) && stopLoss > 0) exit = stopLoss;
@@ -45,10 +47,12 @@ function optionFields(body = {}) {
   if (!['Buy', 'Sell'].includes(action)) throw new Error('Choose Buy or Sell.');
   if (!['CE', 'PE'].includes(optionType)) throw new Error('Choose CE or PE.');
   if (!Number.isFinite(strike) || strike <= 0 || !Number.isFinite(entry) || entry <= 0) throw new Error('Enter a valid strike and entry premium.');
+  if (underlyingTarget !== null && underlyingTarget <= 0) throw new Error('Underlying target must be greater than zero.');
+  if (underlyingStopLoss !== null && underlyingStopLoss <= 0) throw new Error('Underlying stop loss must be greater than zero.');
   if (!Number.isInteger(lots) || lots < 1 || !Number.isInteger(lotSize) || lotSize < 1 || !Number.isSafeInteger(quantity)) throw new Error('Enter valid whole lots and lot size.');
   if (!['Pending', 'TP Hit', 'SL Hit', 'Win', 'Loss', 'No Trade'].includes(result)) throw new Error('Choose a valid result.');
   if (['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(result) && !(exit > 0)) throw new Error('Enter an exit premium or set a target/stop loss before closing this option trade.');
-  return { symbol, stockName, contractSymbol, date, entryTime, action, optionType, expiryTimestamp, strike, expiry: expiry || undefined, entry, target, stopLoss, lots, lotSize, quantity, investmentAmount: entry * quantity, exit, result, charges };
+  return { symbol, stockName, contractSymbol, date, entryTime, action, optionType, expiryTimestamp, strike, expiry: expiry || undefined, entry, target, stopLoss, underlyingTarget, underlyingStopLoss, lots, lotSize, quantity, investmentAmount: entry * quantity, exit, result, charges };
 }
 
 router.get('/options', async (req, res, next) => {

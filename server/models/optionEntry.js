@@ -15,6 +15,8 @@ const optionEntrySchema = new mongoose.Schema({
   entry: { type: Number, required: true, min: 0.01 },
   target: { type: Number, min: 0 },
   stopLoss: { type: Number, min: 0 },
+  underlyingTarget: { type: Number, min: 0.01 },
+  underlyingStopLoss: { type: Number, min: 0.01 },
   lots: { type: Number, required: true, min: 1, validate: Number.isInteger },
   lotSize: { type: Number, required: true, min: 1, validate: Number.isInteger },
   quantity: { type: Number, required: true, min: 1, validate: Number.isInteger },
