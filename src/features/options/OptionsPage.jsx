@@ -34,6 +34,10 @@ const pnlFor = item => {
 };
 const displayDate = value => value ? new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${value}T12:00:00+05:30`)) : '—';
 
+const friendlyError = (error, fallback) => error instanceof TypeError && error.message === 'Failed to fetch'
+  ? 'Could not reach the RECORD server. Check your connection and retry.'
+  : error instanceof Error ? error.message : fallback;
+
 export default function OptionsPage() {
   const [entries, setEntries] = useState([]);
   const [form, setForm] = useState(emptyForm);
@@ -61,6 +65,7 @@ export default function OptionsPage() {
   const [targetPremiumLoading, setTargetPremiumLoading] = useState({ target: false, stopLoss: false });
   const [targetPremiumTimes, setTargetPremiumTimes] = useState({ target: '', stopLoss: '' });
   const [targetWatchStatus, setTargetWatchStatus] = useState({ target: '', stopLoss: '' });
+  const [trackingWarnings, setTrackingWarnings] = useState({});
 
   async function loadEntries() {
     setError('');
@@ -68,7 +73,7 @@ export default function OptionsPage() {
       const result = await api('/options');
       setEntries(result.entries || []);
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Could not load option records.');
+      setError(friendlyError(loadError, 'Could not load option records.'));
     } finally { setLoading(false); }
   }
 
@@ -175,8 +180,7 @@ export default function OptionsPage() {
     } catch (lookupError) {
       if (requestId === targetRequest.current[premiumField]) {
         const message = lookupError instanceof Error ? lookupError.message : 'Could not find a matching historical option premium.';
-        setTargetWatchStatus(current => ({ ...current, [premiumField]: `Lookup error: ${message} Enter the premium manually or retry.` }));
-        setError(message);
+        setTargetWatchStatus(current => ({ ...current, [premiumField]: `Automatic premium lookup unavailable: ${friendlyError(lookupError, message)} Enter the premium manually or retry.` }));
       }
     } finally {
       if (requestId === targetRequest.current[premiumField]) setTargetPremiumLoading(current => ({ ...current, [premiumField]: false }));
@@ -220,15 +224,16 @@ export default function OptionsPage() {
               found.push(`${premiumField === 'target' ? 'TP' : 'SL'} ${displayDate(result.hitDate)} ${result.candleTime} IST · ${money(result.premium)}`);
             }
           } catch (scanError) {
-            if (active) setError(scanError instanceof Error ? scanError.message : `Could not check ${item.symbol} target history.`);
+            if (active) setTrackingWarnings(current => ({ ...current, [item._id]: 'Automatic TP/SL premium lookup is unavailable right now. This saved trade is safe; retry later.' }));
           }
         }
         if (active && found.length) {
           try {
             const saved = await api(`/options/${item._id}`, { method: 'PUT', body: JSON.stringify(updated) });
             setEntries(current => current.map(value => value._id === item._id ? saved.entry : value));
+            setTrackingWarnings(current => { const next = { ...current }; delete next[item._id]; return next; });
             setNotice(`${item.symbol} underlying level reached. Captured option premium: ${found.join(' · ')}. Review and mark the result when ready.`);
-          } catch (saveError) { if (active) setError(saveError instanceof Error ? saveError.message : `Could not save the captured premium for ${item.symbol}.`); }
+          } catch (saveError) { if (active) setTrackingWarnings(current => ({ ...current, [item._id]: `Premium was found, but this trade could not be updated. Open Edit and save again. ${friendlyError(saveError, '')}` })); }
         }
       }
     }
@@ -303,7 +308,7 @@ export default function OptionsPage() {
         })
         .catch(captureError => {
           Object.keys(captured).forEach(field => savedTriggerLocks.current.delete(`${item._id}:${field}`));
-          setError(captureError instanceof Error ? captureError.message : `Could not save the live premium for ${item.symbol}.`);
+          setTrackingWarnings(current => ({ ...current, [item._id]: `Live premium was detected but could not be saved. Open Edit and save again. ${friendlyError(captureError, '')}` }));
         });
     }
   }, [pendingEntries, underlyingQuotes, optionQuotes]);
@@ -370,9 +375,11 @@ export default function OptionsPage() {
     const payload = { ...form, symbol: form.symbol.trim().toUpperCase(), contractSymbol: form.contractSymbol, entry: Number(form.entry), strike: Number(form.strike) || Number(currentContract?.strike), target: form.target ? Number(form.target) : null, stopLoss: form.stopLoss ? Number(form.stopLoss) : null, underlyingTarget: form.underlyingTarget ? Number(form.underlyingTarget) : null, underlyingStopLoss: form.underlyingStopLoss ? Number(form.underlyingStopLoss) : null, lots: Number(form.lots), lotSize: Number(form.lotSize), quantity: draftQuantity, investmentAmount: draftInvestment, exit: form.exit ? Number(form.exit) : null, charges: Number(form.charges) || 0 };
     try {
       const result = await api(editingId ? `/options/${editingId}` : '/options', { method: editingId ? 'PUT' : 'POST', body: JSON.stringify(payload) });
-      setEntries(current => (editingId ? current.map(item => item._id === editingId ? result.entry : item) : [result.entry, ...current]).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)));
-      setForm(emptyForm()); setEditingId(''); setTargetPremiumTimes({ target: '', stopLoss: '' }); setTargetWatchStatus({ target: '', stopLoss: '' }); setNotice(editingId ? 'Option record updated.' : 'Option trade recorded.');
-    } catch (saveError) { setError(saveError instanceof Error ? saveError.message : 'Could not save this option trade.'); }
+      setEntries(current => (editingId ? current.map(item => item._id === editingId ? result.entry : item) : [result.entry, ...current]).sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt || '').localeCompare(String(a.createdAt || ''))));
+      setHistoryDate(result.entry.date);
+      setAllDates(false);
+      setForm(emptyForm()); setEditingId(''); setTargetPremiumTimes({ target: '', stopLoss: '' }); setTargetWatchStatus({ target: '', stopLoss: '' }); setError(''); setNotice(editingId ? 'Option record updated.' : 'Option trade recorded and shown below.');
+    } catch (saveError) { setError(friendlyError(saveError, 'Could not save this option trade.')); }
     finally { setSaving(false); }
   }
 
@@ -450,7 +457,6 @@ export default function OptionsPage() {
         <label className="options-date-filter"><span>Trading date</span><input type="date" value={historyDate} onChange={event => { setHistoryDate(event.target.value); setAllDates(false); }} disabled={allDates}/></label>
         <button type="button" className={`options-all-dates ${allDates ? 'active' : ''}`} onClick={() => setAllDates(value => !value)}>{allDates ? 'Showing all dates' : 'All dates'}</button>
       </div>
-      {error && <p className="options-message error" role="alert">{error}</p>}
       {loading ? <div className="panel options-empty"><RefreshCw className="spin" size={19}/> Loading options…</div> : dateFiltered.length ? <div className="options-day-groups">{dayGroups.map(([date, dayEntries]) => {
         const dayPnl = dayEntries.reduce((sum, item) => sum + (pnlFor(item) || 0), 0);
         const dayQuantity = dayEntries.reduce((sum, item) => sum + (Number(item.quantity) || quantityFor(item)), 0);
@@ -463,6 +469,7 @@ export default function OptionsPage() {
             return <article className="panel options-record" key={item._id}>
               <div className="options-record-top"><div className="options-contract-icon">{item.optionType}</div><div className="options-contract-name"><h3>{item.symbol} <span>{item.strike} {item.optionType}</span></h3><p>{item.contractSymbol || item.stockName || 'Option contract'} · {item.action} · {item.entryTime ? `Entry ${item.entryTime} IST · ` : ''}{item.expiry ? `Exp ${displayDate(item.expiry)}` : 'Expiry not set'}</p>{item.result === 'Pending' && optionQuotes[item.contractSymbol] && <LivePrice compact quote={optionQuotes[item.contractSymbol]}/>}</div><span className={`options-action-badge ${item.action.toLowerCase()}`}>{item.action}</span><label className="options-result-control"><span className={`options-result-badge ${item.result.toLowerCase().replaceAll(' ', '-')}`}>{item.result}</span><select value={item.result} onChange={event => markResult(item, event.target.value)} aria-label={`Update result for ${item.symbol}`}>{['Pending', 'TP Hit', 'SL Hit', 'Win', 'Loss', 'No Trade'].map(value => <option key={value}>{value}</option>)}</select></label><div className="options-record-actions"><button type="button" className="icon-btn" onClick={() => editEntry(item)} aria-label={`Edit ${item.symbol} option`}><Pencil size={15}/></button><button type="button" className="icon-btn danger" onClick={() => deleteEntry(item)} aria-label={`Delete ${item.symbol} option`}><Trash2 size={15}/></button></div></div>
               <div className="options-record-metrics"><div><small>Entry premium</small><b>{money(item.entry)}</b></div><div><small>Exit premium</small><b>{item.exit ? money(item.exit) : '—'}</b></div><div><small>Lots · quantity</small><b>{item.lots} · {quantity.toLocaleString('en-IN')}</b></div><div><small>Invested</small><b>{money(investedFor(item))}</b></div><div className="options-level-metric"><small>Option TP · SL</small><b>{item.target ? money(item.target) : '—'} · {item.stopLoss ? money(item.stopLoss) : '—'}</b><small className="option-level-sub">Underlying {item.underlyingTarget ? money(item.underlyingTarget) : '—'} · {item.underlyingStopLoss ? money(item.underlyingStopLoss) : '—'}</small></div><div className={pnl > 0 ? 'positive' : pnl < 0 ? 'negative' : ''}><small>Realized P&amp;L</small><b>{pnl === null ? '—' : <><KindIcon size={13}/>{money(pnl)}</>}</b></div></div>
+              {trackingWarnings[item._id] && <p className="options-tracking-warning" role="status">{trackingWarnings[item._id]}</p>}
             </article>;
           })}</div>
         </section>;
