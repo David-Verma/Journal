@@ -8,20 +8,21 @@ import AutomationSettings from './features/settings/AutomationSettings.jsx';
 import MobileDeviceLock, { MobileDeviceLockSettings } from './features/settings/MobileDeviceLock.jsx';
 import { usePwa } from './pwa/usePwa.js';
 import { notifyRecord } from './pwa/register.js';
-import WatchlistDashboard from './features/watchlist/WatchlistDashboard.jsx';
-import SheetsPage from './features/sheets/SheetsPage.jsx';
 import OutcomeEntryForm from './features/watchlist/components/OutcomeEntryForm.jsx';
-import StockLibraryPage from './features/watchlist/StockLibraryPage.jsx';
 import TradeModal from './features/trading/TradeModal.jsx';
 import FyersMarketDataSettings from './features/settings/FyersMarketDataSettings.jsx';
 import useLiveQuotes from './hooks/useLiveQuotes.js';
 import LivePrice from './components/LivePrice.jsx';
 import DashboardMarketData from './components/DashboardMarketData.jsx';
-import LiveMarketPage from './features/market/LiveMarketPage.jsx';
-import OptionsPage from './features/options/OptionsPage.jsx';
 import { fetchFyersQuote } from './services/fyers.js';
 import { grossPnl, indiaDate, indiaTime, money, nextTradingDate as nextMarketDate, pnl } from './utils/trading.js';
 import { calculateDailyPerformance, calculateRecordedStockPnl, shiftCalendarMonth, summarizeMonth, summarizeWeek, weekStartForDate } from './utils/calendarPerformance.js';
+
+const WatchlistDashboard = React.lazy(() => import('./features/watchlist/WatchlistDashboard.jsx'));
+const SheetsPage = React.lazy(() => import('./features/sheets/SheetsPage.jsx'));
+const StockLibraryPage = React.lazy(() => import('./features/watchlist/StockLibraryPage.jsx'));
+const LiveMarketPage = React.lazy(() => import('./features/market/LiveMarketPage.jsx'));
+const OptionsPage = React.lazy(() => import('./features/options/OptionsPage.jsx'));
 
 const today = () => indiaDate();
 const displayIndiaDate = value => new Intl.DateTimeFormat('en-IN', { timeZone:'Asia/Kolkata', weekday:'long', day:'numeric', month:'long', year:'numeric' }).format(new Date(`${value}T12:00:00+05:30`));
@@ -45,30 +46,44 @@ const seed = {
   watchlists: [], trades: [], lotOverrides: {}, strategies: ['Breakout','Pullback','Reversal','Support / Resistance','Other'],
   profile: {name:'Trader', email:'local@record.app'}
 };
-function lifetimeMetrics(trades, stocks) {
+function performanceRows(trades = [], stocks = [], sheets = [], options = []) {
+  const rows = [];
   const closedTrades = trades.filter(trade => trade.status === 'Closed');
-  let net = 0, wins = 0, losses = 0, decided = 0;
   for (const trade of closedTrades) {
-    const result = pnl(trade);
-    net += result;
-    decided += 1;
-    if (result > 0) wins += 1;
-    else if (result < 0) losses += 1;
+    if (trade.recordedOutcome === 'No Trade') { rows.push({ date: trade.exitDate || trade.date, symbol: trade.symbol, name: trade.stockName || trade.symbol, source: 'Trades', pnl: 0, outcome: 'No Trade' }); continue; }
+    const hasPrices = Number(trade.entry) > 0 && Number(trade.exit) > 0 && Number(trade.quantity) > 0;
+    const value = hasPrices ? pnl(trade) : null;
+    rows.push({ date: trade.exitDate || trade.date, symbol: trade.symbol, name: trade.stockName || trade.symbol, source: 'Trades', pnl: value, outcome: value === null ? (trade.recordedOutcome || 'Unpriced') : value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral' });
   }
   for (const stock of stocks) {
-    if (!['Win', 'Loss'].includes(stock.outcome)) continue;
-    const linkedTrade = closedTrades.some(trade => planMatchesTrade(stock, trade));
-    if (linkedTrade) continue;
-    decided += 1;
-    const result = calculateRecordedStockPnl(stock);
-    if (result !== null) {
-      net += result;
-      if (result > 0) wins += 1;
-      else if (result < 0) losses += 1;
-    } else if (stock.outcome === 'Win') wins += 1;
-    else losses += 1;
+    if (!['Win', 'Loss', 'No Trade'].includes(stock.outcome) || closedTrades.some(trade => planMatchesTrade(stock, trade))) continue;
+    const value = stock.outcome === 'No Trade' ? 0 : calculateRecordedStockPnl(stock);
+    rows.push({ date: stock.date || stock.tradingDate, symbol: stock.symbol, name: stock.stockName || stock.symbol, source: 'Watchlists', pnl: value, outcome: stock.outcome === 'No Trade' ? 'No Trade' : value === null ? stock.outcome : value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral' });
   }
-  return { net, wins, losses, winRate: decided ? wins / decided * 100 : 0 };
+  for (const entry of sheets) {
+    if (entry.result === 'Pending') continue;
+    if (entry.result === 'No Trade') {
+      rows.push({ date: entry.exitDate || entry.date, symbol: entry.symbol, name: entry.symbol, source: 'Sheets', pnl: 0, outcome: 'No Trade' });
+      continue;
+    }
+    const exit = ['TP Hit', 'Win'].includes(entry.result) ? Number(entry.tp) : ['SL Hit', 'Loss'].includes(entry.result) ? Number(entry.sl) : NaN;
+    const value = Number.isFinite(exit) && Number(entry.entry) > 0 && Number(entry.quantity) > 0 ? (exit - Number(entry.entry)) * Number(entry.quantity) : null;
+    if (value !== null) rows.push({ date: entry.exitDate || entry.date, symbol: entry.symbol, name: entry.symbol, source: 'Sheets', pnl: value, outcome: value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral' });
+  }
+  for (const entry of options) {
+    if (entry.result === 'Pending') continue;
+    if (entry.result === 'No Trade') {
+      rows.push({ date: entry.exitDate || entry.date, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Options', pnl: 0, outcome: 'No Trade' });
+      continue;
+    }
+    const exit = Number(entry.exit) || (entry.result === 'TP Hit' ? Number(entry.target) : entry.result === 'SL Hit' ? Number(entry.stopLoss) : 0);
+    const quantity = Number(entry.quantity) || Number(entry.lots) * Number(entry.lotSize);
+    if (!(exit > 0 && Number(entry.entry) > 0 && quantity > 0)) continue;
+    const gross = (entry.action === 'Sell' ? Number(entry.entry) - exit : exit - Number(entry.entry)) * quantity;
+    const value = gross - (Number(entry.charges) || 0);
+    rows.push({ date: entry.exitDate || entry.date, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Options', pnl: value, outcome: value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral' });
+  }
+  return rows.filter(row => row.date);
 }
 function planMatchesTrade(stock, trade) {
   if (stock._id && trade.watchlistItemId && String(stock._id) === String(trade.watchlistItemId)) return true;
@@ -103,24 +118,22 @@ function shiftPeriod(period, anchor, amount) {
   } else next.setUTCDate(next.getUTCDate() + amount * 7);
   return dateKey(next);
 }
-function rangePerformance(trades, stocks, { start, end }) {
-  const closed = trades.filter(trade => trade.status === 'Closed' && (trade.exitDate || trade.date) >= start && (trade.exitDate || trade.date) <= end);
-  let net = 0, wins = 0, losses = 0, neutral = 0, noTrades = 0;
-  for (const trade of closed) {
-    const result = pnl(trade); net += result;
-    if (result > 0) wins += 1; else if (result < 0) losses += 1; else neutral += 1;
-  }
-  for (const stock of stocks) {
-    const date = stock.date || stock.tradingDate;
-    if (!date || date < start || date > end || !['Win', 'Loss', 'No Trade'].includes(stock.outcome)) continue;
-    if (trades.some(trade => trade.status === 'Closed' && planMatchesTrade(stock, trade))) continue;
-    if (stock.outcome === 'No Trade') { noTrades += 1; continue; }
-    const result = calculateRecordedStockPnl(stock);
-    if (result === null) { if (stock.outcome === 'Win') wins += 1; else losses += 1; }
-    else { net += result; if (result > 0) wins += 1; else if (result < 0) losses += 1; else neutral += 1; }
-  }
+function rangePerformance(rows, { start, end }) {
+  const selected = rows.filter(row => row.date >= start && row.date <= end);
+  const wins = selected.filter(row => row.outcome === 'Win').length;
+  const losses = selected.filter(row => row.outcome === 'Loss').length;
+  const neutral = selected.filter(row => row.outcome === 'Neutral').length;
+  const noTrades = selected.filter(row => row.outcome === 'No Trade').length;
+  const priced = selected.filter(row => Number.isFinite(row.pnl) && row.outcome !== 'No Trade');
+  const net = priced.reduce((sum, row) => sum + row.pnl, 0);
+  const daily = new Map();
+  for (const row of priced) daily.set(row.date, (daily.get(row.date) || 0) + row.pnl);
+  const days = [...daily.entries()].map(([date, value]) => ({ date, pnl: value })).sort((a, b) => b.pnl - a.pnl);
+  const byStock = new Map();
+  for (const row of priced) byStock.set(row.symbol, (byStock.get(row.symbol) || 0) + row.pnl);
+  const stocks = [...byStock.entries()].map(([symbol, value]) => ({ symbol, pnl: value })).sort((a, b) => b.pnl - a.pnl);
   const totalTrades = wins + losses + neutral;
-  return { totalTrades, wins, losses, neutral, noTrades, net, winRate: totalTrades ? wins / totalTrades * 100 : 0 };
+  return { totalTrades, wins, losses, neutral, noTrades, net, pricedCount: priced.length, winRate: totalTrades ? wins / totalTrades * 100 : 0, bestDay: days[0] || null, worstDay: days.at(-1) || null, bestStock: stocks[0] || null, worstStock: stocks.at(-1) || null, averageDay: days.length ? net / days.length : 0, sources: ['Trades', 'Watchlists', 'Sheets', 'Options'].map(source => ({ source, net: priced.filter(row => row.source === source).reduce((sum, row) => sum + row.pnl, 0), count: selected.filter(row => row.source === source).length })) };
 }
 function load(){ try { return {...seed,...JSON.parse(localStorage.getItem('record-data')||'{}')}; } catch { return seed; } }
 const navGroups = [
@@ -243,12 +256,14 @@ function App(){
    {!pwa.online&&<div className="pwa-global-banner offline" role="status"><span>Offline mode · showing your last synced journal. Reconnect before editing so every screen can sync.</span></div>}
    {pwa.updateAvailable&&<div className="pwa-global-banner update" role="status"><span>A RECORD update is ready to install.</span><button className="btn subtle" type="button" onClick={pwa.applyUpdate}><RefreshCw size={14}/> Update now</button></div>}
    <div className="content">
+    <React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading {page}…</div>}>
     {page==='Dashboard'&&<Dashboard trades={db.trades} date={marketDate} onWatchlistAction={openWatchlistAction} onManageHolidays={()=>setPage('Holidays')} onOpenSettings={()=>setPage('Settings')}/>}
     {page==='Watchlists'&&<WatchlistDashboard pro={true} strategies={db.strategies||[]} trades={db.trades} onRecordTrade={executeWatchlistItem} onOpenLibrary={()=>setPage('Stock Library')} initialAction={watchlistAction} onActionHandled={()=>setWatchlistAction(null)}/>}
     {page==='Sheets'&&<SheetsPage/>}
     {page==='Options'&&<OptionsPage/>}
     {page==='Live Market'&&<LiveMarketPage/>}
     {page==='Stock Library'&&<StockLibraryPage pro={true}/>}
+    </React.Suspense>
     {page==='Open Trades'&&<OpenTradesPage rows={todayOpen} earlierRows={earlierOpen} date={marketDate} setEditing={setEditing} setModal={setModal} totalOpen={todayOpen.length} onOpenTodayStocks={()=>openWatchlistAction('today')}/>}
     {page==='Trade History'&&<HistoryPage allRows={db.trades} date={historyDate} setDate={setHistoryDate} query={query} setQuery={setQuery} setEditing={setEditing} setModal={setModal}/>}
     {page==='Calendar'&&<CalendarPage db={db} month={month} setMonth={setMonth} basic={false}/>}
@@ -353,27 +368,38 @@ function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSetting
  const [todayCounts,setTodayCounts]=useState({planned:0,pending:0});
  const [nextSession,setNextSession]=useState('');
  const [plannedStocks,setPlannedStocks]=useState([]);
+ const [sheetEntries,setSheetEntries]=useState([]),[optionEntries,setOptionEntries]=useState([]);
  const [historyLoading,setHistoryLoading]=useState(true);
+ const [historyError,setHistoryError]=useState('');
  const [showPnlBreakdown,setShowPnlBreakdown]=useState(false);
- const lifetime=useMemo(()=>lifetimeMetrics(trades,plannedStocks),[trades,plannedStocks]);
- const todayPerformance=useMemo(()=>rangePerformance(trades,plannedStocks,{start:date,end:date}),[trades,plannedStocks,date]);
+ const pnlRows=useMemo(()=>performanceRows(trades,plannedStocks,sheetEntries,optionEntries),[trades,plannedStocks,sheetEntries,optionEntries]);
+ const lifetime=useMemo(()=>rangePerformance(pnlRows,{start:'0000-01-01',end:'9999-12-31'}),[pnlRows]);
+ const todayPerformance=useMemo(()=>rangePerformance(pnlRows,{start:date,end:date}),[pnlRows,date]);
  useEffect(()=>{
   let active=true;
-  const loadToday=async()=>{
-   setHistoryLoading(true);
-   try{
-    const today=indiaDate();
-    const {watchlists=[]}=await api('/watchlist-backup');
-    const items=watchlists.flatMap(list=>(list.items||[]).map(item=>({...item,watchlistId:list._id,watchlistName:list.name,watchlistStatus:list.status,date:list.tradingDate,tradingDate:list.tradingDate})));
-    if(active)setPlannedStocks(items);
-    const todayItems=items.filter(item=>item.tradingDate===today);
-    if(active)setTodayCounts({planned:todayItems.length,pending:todayItems.filter(item=>!item.outcome||item.outcome==='Pending').length});
-   }catch{if(active){setTodayCounts({planned:0,pending:0});setPlannedStocks([]);}}
-   finally{if(active)setHistoryLoading(false);}
+  const loadHistory=async(initial=false)=>{
+   if(initial)setHistoryLoading(true);
+   const [watchlistResult,sheetResult,optionResult]=await Promise.allSettled([api('/watchlist-backup'),api('/sheets'),api('/options')]);
+   if(!active)return;
+   const issues=[];
+   if(watchlistResult.status==='fulfilled'){
+    const lists=watchlistResult.value.watchlists||[];
+    const items=lists.flatMap(list=>(list.items||[]).map(item=>({...item,watchlistId:list._id,watchlistName:list.name,watchlistStatus:list.status,date:list.tradingDate,tradingDate:list.tradingDate})));
+    setPlannedStocks(items);
+    const todayItems=items.filter(item=>item.tradingDate===indiaDate());
+    setTodayCounts({planned:todayItems.length,pending:todayItems.filter(item=>!item.outcome||item.outcome==='Pending').length});
+   }else issues.push('Watchlists');
+   if(sheetResult.status==='fulfilled')setSheetEntries(sheetResult.value.entries||[]);else issues.push('Sheets');
+   if(optionResult.status==='fulfilled')setOptionEntries(optionResult.value.entries||[]);else issues.push('Options');
+   setHistoryError(issues.length?`Could not load ${issues.join(', ')}. P&L may be incomplete.`:'');
+   if(initial)setHistoryLoading(false);
   };
-  loadToday();
-  window.addEventListener('record:watchlists-refresh',loadToday);
-  return()=>{active=false;window.removeEventListener('record:watchlists-refresh',loadToday);};
+  loadHistory(true);
+  const refresh=()=>loadHistory(false);
+  const interval=window.setInterval(refresh,60000);
+  window.addEventListener('record:watchlists-refresh',refresh);
+  window.addEventListener('record:change-saved',refresh);
+  return()=>{active=false;window.clearInterval(interval);window.removeEventListener('record:watchlists-refresh',refresh);window.removeEventListener('record:change-saved',refresh);};
  },[date,trades]);
  useEffect(()=>{
   let active=true;
@@ -390,27 +416,30 @@ function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSetting
  return <div className="record-dashboard">
   <Header eyebrow="YOUR TRADING WORKSPACE" title="Dashboard" sub="A clear view of your performance and plans for the trading day."/>
   <DashboardMarketData onOpenSettings={onOpenSettings}/>
-  <div className="stat-grid dashboard-stats"><Stat label="All-time net realized P&L" value={money(lifetime.net)} sub={historyLoading?'Updating lifetime history…':'All recorded results, after charges'} icon={Wallet} tone={lifetime.net>=0?'green':'red'} onClick={()=>setShowPnlBreakdown(true)}/><Stat label="All-time win rate" value={lifetime.winRate.toFixed(1)+'%'} sub={historyLoading?'Updating lifetime history…':`${lifetime.wins} wins · ${lifetime.losses} losses`} icon={Target} tone="blue"/><Stat label="Today realized P&L" value={money(todayPerformance.net)} sub={historyLoading?'Updating today’s results…':'Today only · resets at IST midnight'} icon={CalendarDays} tone={todayPerformance.net>=0?'green':'red'}/></div>
-  <section className="dashboard-focus-grid" aria-label="Trading day shortcuts">
+  <div className="stat-grid dashboard-stats"><Stat label="All-time net realized P&L" value={money(lifetime.net)} sub={historyError|| (historyLoading?'Loading complete account history…':`${lifetime.wins} wins · ${lifetime.losses} losses · trades, watchlists, Sheets & Options`)} icon={Wallet} tone={lifetime.net>=0?'green':'red'} onClick={()=>setShowPnlBreakdown(true)}/><Stat label="All-time win rate" value={lifetime.winRate.toFixed(1)+'%'} sub={historyError||`${lifetime.wins} wins · ${lifetime.losses} losses`} icon={Target} tone="blue"/><Stat label="Today realized P&L" value={money(todayPerformance.net)} sub={historyError|| (historyLoading?'Loading today’s results…':`${todayPerformance.totalTrades} completed · ${todayPerformance.noTrades} no trade`)} icon={CalendarDays} tone={todayPerformance.net>=0?'green':'red'} onClick={()=>setShowPnlBreakdown(true)}/></div>
+   <section className="dashboard-focus-grid" aria-label="Trading day shortcuts">
    <article className="dashboard-action-card plan-card"><div className="dashboard-card-icon"><CalendarDays size={25}/></div><div className="dashboard-card-copy"><span className="eyebrow">PLAN AHEAD</span><h2>Add Stock for Next Trading Day</h2><p>Build your watchlist and get tomorrow’s ideas ready before the market opens.</p><span className="next-session-date"><CalendarDays size={14}/> Next session · {nextSession||displayIndiaDate(nextMarketDate(date))}</span></div><button className="btn primary dashboard-card-button" onClick={()=>onWatchlistAction('tomorrow')}>Add Stocks <ArrowUpRight size={18}/></button></article>
-   <article className="dashboard-action-card today-card"><div className="dashboard-card-icon today-icon"><CandlestickChart size={25}/></div><div className="dashboard-card-copy"><span className="eyebrow">TODAY’S SESSION</span><h2>Today’s Stocks</h2><p>Keep track of the stocks planned for today and the results you’ve recorded.</p></div><div className="today-counts"><div><strong>{todayCounts.planned}</strong><span>Planned</span></div><div><strong>{trades.filter(trade=>trade.status==='Closed'&&(trade.exitDate||trade.date)===indiaDate()).length}</strong><span>Completed trades</span></div><div><strong>{todayCounts.pending}</strong><span>Pending</span></div></div><button className="btn subtle dashboard-card-button" onClick={()=>onWatchlistAction('today')}>View Today’s Stocks <ArrowUpRight size={18}/></button></article>
+    <article className="dashboard-action-card today-card"><div className="dashboard-card-icon today-icon"><CandlestickChart size={25}/></div><div className="dashboard-card-copy"><span className="eyebrow">TODAY’S SESSION</span><h2>Today’s Stocks</h2><p>Keep track of the stocks planned for today and the results you’ve recorded.</p></div><div className="today-counts"><div><strong>{todayCounts.planned}</strong><span>Planned</span></div><div><strong>{todayPerformance.totalTrades + todayPerformance.noTrades}</strong><span>Completed</span></div><div><strong>{todayCounts.pending}</strong><span>Pending</span></div></div><button className="btn subtle dashboard-card-button" onClick={()=>onWatchlistAction('today')}>View Today’s Stocks <ArrowUpRight size={18}/></button></article>
   </section>
   <section className="dashboard-holiday-shortcut"><div className="holiday-shortcut-icon"><CalendarOff size={18}/></div><div><b>Market holidays</b><span>Mark exchange holidays so next session planning stays accurate.</span></div><button className="btn subtle" type="button" onClick={onManageHolidays}>Manage holidays <ArrowUpRight size={16}/></button></section>
-  {showPnlBreakdown&&<PnlPerformanceDialog trades={trades} stocks={plannedStocks} loading={historyLoading} onClose={()=>setShowPnlBreakdown(false)}/>}
+  {showPnlBreakdown&&<PnlPerformanceDialog rows={pnlRows} loading={historyLoading} onClose={()=>setShowPnlBreakdown(false)}/>}
  </div>;
 }
-function PnlPerformanceDialog({trades,stocks,loading,onClose}){
+function PnlPerformanceDialog({rows,loading,onClose}){
  const [period,setPeriod]=useState('month'),[anchor,setAnchor]=useState(indiaDate());
- const range=periodRange(period,anchor),summary=rangePerformance(trades,stocks,range);
+ const range=periodRange(period,anchor),summary=rangePerformance(rows,range);
+ const dailyRows=useMemo(()=>rows.filter(row=>row.date>=range.start&&row.date<=range.end).sort((a,b)=>b.date.localeCompare(a.date)||((b.pnl||0)-(a.pnl||0))),[rows,range.start,range.end]);
  const label=period==='month'
   ? new Date(`${anchor}T12:00:00+05:30`).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',month:'long',year:'numeric'})
   : `${displayIndiaDate(range.start)} – ${displayIndiaDate(range.end)}`;
- return <Modal title="P&L performance" subtitle="Review results by week or month. All values include saved trades and recorded stock outcomes." onClose={onClose}>
+ return <Modal title="P&L performance" subtitle="One account view across closed trades, completed watchlist results, Sheets and Options. Pending positions are excluded." onClose={onClose} className="pnl-performance-modal">
   {loading?<div className="pnl-loading-state"><i className="loading-ring"/><span>Loading your complete trading history…</span></div>:<div className="pnl-period-dialog">
    <div className="pnl-period-tabs" role="tablist" aria-label="P&L reporting period"><button type="button" role="tab" aria-selected={period==='week'} className={period==='week'?'active':''} onClick={()=>setPeriod('week')}>Weekly</button><button type="button" role="tab" aria-selected={period==='month'} className={period==='month'?'active':''} onClick={()=>setPeriod('month')}>Monthly</button></div>
    <div className="pnl-period-navigation"><button className="icon-btn" type="button" aria-label="Previous period" onClick={()=>setAnchor(value=>shiftPeriod(period,value,-1))}><ChevronLeft size={18}/></button><b>{label}</b><button className="icon-btn" type="button" aria-label="Next period" onClick={()=>setAnchor(value=>shiftPeriod(period,value,1))}><ChevronRight size={18}/></button></div>
    <div className="pnl-period-metrics"><div><span>Total trades</span><b>{summary.totalTrades}</b></div><div className="positive"><span>Wins</span><b>{summary.wins}</b></div><div className="negative"><span>Losses</span><b>{summary.losses}</b></div><div className="neutral-value"><span>No trade</span><b>{summary.noTrades}</b></div><div><span>Neutral</span><b>{summary.neutral}</b></div><div><span>Win rate</span><b>{summary.winRate.toFixed(1)}%</b></div></div>
    <div className={`pnl-period-net ${summary.net>0?'positive':summary.net<0?'negative':'neutral-value'}`}><span>Net realized P&amp;L</span><strong>{money(summary.net)}</strong></div>
+   <div className="pnl-detail-grid"><section><h3>Period highlights</h3><div><span>Best day</span><b>{summary.bestDay?`${displayIndiaDate(summary.bestDay.date)} · ${money(summary.bestDay.pnl)}`:'—'}</b></div><div><span>Worst day</span><b>{summary.worstDay?`${displayIndiaDate(summary.worstDay.date)} · ${money(summary.worstDay.pnl)}`:'—'}</b></div><div><span>Average realized day</span><b>{money(summary.averageDay)}</b></div><div><span>Best stock</span><b>{summary.bestStock?`${summary.bestStock.symbol} · ${money(summary.bestStock.pnl)}`:'—'}</b></div><div><span>Worst stock</span><b>{summary.worstStock?`${summary.worstStock.symbol} · ${money(summary.worstStock.pnl)}`:'—'}</b></div><div><span>Priced results</span><b>{summary.pricedCount}</b></div></section><section><h3>By source</h3>{summary.sources.map(source=><div key={source.source}><span>{source.source} · {source.count} results</span><b className={source.net>0?'positive':source.net<0?'negative':''}>{money(source.net)}</b></div>)}</section></div>
+   <section className="pnl-day-breakdown"><h3>Results in this period</h3>{dailyRows.length?<div>{dailyRows.map((row,index)=><article key={`${row.source}-${row.symbol}-${row.date}-${index}`}><span><b>{row.name||row.symbol}</b><small>{displayIndiaDate(row.date)} · {row.source} · {row.outcome}</small></span><strong className={row.pnl>0?'positive':row.pnl<0?'negative':''}>{Number.isFinite(row.pnl)?money(row.pnl):'Amount unavailable'}</strong></article>)}</div>:<p>No completed results in this period.</p>}</section>
   </div>}
  </Modal>;
 }

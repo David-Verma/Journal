@@ -1295,3 +1295,103 @@ tbody tr { transition: background-color .14s ease; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Calm cobalt and graphite system: blue is the interface accent, while green
+   remains reserved for positive financial results and successful connections. */
+:root {
+  --green: #7892c7;
+  --green-bg: rgba(120, 146, 199, .13);
+  --profit: #31b487;
+}
+:root[data-record-theme="black"] {
+  --green: #8298ca;
+  --green-bg: rgba(130, 152, 202, .14);
+  --profit: #35b88b;
+}
+.app.light {
+  --green: #5875b7;
+  --green-bg: rgba(88, 117, 183, .1);
+  --profit: #168a66;
+}
+.app.dark { background-image: radial-gradient(ellipse at 86% -12%, rgba(92, 123, 190, .07), transparent 38%); }
+.app.true-dark { background-image: radial-gradient(ellipse at 86% -12%, rgba(92, 123, 190, .045), transparent 38%); }
+.app.light { background-image: radial-gradient(ellipse at 86% -12%, rgba(92, 123, 190, .055), transparent 38%); }
+.brand-mark, .portfolio-logo, .mobile-exit-mark {
+  background: linear-gradient(145deg, #7396ed, #4c6fc8);
+  box-shadow: 0 8px 22px rgba(79, 120, 218, .2), inset 0 1px rgba(255,255,255,.18);
+}
+.btn.primary, .app.light .btn.primary {
+  border-color: #5579d0;
+  background: linear-gradient(135deg, #6689e2, #4a6fc9);
+  box-shadow: 0 7px 18px rgba(79, 120, 218, .2), inset 0 1px rgba(255,255,255,.16);
+}
+.btn.primary:hover:not(:disabled), .app.light .btn.primary:hover:not(:disabled) {
+  border-color: #7898e8;
+  background: linear-gradient(135deg, #7898e8, #587bd4);
+  box-shadow: 0 10px 22px rgba(79, 120, 218, .24);
+}
+.nav-item.active::before, .nav-item.active svg { background-color: var(--blue); color: var(--blue); }
+.options-fields input:focus, .options-fields select:focus,
+.options-underlying-grid input:focus, .options-level-toggles label:has(input:checked) {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 14%, transparent);
+}
+.options-form-icon, .options-contract-icon, .options-section-label > span,
+.options-records-heading .eyebrow, .options-underlying-quote b,
+.options-session-card-date svg, .options-level-toggles input[type="checkbox"] { color: var(--blue-light); accent-color: var(--blue); }
+.options-form-icon, .options-contract-icon, .options-section-label > span {
+  border-color: color-mix(in srgb, var(--blue) 27%, var(--border));
+  background: color-mix(in srgb, var(--blue) 10%, var(--panel));
+}
+.options-underlying-levels {
+  border-color: color-mix(in srgb, var(--blue) 28%, var(--border));
+  background: linear-gradient(145deg, color-mix(in srgb, var(--blue) 5%, var(--panel2)), var(--panel) 70%);
+}
+.options-underlying-grid label:nth-child(2) input,
+.options-underlying-grid label:nth-child(4) input { border-color: var(--border); }
+.options-level-toggles label:has(input:checked), .options-investment {
+  border-color: color-mix(in srgb, var(--blue) 32%, var(--border));
+  background: color-mix(in srgb, var(--blue) 7%, var(--panel));
+}
+.options-form { background: linear-gradient(150deg, color-mix(in srgb, var(--panel) 97%, var(--blue) 3%), var(--panel) 48%); }
+.options-overview article::before, .options-overview article:nth-child(4)::before { background: var(--blue); }
+.options-overview article:hover, .options-record:hover { border-color: color-mix(in srgb, var(--blue) 32%, var(--border)); }
+.interactive-stat:hover { border-color: color-mix(in srgb, var(--blue) 45%, var(--border)); }
+.interactive-stat:focus-visible { outline-color: var(--blue); }
+.stat-action-hint, .next-session-date, .dashboard-card-copy .eyebrow,
+.holiday-next-icon, .holiday-editor-icon { color: var(--blue-light); }
+.positive, .pnl-period-metrics .positive b, .pnl-period-net.positive strong,
+.options-overview .positive b, .options-record-metrics .positive b,
+.calendar-metric.green > b, .calendar-legend-dot.green, .performance-indicator.green,
+.day.performance-green .calendar-day-pnl, .calendar-result-pill.green,
+.outcome-chip.win, .daily-performance-card.green strong,
+.options-result-badge.win, .sheets-result.win, .sheets-result.tp-hit,
+.sheets-count-card.profit strong, .sheets-realized.profit, .sheets-pnl-preview.profit > b,
+.live-market-summary .market-positive b, .live-market-change.up,
+.dashboard-live-table td.up, .market-sparkline.up, .market-detail-price.up span { color: var(--profit) !important; }
+.green-dot, .closed-status, .calendar-legend-dot.green, .performance-indicator.green,
+.options-result-badge.win, .sheets-result.win, .sheets-result.tp-hit { --green: var(--profit); --green-bg: rgba(49, 180, 135, .12); }
+.pnl-detail-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 12px; }
+.pnl-detail-grid > section, .pnl-day-breakdown { min-width: 0; padding: 16px; border: 1px solid var(--border-subtle); border-radius: 13px; background: var(--panel2); }
+.pnl-detail-grid h3, .pnl-day-breakdown h3 { margin: 0 0 11px; font: 750 13px Manrope, Inter, sans-serif; }
+.pnl-detail-grid section > div { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border-subtle); }
+.pnl-detail-grid section > div:first-of-type { border-top: 0; }
+.pnl-detail-grid span { color: var(--muted); font-size: 11px; }
+.pnl-detail-grid b { text-align: right; font-size: 11px; font-variant-numeric: tabular-nums; }
+.pnl-day-breakdown > div { display: grid; max-height: 36dvh; overflow: auto; }
+.pnl-day-breakdown article { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; border-top: 1px solid var(--border-subtle); }
+.pnl-day-breakdown article > span { display: grid; gap: 4px; min-width: 0; }
+.pnl-day-breakdown article b { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.pnl-day-breakdown article small, .pnl-day-breakdown > p { color: var(--muted); font-size: 10px; }
+.pnl-day-breakdown article strong { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; }
+.pnl-performance-modal { width: min(1120px, calc(100vw - 48px)); max-height: calc(100dvh - 48px); }
+.options-fields input::placeholder, .options-fields textarea::placeholder,
+input::placeholder, textarea::placeholder { color: color-mix(in srgb, var(--muted) 72%, transparent); opacity: 1; }
+input:disabled, select:disabled, button:disabled { cursor: not-allowed; }
+.page-loading { display: flex; align-items: center; justify-content: center; gap: 11px; min-height: 220px; color: var(--muted); font-size: 13px; font-weight: 650; }
+.page-loading .loading-ring { position: relative; inset: auto; width: 19px; height: 19px; flex: none; border-top-color: var(--blue); }
+@media (max-width: 700px) {
+  .pnl-performance-modal { width: 100%; max-height: min(92dvh, 900px); }
+  .pnl-detail-grid { grid-template-columns: 1fr; }
+  .pnl-day-breakdown > div { max-height: 30dvh; }
+}

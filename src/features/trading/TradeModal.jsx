@@ -13,8 +13,6 @@ export default function TradeModal({ onClose, onSave, initial, strategies }) {
   const selectedSymbol = useRef(initialValues.symbol || '');
   const [values, setValues] = useState(() => ({
     date: today(),
-    entryTime: indiaTime(),
-    exitTime: '',
     symbol: '',
     tradeType: 'Intraday',
     direction: 'Long',
