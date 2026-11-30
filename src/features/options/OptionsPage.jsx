@@ -8,6 +8,7 @@ import useLiveQuotes from '../../hooks/useLiveQuotes.js';
 import './options.css';
 
 const indiaTime = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+const isWeekend = date => date && [0, 6].includes(new Date(`${date}T12:00:00+05:30`).getUTCDay());
 const emptyForm = () => ({ symbol: '', stockName: '', contractSymbol: '', date: indiaDate(), entryTime: indiaTime(), action: 'Buy', optionType: 'CE', strike: '', expiry: '', expiryTimestamp: '', entry: '', target: '', stopLoss: '', lots: '1', lotSize: '', exit: '', result: 'Pending', charges: '0' });
 const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(Number(value) || 0);
 const quantityFor = item => (Number(item.lots) || 0) * (Number(item.lotSize) || 0);
@@ -84,7 +85,7 @@ export default function OptionsPage() {
     }
     setHistoryPriceLoading(true); setError(''); setNotice('');
     try {
-      const query = new URLSearchParams({ symbol: form.contractSymbol, date: form.date, time: form.entryTime });
+    const query = new URLSearchParams({ symbol: form.contractSymbol, date: form.date, time: form.entryTime, expiry: form.expiry });
       const result = await api(`/fyers/option-history?${query.toString()}`);
       update('entry', String(result.price));
       setNotice(`Loaded the ${result.candleTime} IST one-minute ${result.priceBasis} (${money(result.price)}). You can edit the premium before saving.`);
@@ -185,7 +186,7 @@ export default function OptionsPage() {
       <div className="options-fields">
         <div className="options-section-label"><span>01</span><div><b>Session &amp; instrument</b><small>Choose what you traded and when.</small></div></div>
         <label className="option-symbol-field">Stock / underlying<StockAutocomplete required maxLength="30" value={form.symbol} onChange={event => { update('symbol', event.target.value.toUpperCase()); update('stockName', ''); }} onSelect={stock => { setChain(null); setForm(current => ({ ...current, symbol: stock.symbol, stockName: stock.name, contractSymbol: '', strike: '', expiry: '', expiryTimestamp: '', entry: '', lotSize: stock.lotSize ? String(stock.lotSize) : '' })); loadOptionChain(stock.symbol); }} placeholder="Search stock or index" autoComplete="off"/></label>
-        <label>Trading date<input type="date" required value={form.date} onChange={event => { const date = event.target.value; setForm(current => ({ ...current, date, ...(date !== indiaDate() ? { entry: '' } : {}) })); }}/></label>
+        <label className="option-trading-date">Trading date<input type="date" required value={form.date} onChange={event => { const date = event.target.value; setForm(current => ({ ...current, date, ...(date !== indiaDate() ? { entry: '' } : {}) })); }}/>{isWeekend(form.date) && <small className="option-market-note">NSE is closed on weekends. No option candle exists for this date.</small>}</label>
         <label>Entry time · IST<input type="time" value={form.entryTime} onChange={event => update('entryTime', event.target.value)}/></label>
         <label>Position<select value={form.action} onChange={event => updateAction(event.target.value)}><option>Buy</option><option>Sell</option></select></label>
         <div className="options-section-label"><span>02</span><div><b>Option contract</b><small>Set the expiry, side, and strike.</small></div></div>
@@ -196,7 +197,7 @@ export default function OptionsPage() {
         <div className="options-section-label"><span>03</span><div><b>Position &amp; risk</b><small>Record your size, premium, and planned levels.</small></div></div>
         <label>Buy / sell lots<input type="number" min="1" step="1" required value={form.lots} onChange={event => update('lots', event.target.value)}/></label>
         <label>Lot size · editable<input type="number" min="1" step="1" required value={form.lotSize} onChange={event => update('lotSize', event.target.value)} placeholder="Filled from contract data"/></label>
-        <label className="option-entry-field">Entry premium · editable<input type="number" min="0.01" step="0.01" required value={form.entry} onChange={event => update('entry', event.target.value)} placeholder={form.date === indiaDate() ? (form.action === 'Buy' ? 'Ask premium' : 'Bid premium') : 'Fetch from selected date & time'}/>{form.date === indiaDate() && currentOptionQuote && <LivePrice compact quote={currentOptionQuote}/>}<button type="button" className="option-fetch-premium" disabled={historyPriceLoading || !form.contractSymbol || !form.entryTime} onClick={fetchHistoricalPremium}>{historyPriceLoading ? <><RefreshCw size={13} className="spin"/> Looking up candle…</> : <><CalendarDays size={13}/> Fetch premium at {form.entryTime || 'entry time'} IST</>}</button></label>
+        <label className="option-entry-field">Entry premium · editable<input type="number" min="0.01" step="0.01" required value={form.entry} onChange={event => update('entry', event.target.value)} placeholder={form.date === indiaDate() ? (form.action === 'Buy' ? 'Ask premium' : 'Bid premium') : 'Fetch from selected date & time'}/>{form.date === indiaDate() && currentOptionQuote && <LivePrice compact quote={currentOptionQuote}/>}<button type="button" className={`option-fetch-premium${isWeekend(form.date) ? ' market-closed' : ''}`} disabled={historyPriceLoading || !form.contractSymbol || !form.entryTime || isWeekend(form.date)} onClick={fetchHistoricalPremium}>{historyPriceLoading ? <><RefreshCw size={13} className="spin"/> Looking up candle…</> : isWeekend(form.date) ? <>Market closed · no candle</> : <><CalendarDays size={13}/> Fetch premium at {form.entryTime || 'entry time'} IST</>}</button></label>
         <label>Target premium (TP)<input type="number" min="0" step="0.01" value={form.target} onChange={event => update('target', event.target.value)} placeholder="Optional"/></label>
         <label>Stop premium (SL)<input type="number" min="0" step="0.01" value={form.stopLoss} onChange={event => update('stopLoss', event.target.value)} placeholder="Optional"/></label>
         <div className="options-section-label"><span>04</span><div><b>Exit &amp; result</b><small>Leave pending until the position is closed.</small></div></div>

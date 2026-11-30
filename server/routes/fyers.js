@@ -300,27 +300,47 @@ router.get('/option-history', async (req, res, next) => {
     const symbol = String(req.query.symbol || '').trim().toUpperCase();
     const date = String(req.query.date || '').trim();
     const time = String(req.query.time || '').trim();
+    const expiry = String(req.query.expiry || '').trim();
     if (!/^NSE:[A-Z0-9&_.-]+(?:CE|PE)$/.test(symbol)) return res.status(400).json({ error: 'Select a valid FYERS option contract before looking up its historical premium.' });
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) return res.status(400).json({ error: 'Choose a valid trading date and entry time.' });
     const target = new Date(`${date}T${time}:00+05:30`);
     const dateParts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(target);
     const localDate = `${dateParts.find(part => part.type === 'year')?.value}-${dateParts.find(part => part.type === 'month')?.value}-${dateParts.find(part => part.type === 'day')?.value}`;
     if (Number.isNaN(target.valueOf()) || localDate !== date) return res.status(400).json({ error: 'Choose a valid trading date and entry time.' });
+    const weekday = new Date(`${date}T12:00:00+05:30`).getUTCDay();
+    if (weekday === 0 || weekday === 6) return res.status(422).json({ error: `NSE was closed on ${date} (${weekday === 0 ? 'Sunday' : 'Saturday'}). Choose a trading date or enter the premium manually.` });
+    if (expiry && !/^\d{4}-\d{2}-\d{2}$/.test(expiry)) return res.status(400).json({ error: 'Choose a valid option expiry.' });
     if (target.valueOf() > Date.now()) return res.status(400).json({ error: 'That entry time is in the future. Choose a past market time.' });
     const credentials = await sessionFor(req.user._id);
     if (!credentials) return res.status(401).json({ error: 'Connect FYERS to look up historical option premiums.' });
 
     const targetEpoch = Math.floor(target.valueOf() / 1000);
-    const url = new URL(`${fyersApiBase}/data/history`);
+    const istTodayParts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+    const istToday = `${istTodayParts.find(part => part.type === 'year')?.value}-${istTodayParts.find(part => part.type === 'month')?.value}-${istTodayParts.find(part => part.type === 'day')?.value}`;
+    const expiredContract = Boolean(expiry && expiry < istToday);
+    const url = new URL(expiredContract
+      ? `${fyersApiBase}/data/history/fno/expired/historical-data`
+      : `${fyersApiBase}/data/history`);
     url.searchParams.set('symbol', symbol);
     url.searchParams.set('resolution', '1');
-    url.searchParams.set('date_format', '0');
-    url.searchParams.set('range_from', String(targetEpoch - 240));
-    url.searchParams.set('range_to', String(targetEpoch + 60));
-    const response = await fetch(url, { headers: { Authorization: `${process.env.FYERS_APP_ID}:${credentials.accessToken}` }, signal: AbortSignal.timeout(12000) });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok || body.s === 'error') return res.status(response.status === 401 ? 401 : 502).json({ error: body.message || 'FYERS could not load historical candles for this option contract.' });
+    url.searchParams.set('date_format', expiredContract ? '1' : '0');
+    url.searchParams.set('range_from', expiredContract ? date : String(targetEpoch - 240));
+    url.searchParams.set('range_to', expiredContract ? date : String(targetEpoch + 60));
+    let response;
+    let body;
+    try {
+      response = await fetch(url, { headers: { Authorization: `${process.env.FYERS_APP_ID}:${credentials.accessToken}` }, signal: AbortSignal.timeout(12000) });
+      body = await response.json().catch(() => ({}));
+    } catch (error) {
+      return res.status(502).json({ error: `Could not reach FYERS historical data: ${error.message || 'network request failed'}. You can enter the premium manually.` });
+    }
+    if (!response.ok || body.s === 'error') {
+      const status = response.status === 401 ? 401 : response.status === 429 ? 429 : 502;
+      const code = body.code ? ` (FYERS ${body.code})` : '';
+      return res.status(status).json({ error: `${body.message || 'FYERS could not load historical candles for this option contract.'}${code}` });
+    }
     const candles = Array.isArray(body.candles) ? body.candles : [];
+    if (body.s === 'no_data') return res.status(404).json({ error: 'FYERS has no historical candles for this option contract and trading date. Confirm the date was an NSE trading session, or enter the premium manually.' });
     const requestedMinute = Math.floor(targetEpoch / 60) * 60;
     const exactMinute = candles.find(item => Array.isArray(item) && Number(item[0]) === requestedMinute);
     const completedMinute = candles
@@ -335,7 +355,7 @@ router.get('/option-history', async (req, res, next) => {
     const candleDate = new Date(priceTimestamp * 1000);
     const candleTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(candleDate);
     res.set('Cache-Control', 'private, max-age=60');
-    res.json({ symbol, date, requestedTime: time, candleTime, priceBasis: exactMinute ? 'minute open' : 'previous minute close', resolution: '1 minute', price, open: Number(candle[1]), high: Number(candle[2]), low: Number(candle[3]), close: Number(candle[4]), volume: Number(candle[5]) || 0, asOf: new Date().toISOString() });
+    res.json({ symbol, date, requestedTime: time, candleTime, priceBasis: exactMinute ? 'minute open' : 'previous minute close', resolution: '1 minute', source: expiredContract ? 'expired F&O candles' : 'active-contract candles', price, open: Number(candle[1]), high: Number(candle[2]), low: Number(candle[3]), close: Number(candle[4]), volume: Number(candle[5]) || 0, asOf: new Date().toISOString() });
   } catch (error) { next(error); }
 });
 
