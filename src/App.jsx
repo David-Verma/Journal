@@ -50,30 +50,31 @@ function performanceRows(trades = [], stocks = [], sheets = [], options = []) {
   const rows = [];
   const closedTrades = trades.filter(trade => trade.status === 'Closed');
   for (const trade of closedTrades) {
-     if (trade.recordedOutcome === 'No Trade') { rows.push({ date: trade.exitDate || trade.date, symbol: trade.symbol, name: trade.stockName || trade.symbol, source: 'Stock', pnl: 0, outcome: 'No Trade', entry: trade.entry, exit: trade.exit, quantity: trade.quantity, direction: directionLabel(trade) }); continue; }
+     if (trade.recordedOutcome === 'No Trade') { rows.push({ date: trade.exitDate || trade.date, symbol: trade.symbol, name: trade.stockName || trade.symbol, source: 'Stock', pnl: 0, gross: 0, charges: 0, outcome: 'No Trade', entry: trade.entry, exit: trade.exit, quantity: trade.quantity, direction: directionLabel(trade) }); continue; }
     const hasPrices = Number(trade.entry) > 0 && Number(trade.exit) > 0 && Number(trade.quantity) > 0;
     const value = hasPrices ? pnl(trade) : null;
-     rows.push({ date: trade.exitDate || trade.date, symbol: trade.symbol, name: trade.stockName || trade.symbol, source: 'Stock', pnl: value, outcome: value === null ? (trade.recordedOutcome || 'Unpriced') : value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: trade.entry, exit: trade.exit, quantity: trade.quantity, direction: directionLabel(trade) });
+     rows.push({ date: trade.exitDate || trade.date, symbol: trade.symbol, name: trade.stockName || trade.symbol, source: 'Stock', pnl: value, gross: hasPrices ? grossPnl(trade) : null, charges: Number(trade.charges) || 0, outcome: value === null ? (trade.recordedOutcome || 'Unpriced') : value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: trade.entry, exit: trade.exit, quantity: trade.quantity, direction: directionLabel(trade) });
   }
   for (const stock of stocks) {
     if (!['Win', 'Loss', 'No Trade'].includes(stock.outcome) || closedTrades.some(trade => planMatchesTrade(stock, trade))) continue;
     const value = stock.outcome === 'No Trade' ? 0 : calculateRecordedStockPnl(stock);
-     rows.push({ date: stock.date || stock.tradingDate, symbol: stock.symbol, name: stock.stockName || stock.symbol, source: 'Stock', pnl: value, outcome: stock.outcome === 'No Trade' ? 'No Trade' : value === null ? stock.outcome : value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: stock.entry, exit: stock.exit, quantity: stock.quantity, direction: stock.position || stock.direction });
+     const charges = Number(stock.actualCharges) || 0;
+     rows.push({ date: stock.date || stock.tradingDate, symbol: stock.symbol, name: stock.stockName || stock.symbol, source: 'Stock', pnl: value, gross: value === null ? null : value + charges, charges, outcome: stock.outcome === 'No Trade' ? 'No Trade' : value === null ? stock.outcome : value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: stock.actualEntry || stock.entry, exit: stock.actualExit || stock.exit, quantity: stock.actualQuantity || stock.quantity, direction: stock.position || stock.direction });
   }
   for (const entry of sheets) {
     if (entry.result === 'Pending') continue;
     if (entry.result === 'No Trade') {
-       rows.push({ date: entry.exitDate || entry.date, symbol: entry.symbol, name: entry.symbol, source: 'Sheets', pnl: 0, outcome: 'No Trade', entry: entry.entry, exit: entry.exit, quantity: entry.quantity });
+       rows.push({ date: entry.exitDate || entry.date, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Sheets', pnl: 0, gross: 0, charges: 0, outcome: 'No Trade', entry: entry.entry, exit: entry.exit, quantity: entry.quantity });
       continue;
     }
     const exit = ['TP Hit', 'Win'].includes(entry.result) ? Number(entry.tp) : ['SL Hit', 'Loss'].includes(entry.result) ? Number(entry.sl) : NaN;
     const value = Number.isFinite(exit) && Number(entry.entry) > 0 && Number(entry.quantity) > 0 ? (exit - Number(entry.entry)) * Number(entry.quantity) : null;
-     if (value !== null) rows.push({ date: entry.exitDate || entry.date, symbol: entry.symbol, name: entry.symbol, source: 'Sheets', pnl: value, outcome: value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: entry.entry, exit, quantity: entry.quantity });
+     if (value !== null) rows.push({ date: entry.exitDate || entry.date, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Sheets', pnl: value, gross: value, charges: 0, outcome: value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: entry.entry, exit, quantity: entry.quantity });
   }
   for (const entry of options) {
     if (entry.result === 'Pending') continue;
     if (entry.result === 'No Trade') {
-       rows.push({ date: entry.exitDate || entry.date, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Options', pnl: 0, outcome: 'No Trade', entry: entry.entry, exit: entry.exit, quantity: entry.quantity, contract: `${entry.strike} ${entry.optionType}`, action: entry.action });
+       rows.push({ date: entry.exitDate || entry.date, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Options', pnl: 0, gross: 0, charges: 0, outcome: 'No Trade', entry: entry.entry, exit: entry.exit, quantity: entry.quantity, contract: `${entry.strike} ${entry.optionType}`, action: entry.action });
       continue;
     }
     const exit = Number(entry.exit) || (entry.result === 'TP Hit' ? Number(entry.target) : entry.result === 'SL Hit' ? Number(entry.stopLoss) : 0);
@@ -81,7 +82,7 @@ function performanceRows(trades = [], stocks = [], sheets = [], options = []) {
     if (!(exit > 0 && Number(entry.entry) > 0 && quantity > 0)) continue;
     const gross = (entry.action === 'Sell' ? Number(entry.entry) - exit : exit - Number(entry.entry)) * quantity;
     const value = gross - (Number(entry.charges) || 0);
-     rows.push({ date: entry.exitDate || entry.date, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Options', pnl: value, outcome: value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: entry.entry, exit, quantity, contract: `${entry.strike} ${entry.optionType}`, action: entry.action });
+     rows.push({ date: entry.exitDate || entry.date, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Options', pnl: value, gross, charges: Number(entry.charges) || 0, outcome: value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: entry.entry, exit, quantity, contract: `${entry.strike} ${entry.optionType}`, action: entry.action });
   }
   return rows.filter(row => row.date);
 }
@@ -600,6 +601,8 @@ function CalendarPage({ db, month, setMonth, basic }) {
   const [selected, setSelected] = useState(today());
   const [weekStart, setWeekStart] = useState(() => weekStartForDate(today()));
   const [serverWatchlists, setServerWatchlists] = useState([]);
+  const [calendarSheets, setCalendarSheets] = useState([]);
+  const [calendarOptions, setCalendarOptions] = useState([]);
   const [watchlistsLoading, setWatchlistsLoading] = useState(true);
   const [watchlistsError, setWatchlistsError] = useState('');
   const now = today();
@@ -611,25 +614,32 @@ function CalendarPage({ db, month, setMonth, basic }) {
 
   useEffect(() => {
     let active = true;
-    const loadWatchlists = () => {
+    const loadCalendarData = async () => {
       setWatchlistsLoading(true);
       setWatchlistsError('');
-      api('/watchlist-backup')
-        .then(result => {
-          if (active) setServerWatchlists(result.watchlists || []);
-        })
-        .catch(error => {
-          if (active) setWatchlistsError(error instanceof Error ? error.message : 'Could not load dated stock results.');
-        })
-        .finally(() => {
-          if (active) setWatchlistsLoading(false);
-        });
+      const [watchlistsResult, sheetsResult, optionsResult] = await Promise.allSettled([
+        api('/watchlist-backup'), api('/sheets'), api('/options')
+      ]);
+      if (!active) return;
+      const issues = [];
+      if (watchlistsResult.status === 'fulfilled') setServerWatchlists(watchlistsResult.value.watchlists || []);
+      else issues.push('stock plans');
+      if (sheetsResult.status === 'fulfilled') setCalendarSheets(sheetsResult.value.entries || []);
+      else issues.push('Sheets');
+      if (optionsResult.status === 'fulfilled') setCalendarOptions(optionsResult.value.entries || []);
+      else issues.push('Options');
+      setWatchlistsError(issues.length ? `Could not load ${issues.join(', ')}. Calendar P&L may be incomplete.` : '');
+      setWatchlistsLoading(false);
     };
-    loadWatchlists();
-    window.addEventListener('record:watchlists-refresh', loadWatchlists);
+    loadCalendarData();
+    window.addEventListener('record:watchlists-refresh', loadCalendarData);
+    window.addEventListener('record:change-saved', loadCalendarData);
+    window.addEventListener('record:options-refresh', loadCalendarData);
     return () => {
       active = false;
-      window.removeEventListener('record:watchlists-refresh', loadWatchlists);
+      window.removeEventListener('record:watchlists-refresh', loadCalendarData);
+      window.removeEventListener('record:change-saved', loadCalendarData);
+      window.removeEventListener('record:options-refresh', loadCalendarData);
     };
   }, []);
 
@@ -660,11 +670,46 @@ function CalendarPage({ db, month, setMonth, basic }) {
   }, [db.watchlists, serverWatchlists]);
 
   const trades = db.trades || [];
-  const getDay = date => calculateDailyPerformance(date, {
-    trades,
-    plannedStocks: plannedStocks.filter(stock => (stock.date || stock.tradingDate) === date),
-    today: now
-  });
+  const sitePerformanceRows = useMemo(
+    () => performanceRows(trades, plannedStocks, calendarSheets, calendarOptions),
+    [trades, plannedStocks, calendarSheets, calendarOptions]
+  );
+  const getDay = date => {
+    const day = calculateDailyPerformance(date, {
+      trades,
+      plannedStocks: plannedStocks.filter(stock => (stock.date || stock.tradingDate) === date),
+      today: now
+    });
+    if (day.future) return day;
+    const extraRows = sitePerformanceRows.filter(row => row.date === date && row.source !== 'Stock');
+    if (!extraRows.length) return day;
+    const pricedRows = extraRows.filter(row => Number.isFinite(Number(row.pnl)) && row.outcome !== 'No Trade');
+    const extraWins = extraRows.filter(row => row.outcome === 'Win').length;
+    const extraLosses = extraRows.filter(row => row.outcome === 'Loss').length;
+    const extraNoTrades = extraRows.filter(row => row.outcome === 'No Trade').length;
+    const extraNeutral = extraRows.filter(row => row.outcome === 'Neutral').length;
+    const netPnl = day.netPnl + pricedRows.reduce((sum, row) => sum + Number(row.pnl), 0);
+    const grossProfit = day.grossProfit + pricedRows.reduce((sum, row) => sum + Math.max(0, Number(row.gross ?? row.pnl)), 0);
+    const grossLoss = day.grossLoss + pricedRows.reduce((sum, row) => sum + Math.max(0, -Number(row.gross ?? row.pnl)), 0);
+    const charges = day.charges + pricedRows.reduce((sum, row) => sum + (Number(row.charges) || 0), 0);
+    const wins = day.wins + extraWins;
+    const losses = day.losses + extraLosses;
+    const noTrades = day.noTrades + extraNoTrades;
+    const pnlAvailable = day.pnlAvailable || pricedRows.length > 0;
+    const result = pnlAvailable ? netPnl > 0 ? 'green' : netPnl < 0 ? 'red' : 'neutral'
+      : wins || losses ? wins > losses ? 'green' : losses > wins ? 'red' : 'neutral'
+        : noTrades ? 'no-trade' : 'empty';
+    return {
+      ...day,
+      additionalRows: extraRows,
+      wins, losses, noTrades, neutral: (day.neutral || 0) + extraNeutral,
+      tradesTaken: day.tradesTaken + extraRows.length,
+      grossProfit, grossLoss, charges, netPnl, pnlAvailable,
+      hasActivity: day.hasActivity || extraRows.length > 0,
+      hasRecordedResult: day.hasRecordedResult || extraRows.length > 0,
+      result
+    };
+  };
   const monthlyDays = Array.from({ length: daysInMonth }, (_, index) => {
     const date = `${month}-${String(index + 1).padStart(2, '0')}`;
     return getDay(date);
@@ -789,7 +834,7 @@ function CalendarPage({ db, month, setMonth, basic }) {
           <CalendarMetric label="Trades taken" value={selectedDay.tradesTaken}/>
           <CalendarMetric label="Wins" value={selectedDay.wins} tone="green"/>
           <CalendarMetric label="Losses" value={selectedDay.losses} tone="red"/>
-          <CalendarMetric label="No-trade stocks" value={selectedDay.noTrades}/>
+          <CalendarMetric label={selectedDay.additionalRows?.length ? 'No-trade records' : 'No-trade stocks'} value={selectedDay.noTrades}/>
           {!basic && <>
             <CalendarMetric label="Win rate" value={`${selectedDay.wins + selectedDay.losses ? (selectedDay.wins / (selectedDay.wins + selectedDay.losses) * 100).toFixed(1) : '0.0'}%`}/>
             <CalendarMetric label="Gross profit" value={selectedDay.pnlAvailable ? money(selectedDay.grossProfit) : '—'} tone="green"/>
@@ -820,6 +865,24 @@ function CalendarPage({ db, month, setMonth, basic }) {
             <div className="calendar-stock-details"><CalendarTradeDetail trade={trade}/></div>
           </details>)}
         </div> : <p className="muted">{selectedDay.future ? 'Future dates do not show performance results.' : 'No stocks or trade records for this date.'}</p>}
+        {selectedDay.additionalRows?.length > 0 && <>
+          <h4 className="section-label">SHEETS &amp; OPTIONS ({selectedDay.additionalRows.length})</h4>
+          <div className="calendar-record-list">
+            {selectedDay.additionalRows.map((record, index) => <details className="calendar-stock-record calendar-source-record" key={`${record.source}-${record.symbol}-${index}`}>
+              <summary>
+                <b>{record.symbol || record.name || record.source}</b>
+                <span>{record.outcome}</span>
+                <small>{record.source}{record.contract ? ` · ${record.contract}` : ''}</small>
+                <strong className={Number(record.pnl) > 0 ? 'positive' : Number(record.pnl) < 0 ? 'negative' : ''}>{record.pnl === null || record.pnl === undefined ? 'P&L unavailable' : money(record.pnl)}</strong>
+              </summary>
+              <div className="calendar-stock-details">
+                <span>{record.name || record.symbol} · {record.source}{record.action ? ` · ${record.action}` : ''}</span>
+                <span>Entry {record.entry ? money(record.entry) : '—'} · Exit {record.exit ? money(record.exit) : '—'} · Quantity {record.quantity || '—'}</span>
+                {Number(record.charges) > 0 && <span>Charges {money(record.charges)} · Net P&amp;L {record.pnl === null || record.pnl === undefined ? '—' : money(record.pnl)}</span>}
+              </div>
+            </details>)}
+          </div>
+        </>}
       </section>
     </div>
     {!basic && <section className="panel calendar-week-summary">

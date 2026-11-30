@@ -431,6 +431,10 @@ footer span { padding: 0 6px; color: var(--border); }
 .calendar-stock-record summary > b { font-size: 12px; } .calendar-stock-record summary > span { margin-left: auto; color: var(--subtle); font-size: 10px; } .calendar-stock-record summary > small { color: var(--muted); font-size: 10px; }
 .calendar-stock-details { display: grid; gap: 7px; border-top: 1px solid var(--border-subtle); padding: 10px 11px; color: var(--muted); font-size: 10px; line-height: 1.5; }
 .calendar-stock-details p { margin: 0; white-space: pre-wrap; }
+.calendar-source-record summary { display: grid; grid-template-columns: minmax(90px, 1fr) auto auto auto; }
+.calendar-source-record summary > span { margin-left: 0; }
+.calendar-source-record summary > strong { min-width: 92px; text-align: right; font-size: 12px; }
+.calendar-source-record .calendar-stock-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .calendar-trade-detail { display: grid; gap: 4px; border: 1px solid var(--border-subtle); border-radius: 8px; padding: 8px; background: var(--panel); }
 .calendar-trade-detail > b { color: var(--text); font-size: 11px; } .calendar-trade-detail > span, .calendar-trade-detail > small { color: var(--muted); font-size: 10px; }
 .calendar-week-summary { display: grid; gap: 12px; margin-top: 20px; }
@@ -521,6 +525,10 @@ footer span { padding: 0 6px; color: var(--border); }
   .calendar-daily-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .selected-day-panel { padding: 14px; }
   .calendar-stock-record summary > small { max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .calendar-source-record summary { grid-template-columns: minmax(0, 1fr) auto; }
+  .calendar-source-record summary > small { grid-column: 1; grid-row: 2; max-width: 100%; }
+  .calendar-source-record summary > strong { grid-column: 2; grid-row: 1 / span 2; }
+  .calendar-source-record .calendar-stock-details { grid-template-columns: 1fr; }
   .modal { padding: 16px; }
   .modal-actions { flex-direction: column-reverse; }
   .modal-actions .btn { width: 100%; }
