@@ -359,6 +359,72 @@ router.get('/option-history', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.get('/option-target-premium', async (req, res, next) => {
+  try {
+    if (!configured()) return res.status(503).json({ error: 'FYERS is not configured on the server.' });
+    const underlying = String(req.query.underlying || '').trim().toUpperCase();
+    const option = String(req.query.option || '').trim().toUpperCase();
+    const date = String(req.query.date || '').trim();
+    const time = String(req.query.time || '').trim();
+    const expiry = String(req.query.expiry || '').trim();
+    const level = Number(req.query.level);
+    if (!fyersSymbol(underlying)) return res.status(400).json({ error: 'Choose a valid underlying stock or index.' });
+    if (!/^NSE:[A-Z0-9&_.-]+(?:CE|PE)$/.test(option)) return res.status(400).json({ error: 'Select a valid option contract first.' });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time) || !(level > 0)) return res.status(400).json({ error: 'Enter a valid trading date, entry time, and underlying target price.' });
+    if (expiry && !/^\d{4}-\d{2}-\d{2}$/.test(expiry)) return res.status(400).json({ error: 'Choose a valid option expiry.' });
+    const entry = new Date(`${date}T${time}:00+05:30`);
+    if (Number.isNaN(entry.valueOf()) || istDateKey(entry) !== date) return res.status(400).json({ error: 'Choose a valid trading date and entry time.' });
+    const today = istDateKey(Date.now());
+    if (date >= today) return res.status(400).json({ error: 'Historical target premium lookup is for completed trading sessions. For today, use the live estimate.' });
+    const weekday = new Date(`${date}T12:00:00+05:30`).getUTCDay();
+    if (weekday === 0 || weekday === 6) return res.status(422).json({ error: 'NSE was closed on this date. Choose a trading day.' });
+    const credentials = await sessionFor(req.user._id);
+    if (!credentials) return res.status(401).json({ error: 'Connect FYERS to look up historical premiums.' });
+
+    const sessionEnd = new Date(`${date}T15:30:00+05:30`).valueOf();
+    if (entry.valueOf() >= sessionEnd) return res.status(404).json({ error: 'The entry time is at or after market close; no later target candle can be searched.' });
+    const startEpoch = Math.floor(entry.valueOf() / 60000) * 60;
+    const endEpoch = Math.floor(sessionEnd / 1000);
+    const expiredContract = Boolean(expiry && expiry < today);
+    const underlyingSymbol = indexSymbols[underlying] || fyersSymbol(underlying);
+
+    async function getCandles(symbol, isExpiredOption = false) {
+      const url = new URL(isExpiredOption
+        ? `${fyersApiBase}/data/history/fno/expired/historical-data`
+        : `${fyersApiBase}/data/history`);
+      url.searchParams.set('symbol', symbol);
+      url.searchParams.set('resolution', '1');
+      url.searchParams.set('date_format', isExpiredOption ? '1' : '0');
+      url.searchParams.set('range_from', isExpiredOption ? date : String(startEpoch));
+      url.searchParams.set('range_to', isExpiredOption ? date : String(endEpoch));
+      const response = await fetch(url, { headers: { Authorization: `${process.env.FYERS_APP_ID}:${credentials.accessToken}` }, signal: AbortSignal.timeout(15000) });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || body.s === 'error') {
+        const error = new Error(body.message || `FYERS could not load historical candles for ${symbol}.`);
+        error.status = response.status === 401 ? 401 : response.status === 429 ? 429 : 502;
+        throw error;
+      }
+      return Array.isArray(body.candles) ? body.candles : [];
+    }
+
+    const [underlyingCandles, optionCandles] = await Promise.all([
+      getCandles(underlyingSymbol),
+      getCandles(option, expiredContract)
+    ]);
+    const firstTouch = underlyingCandles
+      .filter(candle => Array.isArray(candle) && Number(candle[0]) >= startEpoch && Number(candle[0]) <= endEpoch && Number(candle[3]) <= level && Number(candle[2]) >= level)
+      .sort((a, b) => Number(a[0]) - Number(b[0]))[0];
+    if (!firstTouch) return res.status(404).json({ error: `The underlying did not trade through ${level} after ${time} IST on ${date}.` });
+    const timestamp = Number(firstTouch[0]);
+    const optionCandle = optionCandles.find(candle => Array.isArray(candle) && Number(candle[0]) === timestamp);
+    const premium = Number(optionCandle?.[4]);
+    if (!optionCandle || !(premium > 0)) return res.status(404).json({ error: 'The underlying touched this level, but FYERS has no matching one-minute candle for the selected option. Enter its premium manually.' });
+    const candleTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(timestamp * 1000));
+    res.set('Cache-Control', 'private, max-age=60');
+    res.json({ underlying, option, date, level, candleTime, priceBasis: 'matching one-minute option close', premium, underlyingCandle: { open: Number(firstTouch[1]), high: Number(firstTouch[2]), low: Number(firstTouch[3]), close: Number(firstTouch[4]) }, optionCandle: { open: Number(optionCandle[1]), high: Number(optionCandle[2]), low: Number(optionCandle[3]), close: premium }, asOf: new Date().toISOString() });
+  } catch (error) { next(error); }
+});
+
 router.get('/quotes', async (req, res, next) => {
   try {
     if (!configured()) return res.status(503).json({ error: 'FYERS is not configured on the server.' });

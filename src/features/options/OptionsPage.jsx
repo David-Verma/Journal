@@ -9,6 +9,7 @@ import './options.css';
 
 const indiaTime = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
 const isWeekend = date => date && [0, 6].includes(new Date(`${date}T12:00:00+05:30`).getUTCDay());
+const isOutsideMarketHours = time => Boolean(time && (time < '09:15' || time >= '15:30'));
 const emptyForm = () => ({ symbol: '', stockName: '', contractSymbol: '', date: indiaDate(), entryTime: indiaTime(), action: 'Buy', optionType: 'CE', strike: '', expiry: '', expiryTimestamp: '', entry: '', target: '', stopLoss: '', underlyingTarget: '', underlyingStopLoss: '', lots: '1', lotSize: '', exit: '', result: 'Pending', charges: '0' });
 const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(Number(value) || 0);
 const quantityFor = item => (Number(item.lots) || 0) * (Number(item.lotSize) || 0);
@@ -52,6 +53,9 @@ export default function OptionsPage() {
   const [chainAsOf, setChainAsOf] = useState('');
   const [historyPriceLoading, setHistoryPriceLoading] = useState(false);
   const chainRequest = React.useRef(0);
+  const targetRequest = React.useRef({ target: 0, stopLoss: 0 });
+  const [targetPremiumLoading, setTargetPremiumLoading] = useState({ target: false, stopLoss: false });
+  const [targetPremiumTimes, setTargetPremiumTimes] = useState({ target: '', stopLoss: '' });
 
   async function loadEntries() {
     setError('');
@@ -134,14 +138,59 @@ export default function OptionsPage() {
   const referenceOptionPremium = currentOptionQuote?.price || currentContract?.ltp || 0;
   const isLiveSession = form.date === indiaDate();
 
+  async function fetchHistoricalTargetPremium(levelField, premiumField, levelValue = form[levelField], contractSymbol = form.contractSymbol) {
+    if (!levelValue || isLiveSession || !contractSymbol || !form.symbol || !form.entryTime) return;
+    const requestId = ++targetRequest.current[premiumField];
+    const requestedLevel = String(levelValue);
+    setTargetPremiumLoading(current => ({ ...current, [premiumField]: true }));
+    setError('');
+    try {
+      const query = new URLSearchParams({ underlying: form.symbol, option: contractSymbol, date: form.date, time: form.entryTime, expiry: form.expiry, level: requestedLevel });
+      const result = await api(`/fyers/option-target-premium?${query.toString()}`);
+      if (requestId !== targetRequest.current[premiumField]) return;
+      setForm(current => current[levelField] === requestedLevel && current.contractSymbol === contractSymbol && current.date === form.date && current.entryTime === form.entryTime && current.symbol === form.symbol ? { ...current, [premiumField]: String(result.premium) } : current);
+      setTargetPremiumTimes(current => ({ ...current, [premiumField]: result.candleTime }));
+      setNotice(`Matched ${money(result.premium)} option premium at ${result.candleTime} IST, when the underlying first traded through ${requestedLevel}. You can edit it.`);
+    } catch (lookupError) {
+      if (requestId === targetRequest.current[premiumField]) setError(lookupError instanceof Error ? lookupError.message : 'Could not find a matching historical option premium. You can enter it manually.');
+    } finally {
+      if (requestId === targetRequest.current[premiumField]) setTargetPremiumLoading(current => ({ ...current, [premiumField]: false }));
+    }
+  }
+
+  useEffect(() => {
+    if (isLiveSession || !form.contractSymbol || !form.entryTime || !form.date) return undefined;
+    const timer = window.setTimeout(() => {
+      if (form.underlyingTarget) fetchHistoricalTargetPremium('underlyingTarget', 'target');
+      if (form.underlyingStopLoss) fetchHistoricalTargetPremium('underlyingStopLoss', 'stopLoss');
+    }, 650);
+    return () => {
+      window.clearTimeout(timer);
+      targetRequest.current.target += 1;
+      targetRequest.current.stopLoss += 1;
+      setTargetPremiumLoading({ target: false, stopLoss: false });
+    };
+  }, [form.underlyingTarget, form.underlyingStopLoss, form.contractSymbol, form.symbol, form.date, form.entryTime, form.expiry, isLiveSession]);
+
   function updateUnderlyingTarget(field, premiumField, value) {
     const estimate = isLiveSession && currentContract ? estimatedOptionPremium(value, underlyingPrice, referenceOptionPremium, currentContract.greeks) : null;
-    setForm(current => ({ ...current, [field]: value, [premiumField]: estimate !== null ? String(estimate) : value === '' ? '' : current[premiumField] }));
+    setTargetPremiumTimes(current => ({ ...current, [premiumField]: '' }));
+    setForm(current => ({ ...current, [field]: value, [premiumField]: estimate !== null ? String(estimate) : value === '' || !isLiveSession ? '' : current[premiumField] }));
+  }
+
+  function refreshTargetPremiums() {
+    if (isLiveSession) {
+      setForm(current => ({ ...current, target: current.underlyingTarget ? String(estimatedOptionPremium(current.underlyingTarget, underlyingPrice, referenceOptionPremium, currentContract?.greeks) ?? current.target) : current.target, stopLoss: current.underlyingStopLoss ? String(estimatedOptionPremium(current.underlyingStopLoss, underlyingPrice, referenceOptionPremium, currentContract?.greeks) ?? current.stopLoss) : current.stopLoss }));
+      return;
+    }
+    if (form.underlyingTarget) fetchHistoricalTargetPremium('underlyingTarget', 'target');
+    if (form.underlyingStopLoss) fetchHistoricalTargetPremium('underlyingStopLoss', 'stopLoss');
   }
 
   function update(key, value) { setForm(current => ({ ...current, [key]: value })); }
   function chooseOption(contract) {
     if (!contract) { setForm(current => ({ ...current, contractSymbol: '', strike: '', entry: '', lotSize: '' })); return; }
+    setTargetPremiumTimes({ target: '', stopLoss: '' });
     const quoteEntry = form.date === indiaDate() ? (form.action === 'Buy' ? (contract.ask || contract.ltp) : (contract.bid || contract.ltp)) : 0;
     const spot = underlyingPrice || chain?.underlyingQuote || 0;
     const premium = quoteEntry || contract.ltp;
@@ -161,6 +210,7 @@ export default function OptionsPage() {
   function editEntry(item) {
     setEditingId(item._id);
     setChain(null);
+    setTargetPremiumTimes({ target: '', stopLoss: '' });
     setForm({ symbol: item.symbol, stockName: item.stockName || '', contractSymbol: item.contractSymbol || '', date: item.date, entryTime: item.entryTime || '', action: item.action, optionType: item.optionType, strike: String(item.strike), expiry: item.expiry || '', expiryTimestamp: item.expiryTimestamp || '', entry: String(item.entry), target: item.target ? String(item.target) : '', stopLoss: item.stopLoss ? String(item.stopLoss) : '', underlyingTarget: item.underlyingTarget ? String(item.underlyingTarget) : '', underlyingStopLoss: item.underlyingStopLoss ? String(item.underlyingStopLoss) : '', lots: String(item.lots), lotSize: String(item.lotSize), exit: item.exit ? String(item.exit) : '', result: item.result, charges: String(item.charges || 0) });
     if (item.contractSymbol) loadOptionChain(item.symbol, item.expiryTimestamp || '', true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -176,7 +226,7 @@ export default function OptionsPage() {
     try {
       const result = await api(editingId ? `/options/${editingId}` : '/options', { method: editingId ? 'PUT' : 'POST', body: JSON.stringify(payload) });
       setEntries(current => (editingId ? current.map(item => item._id === editingId ? result.entry : item) : [result.entry, ...current]).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)));
-      setForm(emptyForm()); setEditingId(''); setNotice(editingId ? 'Option record updated.' : 'Option trade recorded.');
+      setForm(emptyForm()); setEditingId(''); setTargetPremiumTimes({ target: '', stopLoss: '' }); setNotice(editingId ? 'Option record updated.' : 'Option trade recorded.');
     } catch (saveError) { setError(saveError instanceof Error ? saveError.message : 'Could not save this option trade.'); }
     finally { setSaving(false); }
   }
@@ -208,25 +258,25 @@ export default function OptionsPage() {
       <div className="options-form-heading"><div><span className="options-form-icon"><Activity size={18}/></span><div><h2>{editingId ? 'Edit option trade' : 'Record an option trade'}</h2><p>Keep option records here, separate from your stock plans and trade history.</p></div></div>{editingId && <button type="button" className="icon-btn" onClick={() => { setEditingId(''); setForm(emptyForm()); }} aria-label="Cancel edit"><X size={17}/></button>}</div>
       <div className="options-fields">
         <div className="options-section-label"><span>01</span><div><b>Session &amp; instrument</b><small>Choose what you traded and when.</small></div></div>
-        <label className="option-symbol-field">Stock / underlying<StockAutocomplete required maxLength="30" value={form.symbol} onChange={event => { update('symbol', event.target.value.toUpperCase()); update('stockName', ''); }} onSelect={stock => { setChain(null); setForm(current => ({ ...current, symbol: stock.symbol, stockName: stock.name, contractSymbol: '', strike: '', expiry: '', expiryTimestamp: '', entry: '', target: '', stopLoss: '', underlyingTarget: '', underlyingStopLoss: '', lotSize: stock.lotSize ? String(stock.lotSize) : '' })); loadOptionChain(stock.symbol); }} placeholder="Search stock or index" autoComplete="off"/></label>
-        <label className="option-trading-date">Trading date<input type="date" required value={form.date} onChange={event => { const date = event.target.value; setForm(current => ({ ...current, date, entry: '', target: '', stopLoss: '' })); }}/>{isWeekend(form.date) && <small className="option-market-note">NSE is closed on weekends. No option candle exists for this date.</small>}</label>
-        <label>Entry time · IST<input type="time" value={form.entryTime} onChange={event => update('entryTime', event.target.value)}/></label>
+        <label className="option-symbol-field">Stock / underlying<StockAutocomplete required maxLength="30" value={form.symbol} onChange={event => { update('symbol', event.target.value.toUpperCase()); update('stockName', ''); }} onSelect={stock => { setChain(null); setTargetPremiumTimes({ target: '', stopLoss: '' }); setForm(current => ({ ...current, symbol: stock.symbol, stockName: stock.name, contractSymbol: '', strike: '', expiry: '', expiryTimestamp: '', entry: '', target: '', stopLoss: '', underlyingTarget: '', underlyingStopLoss: '', lotSize: stock.lotSize ? String(stock.lotSize) : '' })); loadOptionChain(stock.symbol); }} placeholder="Search stock or index" autoComplete="off"/></label>
+        <label className="option-trading-date">Trading date<input type="date" required value={form.date} onChange={event => { const date = event.target.value; setTargetPremiumTimes({ target: '', stopLoss: '' }); setForm(current => ({ ...current, date, entry: '', target: '', stopLoss: '' })); }}/>{isWeekend(form.date) && <small className="option-market-note">NSE is closed on weekends. No option candle exists for this date.</small>}</label>
+        <label>Entry time · IST<input type="time" value={form.entryTime} onChange={event => update('entryTime', event.target.value)}/>{isOutsideMarketHours(form.entryTime) && <small className="option-market-note">Choose an NSE session time from 09:15 to 15:29 for historical lookups.</small>}</label>
         <label>Position<select value={form.action} onChange={event => updateAction(event.target.value)}><option>Buy</option><option>Sell</option></select></label>
         <div className="options-section-label"><span>02</span><div><b>Option contract</b><small>Set the expiry, side, and strike.</small></div></div>
-        <label>Option side<select value={form.optionType} onChange={event => setForm(current => ({ ...current, optionType: event.target.value, contractSymbol: '', strike: '', entry: '', target: '', stopLoss: '' }))}><option>CE</option><option>PE</option></select></label>
+        <label>Option side<select value={form.optionType} onChange={event => { setTargetPremiumTimes({ target: '', stopLoss: '' }); setForm(current => ({ ...current, optionType: event.target.value, contractSymbol: '', strike: '', entry: '', target: '', stopLoss: '' })); }}><option>CE</option><option>PE</option></select></label>
         {chain?.expiries?.length ? <label>Expiry<select disabled={chainLoading} value={form.expiryTimestamp} onChange={event => loadOptionChain(form.symbol, event.target.value)}>{chain.expiries.map(expiry => <option key={expiry.timestamp} value={expiry.timestamp}>{expiry.label}{expiry.timestamp === chain.expiries[0]?.timestamp ? ' · nearest' : ''}</option>)}</select></label> : <label>Expiry date<input type="date" value={form.expiry} onChange={event => { update('expiry', event.target.value); update('expiryTimestamp', ''); }}/></label>}
         <label className="option-contract-field">Option contract / strike<select disabled={!chain?.contracts?.length || chainLoading} value={form.contractSymbol} onChange={event => chooseOption(chain?.contracts?.find(contract => contract.symbol === event.target.value))}><option value="">{chainLoading ? 'Loading contracts…' : `Select ${form.optionType} strike`}</option>{(chain?.contracts || []).filter(contract => contract.optionType === form.optionType).map(contract => <option key={contract.symbol} value={contract.symbol}>{contract.strike.toLocaleString('en-IN')} {contract.optionType} · LTP {money(contract.ltp)}{contract.lotSize ? ` · lot ${contract.lotSize}` : ''}</option>)}</select></label>
         <label>Strike price<input type="number" min="0.01" step="0.05" required value={form.strike} onChange={event => setForm(current => ({ ...current, strike: event.target.value, contractSymbol: Number(event.target.value) === Number(currentContract?.strike) ? current.contractSymbol : '' }))} placeholder="Select a contract or enter manually"/></label>
         <div className="options-section-label"><span>03</span><div><b>Position &amp; risk</b><small>Record your size, premium, and planned levels.</small></div></div>
         <section className="options-underlying-levels" aria-label="Underlying target and stop estimates">
-          <div className="options-underlying-heading"><div><b>Underlying price levels</b><small>Enter stock or index prices. RECORD estimates the matching option premiums.</small></div><div className="options-underlying-tools"><span className="options-underlying-quote"><small>{isLiveSession ? `${underlyingQuote?.instrumentType || 'FYERS'} reference` : 'Historical session'}</small><b>{isLiveSession ? (underlyingPrice ? money(underlyingPrice) : 'Waiting for quote') : displayDate(form.date)}</b></span><button type="button" className="text-btn" disabled={!isLiveSession || !currentContract || !underlyingPrice || !referenceOptionPremium} onClick={() => setForm(current => ({ ...current, target: current.underlyingTarget ? String(estimatedOptionPremium(current.underlyingTarget, underlyingPrice, referenceOptionPremium, currentContract?.greeks) ?? current.target) : current.target, stopLoss: current.underlyingStopLoss ? String(estimatedOptionPremium(current.underlyingStopLoss, underlyingPrice, referenceOptionPremium, currentContract?.greeks) ?? current.stopLoss) : current.stopLoss }))}><RefreshCw size={13}/> Refresh</button></div></div>
+          <div className="options-underlying-heading"><div><b>Underlying price levels</b><small>Enter stock or index prices. RECORD finds the matching option premium automatically.</small></div><div className="options-underlying-tools"><span className="options-underlying-quote"><small>{isLiveSession ? `${underlyingQuote?.instrumentType || 'FYERS'} reference` : 'Historical session'}</small><b>{isLiveSession ? (underlyingPrice ? money(underlyingPrice) : 'Waiting for quote') : displayDate(form.date)}</b></span><button type="button" className="text-btn" disabled={!currentContract || (isLiveSession && (!underlyingPrice || !referenceOptionPremium)) || (!isLiveSession && !form.underlyingTarget && !form.underlyingStopLoss)} onClick={refreshTargetPremiums}><RefreshCw size={13}/> {isLiveSession ? 'Refresh estimate' : 'Find premium'}</button></div></div>
           <div className="options-underlying-grid">
             <label>Underlying target · TP<input type="number" min="0.01" step="0.05" value={form.underlyingTarget} onChange={event => updateUnderlyingTarget('underlyingTarget', 'target', event.target.value)} placeholder="Stock / index price"/></label>
-            <label>Estimated option TP · editable<input type="number" min="0" step="0.01" value={form.target} onChange={event => update('target', event.target.value)} placeholder={isLiveSession ? 'Enter underlying TP' : 'Enter historical premium'}/><small className="options-field-hint">{!isLiveSession ? 'Historical premium must be entered manually.' : !currentContract?.greeks || currentContract.greeks.delta === null || currentContract.greeks.delta === undefined ? 'No contract Greeks; enter premium manually.' : 'Estimated from live premium and Greeks.'}</small></label>
+            <label>Option TP premium · editable<input type="number" min="0" step="0.01" value={form.target} onChange={event => update('target', event.target.value)} placeholder={isLiveSession ? 'Auto-estimated from TP' : 'Auto-fetch after entering TP'}/><small className="options-field-hint">{targetPremiumLoading.target ? 'Finding the matching one-minute option candle…' : targetPremiumTimes.target ? `Matched at ${targetPremiumTimes.target} IST; editable.` : !isLiveSession ? 'Searches this day after entry time when you enter a TP.' : !currentContract?.greeks || currentContract.greeks.delta === null || currentContract.greeks.delta === undefined ? 'No contract Greeks; enter premium manually.' : 'Estimated from live premium and Greeks.'}</small></label>
             <label>Underlying stop · SL<input type="number" min="0.01" step="0.05" value={form.underlyingStopLoss} onChange={event => updateUnderlyingTarget('underlyingStopLoss', 'stopLoss', event.target.value)} placeholder="Stock / index price"/></label>
-            <label>Estimated option SL · editable<input type="number" min="0" step="0.01" value={form.stopLoss} onChange={event => update('stopLoss', event.target.value)} placeholder={isLiveSession ? 'Enter underlying SL' : 'Enter historical premium'}/><small className="options-field-hint">{!isLiveSession ? 'Historical premium must be entered manually.' : !currentContract?.greeks || currentContract.greeks.delta === null || currentContract.greeks.delta === undefined ? 'No contract Greeks; enter premium manually.' : 'Estimated from live premium and Greeks.'}</small></label>
+            <label>Option SL premium · editable<input type="number" min="0" step="0.01" value={form.stopLoss} onChange={event => update('stopLoss', event.target.value)} placeholder={isLiveSession ? 'Auto-estimated from SL' : 'Auto-fetch after entering SL'}/><small className="options-field-hint">{targetPremiumLoading.stopLoss ? 'Finding the matching one-minute option candle…' : targetPremiumTimes.stopLoss ? `Matched at ${targetPremiumTimes.stopLoss} IST; editable.` : !isLiveSession ? 'Searches this day after entry time when you enter an SL.' : !currentContract?.greeks || currentContract.greeks.delta === null || currentContract.greeks.delta === undefined ? 'No contract Greeks; enter premium manually.' : 'Estimated from live premium and Greeks.'}</small></label>
           </div>
-          <p className="options-underlying-disclaimer">Estimate uses the current underlying and selected option’s delta/gamma. Volatility and time changes aren’t predicted, so review and edit the premium as needed.</p>
+          <p className="options-underlying-disclaimer">{isLiveSession ? 'Live value is a delta/gamma estimate using the latest quote. Review and edit it as needed.' : 'For a past date, the first one-minute candle where the underlying crossed your level is matched to that option’s close in the same minute. You can edit the fetched premium.'}</p>
         </section>
         <label>Buy / sell lots<input type="number" min="1" step="1" required value={form.lots} onChange={event => update('lots', event.target.value)}/></label>
         <label>Lot size · editable<input type="number" min="1" step="1" required value={form.lotSize} onChange={event => update('lotSize', event.target.value)} placeholder="Filled from contract data"/></label>
