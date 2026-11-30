@@ -26,6 +26,9 @@ const optionEntrySchema = new mongoose.Schema({
   lotSize: { type: Number, required: true, min: 1, validate: Number.isInteger },
   quantity: { type: Number, required: true, min: 1, validate: Number.isInteger },
   investmentAmount: { type: Number, required: true, min: 0.01 },
+  // Broker margin is a separate read-only snapshot, never premium cash flow.
+  marginRequired: { type: Number, min: 0 },
+  availableMargin: { type: Number, min: 0 },
   // Daily option close marks are valuation snapshots only; they never close a trade.
   eodMarks: [{
     date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },

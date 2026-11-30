@@ -60,6 +60,8 @@ export default function SheetsPage() {
   const [sharing, setSharing] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [selectedSheetDate, setSelectedSheetDate] = useState('');
+  const [sheetStatusFilter, setSheetStatusFilter] = useState('All');
   const selectedSymbol = useRef('');
   const autoResultIds = useRef(new Set());
 
@@ -81,6 +83,18 @@ export default function SheetsPage() {
   const pendingCount = useMemo(() => entries.filter(entry => entry.result === 'Pending').length, [entries]);
   const liveQuotes = useLiveQuotes(entries.filter(entry => entry.result === 'Pending').map(entry => entry.symbol));
   const totalPnl = useMemo(() => entries.reduce((sum, entry) => sum + (sheetPnl(entry) ?? 0), 0), [entries]);
+  const sheetSessions = useMemo(() => {
+    const grouped = new Map();
+    for (const entry of entries) {
+      const session = grouped.get(entry.date) || { date: entry.date, count: 0, pending: 0, completed: 0, pnl: 0 };
+      session.count += 1;
+      if (entry.result === 'Pending') session.pending += 1; else session.completed += 1;
+      session.pnl += sheetPnl(entry) ?? 0;
+      grouped.set(entry.date, session);
+    }
+    return [...grouped.values()].sort((a, b) => b.date.localeCompare(a.date));
+  }, [entries]);
+  const visibleEntries = entries.filter(entry => (!selectedSheetDate || entry.date === selectedSheetDate) && (sheetStatusFilter === 'All' || (sheetStatusFilter === 'Pending' ? entry.result === 'Pending' : entry.result !== 'Pending')));
   const previewPnl = sheetPnl({ ...form, entry: Number(form.entry), tp: Number(form.tp), sl: Number(form.sl), quantity: Number(form.quantity) });
 
   function updateForm(key, value) {
@@ -135,7 +149,9 @@ export default function SheetsPage() {
     }
   }
 
-  const updateResult = useCallback(async (entry, result) => {
+  const updateResult = useCallback(async (entry, result, automatic = false) => {
+    if (result === entry.result) return;
+    if (!automatic && !window.confirm(`Change ${entry.symbol} from ${entry.result} to ${result}?`)) return;
     setUpdatingId(entry._id);
     setError(''); setNotice('');
     try {
@@ -165,7 +181,7 @@ export default function SheetsPage() {
           : null;
       if (!reachedResult) continue;
       autoResultIds.current.add(entry._id);
-      updateResult(entry, reachedResult).finally(() => autoResultIds.current.delete(entry._id));
+      updateResult(entry, reachedResult, true).finally(() => autoResultIds.current.delete(entry._id));
     }
   }, [entries, liveQuotes, updateResult]);
 
@@ -244,8 +260,10 @@ export default function SheetsPage() {
 
     <section className="sheets-list-section">
       <div className="sheets-list-heading"><div><h2>All stocks</h2><p>{entries.length} {entries.length === 1 ? 'stock' : 'stocks'} saved</p></div><button className="text-btn" type="button" onClick={loadEntries} disabled={loading}><RefreshCw size={15}/> Refresh</button></div>
+      {!loading && sheetSessions.length > 0 && <div className="sheets-session-picker"><button type="button" className={`sheets-session-card ${!selectedSheetDate ? 'selected' : ''}`} onClick={() => setSelectedSheetDate('')}><b>All dates</b><span>{entries.length} stocks · {pendingCount} pending</span><strong>{money(totalPnl)}</strong></button>{sheetSessions.map(session => <button type="button" key={session.date} className={`sheets-session-card ${selectedSheetDate === session.date ? 'selected' : ''}`} onClick={() => setSelectedSheetDate(session.date)}><b>{displayDate(session.date)}</b><span>{session.count} stocks · {session.pending} pending · {session.completed} completed</span><strong className={session.pnl > 0 ? 'profit' : session.pnl < 0 ? 'loss' : ''}>{money(session.pnl)}</strong></button>)}</div>}
+      {!loading && entries.length > 0 && <div className="sheets-status-tabs" role="group" aria-label="Filter stocks by status">{['All', 'Pending', 'Completed'].map(status => <button type="button" key={status} className={sheetStatusFilter === status ? 'active' : ''} onClick={() => setSheetStatusFilter(status)}>{status}<span>{status === 'All' ? entries.length : status === 'Pending' ? pendingCount : entries.length - pendingCount}</span></button>)}</div>}
       {loading ? <div className="panel sheets-empty"><span className="loading-ring"/><b>Loading your sheets…</b></div>
-        : entries.length ? <div className="sheets-entry-list">{entries.map(entry => {
+        : visibleEntries.length ? <div className="sheets-entry-list">{visibleEntries.map(entry => {
           const quote = liveQuotes[String(entry.symbol || '').toUpperCase()];
           const unrealizedPnl = sheetUnrealizedPnl(entry, quote);
           return <article className="panel sheets-entry-card" key={entry._id}>
@@ -254,7 +272,7 @@ export default function SheetsPage() {
           <div className="sheets-price"><small>TP</small><b>{Number(entry.tp).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>
           <div className="sheets-price"><small>SL</small><b>{Number(entry.sl).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>
           <div className="sheets-price"><small>QTY · SHARES</small><b>{entry.quantity || '—'}</b>{entry.investmentAmount && <small>BUDGET {money(entry.investmentAmount)}</small>}</div>
-          <div className="sheets-result-block"><select className={`sheets-result sheets-result-select ${entry.result.toLowerCase().replaceAll(' ', '-')}`} aria-label={`Result for ${entry.symbol}`} value={entry.result} disabled={updatingId === entry._id} onChange={event => updateResult(entry, event.target.value)}><option>Pending</option><option>TP Hit</option><option>SL Hit</option><option>Exit</option>{['Win','Loss','No Trade'].includes(entry.result) && <option>{entry.result}</option>}</select>{entry.result === 'Exit' && entry.exitPrice > 0 && <small className="sheets-exit-price">Exited at {money(entry.exitPrice)}</small>}{sheetPnl(entry) !== null && <b className={`sheets-realized ${sheetPnl(entry) > 0 ? 'profit' : sheetPnl(entry) < 0 ? 'loss' : 'flat'}`}>{money(sheetPnl(entry))}</b>}{entry.result === 'Pending' && <div className="sheets-unrealized" aria-live="polite"><small>Unrealized P&amp;L</small><b className={unrealizedPnl === null ? '' : unrealizedPnl > 0 ? 'profit' : unrealizedPnl < 0 ? 'loss' : 'flat'}>{unrealizedPnl === null ? 'Waiting for live price' : money(unrealizedPnl)}</b></div>}</div>
+          <div className="sheets-result-block"><select className={`sheets-result sheets-result-select ${entry.result.toLowerCase().replaceAll(' ', '-')}`} aria-label={`Result for ${entry.symbol}`} value={entry.result} disabled={updatingId === entry._id} onChange={event => { const nextResult = event.target.value; event.target.value = entry.result; updateResult(entry, nextResult); }}><option>Pending</option><option>TP Hit</option><option>SL Hit</option><option>Exit</option>{['Win','Loss','No Trade'].includes(entry.result) && <option>{entry.result}</option>}</select>{entry.result === 'Exit' && entry.exitPrice > 0 && <small className="sheets-exit-price">Exited at {money(entry.exitPrice)}</small>}{sheetPnl(entry) !== null && <b className={`sheets-realized ${sheetPnl(entry) > 0 ? 'profit' : sheetPnl(entry) < 0 ? 'loss' : 'flat'}`}>{money(sheetPnl(entry))}</b>}{entry.result === 'Pending' && <div className="sheets-unrealized" aria-live="polite"><small>Unrealized P&amp;L</small><b className={unrealizedPnl === null ? '' : unrealizedPnl > 0 ? 'profit' : unrealizedPnl < 0 ? 'loss' : 'flat'}>{unrealizedPnl === null ? 'Waiting for live price' : money(unrealizedPnl)}</b></div>}</div>
           <div className="sheets-entry-actions"><button className="icon-btn" type="button" onClick={() => editEntry(entry)} aria-label={`Edit ${entry.symbol}`}><Pencil size={15}/></button><button className="icon-btn sheets-delete" type="button" onClick={() => deleteEntry(entry)} aria-label={`Delete ${entry.symbol}`}><Trash2 size={15}/></button></div>
         </article>})}</div>
         : <div className="panel sheets-empty"><span className="sheets-empty-icon"><FileSpreadsheet size={22}/></span><b>No stocks in Sheets yet</b><p>Add your first stock above. Your saved plans will appear here.</p></div>}
