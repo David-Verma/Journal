@@ -4,6 +4,9 @@ import { SheetEntry } from '../models/sheetEntry.js';
 
 const router = express.Router();
 const userIdFor = req => req.user._id;
+const todayInIndia = () => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
+}).format(new Date());
 const isDate = value => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return false;
   const date = new Date(`${value}T00:00:00.000Z`);
@@ -36,7 +39,9 @@ router.get('/sheets', async (req, res, next) => {
 
 router.post('/sheets', async (req, res, next) => {
   try {
-    const entry = await SheetEntry.create({ userId: userIdFor(req), ...entryFields(req.body) });
+    const fields = entryFields(req.body);
+    fields.exitDate = fields.result === 'Pending' ? null : todayInIndia();
+    const entry = await SheetEntry.create({ userId: userIdFor(req), ...fields });
     res.status(201).json({ entry });
   } catch (error) {
     if (error instanceof Error && error.name !== 'ValidationError') return res.status(400).json({ error: error.message });
@@ -47,9 +52,16 @@ router.post('/sheets', async (req, res, next) => {
 router.put('/sheets/:id', async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid sheet entry.' });
+    const filter = { _id: req.params.id, userId: userIdFor(req) };
+    const existing = await SheetEntry.findOne(filter).lean();
+    if (!existing) return res.status(404).json({ error: 'Sheet entry not found.' });
+    const fields = entryFields(req.body);
+    fields.exitDate = fields.result === 'Pending'
+      ? null
+      : existing.result === 'Pending' || !existing.exitDate ? todayInIndia() : existing.exitDate;
     const entry = await SheetEntry.findOneAndUpdate(
-      { _id: req.params.id, userId: userIdFor(req) },
-      { $set: entryFields(req.body) },
+      filter,
+      { $set: fields },
       { new: true, runValidators: true }
     );
     if (!entry) return res.status(404).json({ error: 'Sheet entry not found.' });

@@ -13,6 +13,9 @@ const emptyForm = () => ({ symbol: '', date: indiaDate(), entry: '', tp: '', sl:
 const displayDate = value => new Intl.DateTimeFormat('en-IN', {
   timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'
 }).format(new Date(`${value}T12:00:00+05:30`));
+const dateInIndia = value => value ? new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
+}).format(new Date(value)) : '';
 const xmlEscape = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
 const sheetPnl = entry => {
   const price = entry.result === 'TP Hit' || entry.result === 'Win' ? Number(entry.tp) : entry.result === 'SL Hit' || entry.result === 'Loss' ? Number(entry.sl) : null;
@@ -152,9 +155,15 @@ export default function SheetsPage() {
   }, [entries, liveQuotes, updateResult]);
 
   function createExcelFile() {
-    const headers = ['Stock name / symbol', 'Date', 'Entry', 'Lot / quantity', 'TP', 'SL', 'Result'];
+    const headers = ['Stock name / symbol', 'Date', 'Entry', 'Lot / quantity', 'TP', 'SL', 'Result', 'Profit / Loss Amount (₹)', 'Exit date'];
     const row = values => '<Row>' + values.map(value => '<Cell><Data ss:Type="' + (typeof value === 'number' && Number.isFinite(value) ? 'Number' : 'String') + '">' + xmlEscape(value) + '</Data></Cell>').join('') + '</Row>';
-    const rows = [row(headers), ...entries.map(entry => row([entry.symbol, entry.date, entry.entry, entry.quantity, entry.tp, entry.sl, entry.result || 'Pending']))].join('');
+    const rows = [row(headers), ...entries.map(entry => {
+      const closed = entry.result && entry.result !== 'Pending';
+      const pnl = sheetPnl(entry);
+      // Older records predate exitDate; updatedAt is the best available date for those rows.
+      const exitDate = closed ? entry.exitDate || dateInIndia(entry.updatedAt) : '';
+      return row([entry.symbol, entry.date, entry.entry, entry.quantity, entry.tp, entry.sl, entry.result || 'Pending', pnl ?? '', exitDate]);
+    })].join('');
     const workbook = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Sheets"><Table>' + rows + '</Table></Worksheet></Workbook>';
     return new File([workbook], 'RECORD-Sheets-' + indiaDate() + '.xls', { type: 'application/vnd.ms-excel' });
   }
@@ -221,7 +230,7 @@ export default function SheetsPage() {
       <div className="sheets-list-heading"><div><h2>All stocks</h2><p>{entries.length} {entries.length === 1 ? 'stock' : 'stocks'} saved</p></div><button className="text-btn" type="button" onClick={loadEntries} disabled={loading}><RefreshCw size={15}/> Refresh</button></div>
       {loading ? <div className="panel sheets-empty"><span className="loading-ring"/><b>Loading your sheets…</b></div>
         : entries.length ? <div className="sheets-entry-list">{entries.map(entry => <article className="panel sheets-entry-card" key={entry._id}>
-          <div className="sheets-stock-identity"><span className="sheets-symbol-mark">{entry.symbol.slice(0, 1)}</span><div><h3>{entry.symbol}</h3><small>{displayDate(entry.date)}</small>{entry.result === 'Pending' && <LivePrice compact quote={liveQuotes[String(entry.symbol||'').toUpperCase()]}/>}</div></div>
+          <div className="sheets-stock-identity"><span className="sheets-symbol-mark">{entry.symbol.slice(0, 1)}</span><div><h3>{entry.symbol}</h3><small>{displayDate(entry.date)}</small>{entry.result !== 'Pending' && (entry.exitDate || entry.updatedAt) && <small>Exited {displayDate(entry.exitDate || dateInIndia(entry.updatedAt))}</small>}{entry.result === 'Pending' && <LivePrice compact quote={liveQuotes[String(entry.symbol||'').toUpperCase()]}/>}</div></div>
           <div className="sheets-price"><small>ENTRY</small><b>{entry.entry ? money(entry.entry) : '—'}</b></div>
           <div className="sheets-price"><small>TP</small><b>{Number(entry.tp).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>
           <div className="sheets-price"><small>SL</small><b>{Number(entry.sl).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>
