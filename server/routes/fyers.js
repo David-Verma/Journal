@@ -375,28 +375,30 @@ router.get('/option-target-premium', async (req, res, next) => {
     const entry = new Date(`${date}T${time}:00+05:30`);
     if (Number.isNaN(entry.valueOf()) || istDateKey(entry) !== date) return res.status(400).json({ error: 'Choose a valid trading date and entry time.' });
     const today = istDateKey(Date.now());
-    if (date >= today) return res.status(400).json({ error: 'Historical target premium lookup is for completed trading sessions. For today, use the live estimate.' });
-    const weekday = new Date(`${date}T12:00:00+05:30`).getUTCDay();
-    if (weekday === 0 || weekday === 6) return res.status(422).json({ error: 'NSE was closed on this date. Choose a trading day.' });
+    if (date > today) return res.status(400).json({ error: 'Entry date cannot be in the future.' });
     const credentials = await sessionFor(req.user._id);
     if (!credentials) return res.status(401).json({ error: 'Connect FYERS to look up historical premiums.' });
 
-    const sessionEnd = new Date(`${date}T15:30:00+05:30`).valueOf();
-    if (entry.valueOf() >= sessionEnd) return res.status(404).json({ error: 'The entry time is at or after market close; no later target candle can be searched.' });
-    const startEpoch = Math.floor(entry.valueOf() / 60000) * 60;
-    const endEpoch = Math.floor(sessionEnd / 1000);
+    // Start at the first full candle that begins at or after the chosen entry time.
+    const startEpoch = Math.ceil(entry.valueOf() / 60000) * 60;
+    const endEpoch = Math.floor(Date.now() / 60000) * 60 - 60;
+    const endDate = expiry && expiry < today ? expiry : today;
+    if (endDate < date) return res.status(400).json({ error: 'The selected option expired before its entry date.' });
+    if (endEpoch < startEpoch) return res.json({ matched: false, watching: true, reason: 'No completed market candles have occurred since entry yet.' });
     const expiredContract = Boolean(expiry && expiry < today);
     const underlyingSymbol = indexSymbols[underlying] || fyersSymbol(underlying);
 
-    async function getCandles(symbol, isExpiredOption = false) {
+    async function getCandles(symbol, fromDate, toDate, isExpiredOption = false) {
       const url = new URL(isExpiredOption
         ? `${fyersApiBase}/data/history/fno/expired/historical-data`
         : `${fyersApiBase}/data/history`);
       url.searchParams.set('symbol', symbol);
       url.searchParams.set('resolution', '1');
       url.searchParams.set('date_format', isExpiredOption ? '1' : '0');
-      url.searchParams.set('range_from', isExpiredOption ? date : String(startEpoch));
-      url.searchParams.set('range_to', isExpiredOption ? date : String(endEpoch));
+      const fromEpoch = Math.floor(new Date(`${fromDate}T00:00:00+05:30`).valueOf() / 1000);
+      const toEpoch = Math.floor(new Date(`${toDate}T23:59:59+05:30`).valueOf() / 1000);
+      url.searchParams.set('range_from', isExpiredOption ? fromDate : String(Math.max(fromEpoch, startEpoch)));
+      url.searchParams.set('range_to', isExpiredOption ? toDate : String(Math.min(toEpoch, endEpoch)));
       const response = await fetch(url, { headers: { Authorization: `${process.env.FYERS_APP_ID}:${credentials.accessToken}` }, signal: AbortSignal.timeout(15000) });
       const body = await response.json().catch(() => ({}));
       if (!response.ok || body.s === 'error') {
@@ -407,21 +409,43 @@ router.get('/option-target-premium', async (req, res, next) => {
       return Array.isArray(body.candles) ? body.candles : [];
     }
 
-    const [underlyingCandles, optionCandles] = await Promise.all([
-      getCandles(underlyingSymbol),
-      getCandles(option, expiredContract)
-    ]);
+    const underlyingCandles = [];
+    const optionCandles = [];
+    let chunkStart = new Date(`${date}T00:00:00+05:30`);
+    const finalDate = new Date(`${endDate}T00:00:00+05:30`);
+    let chunks = 0;
+    while (chunkStart <= finalDate) {
+      const chunkEnd = new Date(chunkStart.valueOf());
+      chunkEnd.setUTCDate(chunkEnd.getUTCDate() + 99);
+      if (chunkEnd > finalDate) chunkEnd.setTime(finalDate.valueOf());
+      const fromDate = istDateKey(chunkStart);
+      const toDate = istDateKey(chunkEnd);
+      chunks += 1;
+      if (expiredContract && chunks > 5) return res.status(422).json({ error: 'This contract history exceeds the FYERS expired-data request allowance for one lookup. Narrow the entry/expiry range or enter the premium manually.' });
+      const [underlyingBatch, optionBatch] = await Promise.all([
+        getCandles(underlyingSymbol, fromDate, toDate),
+        getCandles(option, fromDate, toDate, expiredContract)
+      ]);
+      underlyingCandles.push(...underlyingBatch);
+      optionCandles.push(...optionBatch);
+      chunkStart = new Date(chunkEnd.valueOf());
+      chunkStart.setUTCDate(chunkStart.getUTCDate() + 1);
+    }
     const firstTouch = underlyingCandles
       .filter(candle => Array.isArray(candle) && Number(candle[0]) >= startEpoch && Number(candle[0]) <= endEpoch && Number(candle[3]) <= level && Number(candle[2]) >= level)
       .sort((a, b) => Number(a[0]) - Number(b[0]))[0];
-    if (!firstTouch) return res.status(404).json({ error: `The underlying did not trade through ${level} after ${time} IST on ${date}.` });
+    if (!firstTouch) {
+      res.set('Cache-Control', 'private, max-age=30');
+      return res.json({ matched: false, watching: !expiredContract, reason: `The underlying has not traded through ${level} since entry yet.` });
+    }
     const timestamp = Number(firstTouch[0]);
+    const hitDate = istDateKey(timestamp * 1000);
     const optionCandle = optionCandles.find(candle => Array.isArray(candle) && Number(candle[0]) === timestamp);
     const premium = Number(optionCandle?.[4]);
     if (!optionCandle || !(premium > 0)) return res.status(404).json({ error: 'The underlying touched this level, but FYERS has no matching one-minute candle for the selected option. Enter its premium manually.' });
     const candleTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(timestamp * 1000));
     res.set('Cache-Control', 'private, max-age=60');
-    res.json({ underlying, option, date, level, candleTime, priceBasis: 'matching one-minute option close', premium, underlyingCandle: { open: Number(firstTouch[1]), high: Number(firstTouch[2]), low: Number(firstTouch[3]), close: Number(firstTouch[4]) }, optionCandle: { open: Number(optionCandle[1]), high: Number(optionCandle[2]), low: Number(optionCandle[3]), close: premium }, asOf: new Date().toISOString() });
+    res.json({ matched: true, underlying, option, entryDate: date, hitDate, level, candleTime, priceBasis: 'matching one-minute option close', premium, underlyingCandle: { open: Number(firstTouch[1]), high: Number(firstTouch[2]), low: Number(firstTouch[3]), close: Number(firstTouch[4]) }, optionCandle: { open: Number(optionCandle[1]), high: Number(optionCandle[2]), low: Number(optionCandle[3]), close: premium }, asOf: new Date().toISOString() });
   } catch (error) { next(error); }
 });
 
@@ -431,7 +455,12 @@ router.get('/quotes', async (req, res, next) => {
     const requested = String(req.query.symbols || '').split(',').map(value => value.trim().toUpperCase()).filter(Boolean);
     const symbols = [...new Set(requested)].slice(0, 50);
     if (!symbols.length) return res.json({ quotes: {} });
-    const pairs = await quotePairs(symbols);
+    const instrument = String(req.query.instrument || '').toLowerCase();
+    const pairs = instrument === 'equity'
+      ? symbols.map(symbol => indexSymbols[symbol]
+        ? { symbol, primary: indexSymbols[symbol], fallback: null, expiry: null, instrumentType: 'Index' }
+        : { symbol, primary: fyersSymbol(symbol), fallback: null, expiry: null, instrumentType: 'Equity' }).filter(pair => pair.primary)
+      : await quotePairs(symbols);
     const credentials = await sessionFor(req.user._id);
     if (!credentials) return res.status(401).json({ error: 'Connect FYERS to load live prices.' });
     const responses = await fetchFyersQuotes(pairs.map(pair => pair.primary), credentials.accessToken);
