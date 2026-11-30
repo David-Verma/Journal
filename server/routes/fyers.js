@@ -369,6 +369,50 @@ router.get('/options-chain', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+// Ask FYERS for the broker-side margin estimate for one option position.
+// This is a read-only calculator call; it does not place or modify an order.
+router.post('/margin-estimate', async (req, res, next) => {
+  try {
+    if (!configured()) return res.status(503).json({ error: 'FYERS is not configured on the server.' });
+    const credentials = await sessionFor(req.user._id);
+    if (!credentials) return res.status(401).json({ error: 'Connect FYERS to estimate the required margin.' });
+    const symbol = String(req.body?.symbol || '').trim().toUpperCase();
+    const quantity = Number(req.body?.quantity);
+    const lotSize = Number(req.body?.lotSize);
+    const side = req.body?.side === 'Sell' ? -1 : req.body?.side === 'Buy' ? 1 : 0;
+    const limitPrice = Number(req.body?.limitPrice);
+    if (!/^NSE:[A-Z0-9&_.-]+(?:CE|PE)$/.test(symbol)) return res.status(400).json({ error: 'Select a valid option contract to estimate margin.' });
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) return res.status(400).json({ error: 'Enter a valid whole-share contract quantity.' });
+    if (Number.isSafeInteger(lotSize) && lotSize > 0 && quantity % lotSize !== 0) return res.status(400).json({ error: `Quantity must be a multiple of this contract's ${lotSize.toLocaleString('en-IN')} lot size.` });
+    if (!side) return res.status(400).json({ error: 'Choose Buy or Sell.' });
+    if (!(limitPrice > 0) || !Number.isFinite(limitPrice)) return res.status(400).json({ error: 'Enter a valid option premium before estimating margin.' });
+
+    const response = await fetch(`${fyersApiBase}/api/v3/multiorder/margin`, {
+      method: 'POST',
+      headers: {
+        Authorization: `${process.env.FYERS_APP_ID}:${credentials.accessToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ data: [{ symbol, qty: quantity, side, type: 1, productType: 'MARGIN', limitPrice }] }),
+      signal: AbortSignal.timeout(12000)
+    });
+    const body = await response.json().catch(() => ({}));
+    const data = body.data || body;
+    const margin = Number(data.margin_new_order ?? data.margin_total);
+    if (!response.ok || body.s === 'error' || data.s === 'error' || !Number.isFinite(margin)) {
+      return res.status(response.status === 401 ? 401 : 502).json({ error: body.message || data.message || 'FYERS did not return a margin estimate for this contract.' });
+    }
+    res.json({
+      marginRequired: margin,
+      premiumValue: limitPrice * quantity,
+      availableMargin: Number.isFinite(Number(data.margin_avail)) ? Number(data.margin_avail) : null,
+      productType: 'MARGIN',
+      source: 'FYERS margin calculator',
+      asOf: new Date().toISOString()
+    });
+  } catch (error) { next(error); }
+});
+
 router.get('/option-history', async (req, res, next) => {
   try {
     if (!configured()) return res.status(503).json({ error: 'FYERS is not configured on the server.' });

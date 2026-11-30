@@ -109,6 +109,9 @@ export default function OptionsPage() {
   const [editingId, setEditingId] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [marginEstimate, setMarginEstimate] = useState(null);
+  const [marginLoading, setMarginLoading] = useState(false);
+  const [marginError, setMarginError] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [search, setSearch] = useState('');
@@ -192,6 +195,25 @@ export default function OptionsPage() {
     } catch (historyError) {
       setError(historyError instanceof Error ? historyError.message : 'Could not load the historical option premium. Enter it manually.');
     } finally { setHistoryPriceLoading(false); }
+  }
+
+  async function estimateMargin() {
+    if (!form.contractSymbol || !(draftQuantity > 0) || !(Number(form.entry) > 0)) {
+      setMarginError('Select a contract, enter its premium, and set a valid lot quantity first.');
+      return;
+    }
+    setMarginLoading(true);
+    setMarginError('');
+    setMarginEstimate(null);
+    try {
+      const result = await api('/fyers/margin-estimate', {
+        method: 'POST',
+        body: JSON.stringify({ symbol: form.contractSymbol, quantity: draftQuantity, lotSize: Number(form.lotSize), side: form.action, limitPrice: Number(form.entry) })
+      });
+      setMarginEstimate(result);
+    } catch (estimateError) {
+      setMarginError(friendlyError(estimateError, 'FYERS could not estimate margin for this contract.'));
+    } finally { setMarginLoading(false); }
   }
 
   const draftQuantity = (Number(form.lots) || 0) * (Number(form.lotSize) || 0);
@@ -458,13 +480,20 @@ export default function OptionsPage() {
     if (form.underlyingStopLoss) fetchHistoricalTargetPremium('underlyingStopLoss', 'stopLoss');
   }
 
-  function update(key, value) { setForm(current => ({ ...current, [key]: value })); }
+  function update(key, value) {
+    setForm(current => ({ ...current, [key]: value }));
+    if (['action', 'entry', 'lots', 'lotSize', 'contractSymbol'].includes(key)) {
+      setMarginEstimate(null);
+      setMarginError('');
+    }
+  }
   function updatePremium(key, value) {
     update(key, value);
     const premiumField = key === 'target' ? 'target' : 'stopLoss';
     setTargetWatchStatus(current => ({ ...current, [premiumField]: '' }));
   }
   function chooseOption(contract) {
+    setMarginEstimate(null); setMarginError('');
     if (!contract) { setForm(current => ({ ...current, contractSymbol: '', strike: '', entry: '', lotSize: '' })); return; }
     setTargetPremiumTimes({ target: '', stopLoss: '' });
     setTargetWatchStatus({ target: '', stopLoss: '' });
@@ -476,6 +505,7 @@ export default function OptionsPage() {
     setForm(current => ({ ...current, contractSymbol: contract.symbol, entryGreeks: contract.greeks || null, optionType: contract.optionType, strike: String(contract.strike), entry: quoteEntry ? String(quoteEntry) : '', target: targetEstimate !== null ? String(targetEstimate) : current.target, stopLoss: stopEstimate !== null ? String(stopEstimate) : current.stopLoss, targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '', lotSize: contract.lotSize ? String(contract.lotSize) : current.lotSize, expiry: chain?.selectedExpiry?.date || current.expiry, expiryTimestamp: chain?.selectedExpiry?.timestamp || current.expiryTimestamp }));
   }
   function updateAction(action) {
+    setMarginEstimate(null); setMarginError('');
     setForm(current => {
       const premium = currentContract && current.date === indiaDate() ? (action === 'Buy' ? (currentContract.ask || currentContract.ltp) : (currentContract.bid || currentContract.ltp)) : 0;
       return { ...current, action, ...(premium ? { entry: String(premium) } : {}) };
@@ -498,6 +528,7 @@ export default function OptionsPage() {
     });
   }
   function editEntry(item) {
+    setMarginEstimate(null); setMarginError('');
     setEditingId(item._id);
     setChain(null);
     setTargetPremiumTimes({ target: item.targetHitDate ? `${item.targetHitDate} ${item.targetHitTime || ''}`.trim() : '', stopLoss: item.stopLossHitDate ? `${item.stopLossHitDate} ${item.stopLossHitTime || ''}`.trim() : '' });
@@ -526,7 +557,7 @@ export default function OptionsPage() {
       const result = await api(editingId ? `/options/${editingId}` : '/options', { method: editingId ? 'PUT' : 'POST', body: JSON.stringify(payload) });
       setEntries(current => (editingId ? current.map(item => item._id === editingId ? result.entry : item) : [result.entry, ...current]).sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt || '').localeCompare(String(a.createdAt || ''))));
       setHistoryFrom(''); setHistoryTo(''); setHistoryDate(result.entry.date); setAllDates(false);
-      setForm(emptyForm()); setEditingId(''); setTargetPremiumTimes({ target: '', stopLoss: '' }); setTargetWatchStatus({ target: '', stopLoss: '' }); setError(''); setNotice(editingId ? 'Option record updated.' : 'Option trade recorded and shown below.');
+      setForm(emptyForm()); setEditingId(''); setMarginEstimate(null); setMarginError(''); setTargetPremiumTimes({ target: '', stopLoss: '' }); setTargetWatchStatus({ target: '', stopLoss: '' }); setError(''); setNotice(editingId ? 'Option record updated.' : 'Option trade recorded and shown below.');
     } catch (saveError) { setError(friendlyError(saveError, 'Could not save this option trade.')); }
     finally { setSaving(false); }
   }
@@ -607,7 +638,14 @@ export default function OptionsPage() {
           <label>Exit time · IST<TradingTimeField value={form.exitTime} onChange={value => update('exitTime', value)} required={['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(form.result)}/></label>
         </>}
         <label>Charges<input type="number" min="0" step="any" value={form.charges} onChange={event => update('charges', event.target.value)}/></label>
-        <div className="options-investment"><span><small>Total quantity</small><b>{draftQuantity.toLocaleString('en-IN')}</b></span><span><small>Premium value</small><b>{money(draftInvestment)}</b></span><span><small>Estimated P&amp;L</small><b className={pnlFor({ ...form, quantity: draftQuantity }) > 0 ? 'positive' : pnlFor({ ...form, quantity: draftQuantity }) < 0 ? 'negative' : ''}>{pnlFor({ ...form, quantity: draftQuantity }) === null ? '—' : money(pnlFor({ ...form, quantity: draftQuantity }))}</b></span></div>
+        <div className={`options-investment ${form.action === 'Sell' ? 'is-sell' : ''}`}>
+          <span><small>Total quantity</small><b>{draftQuantity.toLocaleString('en-IN')}</b></span>
+          <span><small>{form.action === 'Sell' ? 'Premium received · before charges' : 'Premium payable · before charges'}</small><b>{money(draftInvestment)}</b></span>
+          <span className="options-margin-value"><small>{form.action === 'Sell' ? 'FYERS margin estimate' : 'Premium capital required'}</small><b>{form.action === 'Sell' ? (marginEstimate ? money(marginEstimate.marginRequired) : 'Not estimated') : money(draftInvestment)}</b>{form.action === 'Sell' && <button type="button" className="options-margin-button" onClick={estimateMargin} disabled={marginLoading || !form.contractSymbol || !(draftQuantity > 0) || !(Number(form.entry) > 0)}>{marginLoading ? 'Checking…' : marginEstimate ? 'Refresh estimate' : 'Check margin'}</button>}</span>
+          <span><small>Estimated P&amp;L</small><b className={pnlFor({ ...form, quantity: draftQuantity }) > 0 ? 'positive' : pnlFor({ ...form, quantity: draftQuantity }) < 0 ? 'negative' : ''}>{pnlFor({ ...form, quantity: draftQuantity }) === null ? '—' : money(pnlFor({ ...form, quantity: draftQuantity }))}</b></span>
+          {form.action === 'Sell' && <small className="options-margin-note">Premium received is not margin. FYERS estimates carry-forward (MARGIN) requirement for this contract and quantity, considering your current account positions. {marginEstimate?.availableMargin !== null && marginEstimate?.availableMargin !== undefined ? `Available margin: ${money(marginEstimate.availableMargin)}.` : ''}</small>}
+          {marginError && form.action === 'Sell' && <small className="options-margin-error" role="status">{marginError}</small>}
+        </div>
       </div>
       <section className="option-chain-panel" aria-live="polite"><div className="option-chain-head"><div><b>FYERS option chain</b><small>{chain ? `${chain.contracts.length} contracts around the market · ${chain.selectedExpiry?.label || ''}` : 'Choose an underlying to load expiries, strikes, premiums, and lot data.'}</small></div><button type="button" className="icon-btn" disabled={!form.symbol || chainLoading} onClick={() => loadOptionChain(form.symbol, form.expiryTimestamp)} aria-label="Refresh option chain"><RefreshCw size={15} className={chainLoading ? 'spin' : ''}/></button></div>
         {chainLoading && <div className="option-chain-loading"><RefreshCw size={16} className="spin"/> Loading live option chain and lot size…</div>}
