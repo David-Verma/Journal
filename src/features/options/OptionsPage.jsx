@@ -135,8 +135,12 @@ export default function OptionsPage() {
     return [...groups.entries()].sort(([a], [b]) => b.localeCompare(a));
   }, [dateFiltered]);
   const currentContract = useMemo(() => chain?.contracts?.find(item => item.symbol === form.contractSymbol) || null, [chain, form.contractSymbol]);
-  const pendingEntries = entries.filter(item => item.result === 'Pending' && item.contractSymbol && (Number(item.underlyingTarget) > 0 || Number(item.underlyingStopLoss) > 0));
-  const pendingContracts = entries.filter(item => item.result === 'Pending' && item.contractSymbol).map(item => item.contractSymbol);
+  const pendingEntries = entries.filter(item => item.contractSymbol && (
+    item.result === 'Pending' && (Number(item.underlyingTarget) > 0 || Number(item.underlyingStopLoss) > 0)
+    || item.result === 'TP Hit' && Number(item.target) <= 0 && Number(item.underlyingTarget) > 0
+    || item.result === 'SL Hit' && Number(item.stopLoss) <= 0 && Number(item.underlyingStopLoss) > 0
+  ));
+  const pendingContracts = [...new Set([...entries.filter(item => item.result === 'Pending' && item.contractSymbol).map(item => item.contractSymbol), ...pendingEntries.map(item => item.contractSymbol)])];
   const optionQuotes = useLiveQuotes([...pendingContracts, form.contractSymbol].filter(Boolean));
   const underlyingQuotes = useLiveQuotes([...pendingEntries.map(item => item.symbol), form.symbol].filter(Boolean), true, 'equity');
   const currentOptionQuote = optionQuotes[form.contractSymbol];
@@ -197,8 +201,10 @@ export default function OptionsPage() {
     let active = true;
     async function reconcilePendingEntries() {
       for (const item of entries) {
-        if (!active || item._id === editingId || item.result !== 'Pending' || !item.contractSymbol) continue;
-        const levels = [['underlyingTarget', 'target'], ['underlyingStopLoss', 'stopLoss']].filter(([field]) => Number(item[field]) > 0);
+        if (!active || item._id === editingId || !item.contractSymbol) continue;
+        const levels = [['underlyingTarget', 'target'], ['underlyingStopLoss', 'stopLoss']].filter(([field, premium]) =>
+          Number(item[field]) > 0 && Number(item[premium]) <= 0 && (item.result === 'Pending' || item.result === 'TP Hit' && premium === 'target' || item.result === 'SL Hit' && premium === 'stopLoss')
+        );
         if (!levels.length) continue;
         const scanKey = `${item._id}:${item.date}:${item.entryTime}:${item.expiry}:${item.contractSymbol}:${levels.map(([field]) => item[field]).join(':')}`;
         if (scannedSavedEntries.current.has(scanKey)) continue;
@@ -273,14 +279,14 @@ export default function OptionsPage() {
       if (!(previous > 0) || previous === underlyingPriceNow) continue;
       const favourableMoveIsUp = (item.optionType === 'CE') === (item.action === 'Buy');
       const captured = {};
-      if (Number(item.underlyingTarget) > 0 && !savedTriggerLocks.current.has(`${item._id}:target`)) {
+      if ((item.result === 'Pending' || item.result === 'TP Hit') && Number(item.underlyingTarget) > 0 && !Number(item.target) && !savedTriggerLocks.current.has(`${item._id}:target`)) {
         const level = Number(item.underlyingTarget);
         const crossed = previous > 0
           ? favourableMoveIsUp ? previous < level && underlyingPriceNow >= level : previous > level && underlyingPriceNow <= level
           : favourableMoveIsUp ? underlyingPriceNow >= level : underlyingPriceNow <= level;
         if (crossed) captured.target = optionPriceNow;
       }
-      if (Number(item.underlyingStopLoss) > 0 && !savedTriggerLocks.current.has(`${item._id}:stopLoss`)) {
+      if ((item.result === 'Pending' || item.result === 'SL Hit') && Number(item.underlyingStopLoss) > 0 && !Number(item.stopLoss) && !savedTriggerLocks.current.has(`${item._id}:stopLoss`)) {
         const level = Number(item.underlyingStopLoss);
         const crossed = previous > 0
           ? favourableMoveIsUp ? previous > level && underlyingPriceNow <= level : previous < level && underlyingPriceNow >= level
@@ -421,7 +427,7 @@ export default function OptionsPage() {
         <label className="option-entry-field">Entry premium · editable<input type="number" min="0.01" step="0.01" required value={form.entry} onChange={event => update('entry', event.target.value)} placeholder={form.date === indiaDate() ? (form.action === 'Buy' ? 'Ask premium' : 'Bid premium') : 'Fetch from selected date & time'}/>{form.date === indiaDate() && currentOptionQuote && <LivePrice compact quote={currentOptionQuote}/>}<button type="button" className={`option-fetch-premium${isWeekend(form.date) ? ' market-closed' : ''}`} disabled={historyPriceLoading || !form.contractSymbol || !form.entryTime || isWeekend(form.date)} onClick={fetchHistoricalPremium}>{historyPriceLoading ? <><RefreshCw size={13} className="spin"/> Looking up candle…</> : isWeekend(form.date) ? <>Market closed · no candle</> : <><CalendarDays size={13}/> Fetch premium at {form.entryTime || 'entry time'} IST</>}</button></label>
         <div className="options-section-label"><span>04</span><div><b>Exit &amp; result</b><small>Leave pending until the position is closed.</small></div></div>
         <label>Result<select value={form.result} onChange={event => updateResult(event.target.value)}><option>Pending</option><option>TP Hit</option><option>SL Hit</option><option>Win</option><option>Loss</option><option>No Trade</option></select></label>
-        <label>Exit premium · needed for P&amp;L<input type="number" min="0.01" step="0.01" value={form.exit} onChange={event => update('exit', event.target.value)} placeholder={form.result === 'TP Hit' ? 'Optional if TP premium is blank' : form.result === 'SL Hit' ? 'Optional if SL premium is blank' : 'Set when closing'}/></label>
+        <label>Exit premium · needed for P&amp;L<input type="number" min="0.01" step="0.01" value={form.exit} onChange={event => update('exit', event.target.value)} placeholder={form.result === 'TP Hit' ? 'Optional if TP premium is blank' : form.result === 'SL Hit' ? 'Optional if SL premium is blank' : 'Set when closing'}/><small className="options-field-hint">TP and SL can be saved blank and edited later. P&amp;L appears once an exit premium is available.</small></label>
         <label>Charges<input type="number" min="0" step="0.01" value={form.charges} onChange={event => update('charges', event.target.value)}/></label>
         <div className="options-investment"><span><small>Total quantity</small><b>{draftQuantity.toLocaleString('en-IN')}</b></span><span><small>Premium value</small><b>{money(draftInvestment)}</b></span><span><small>Estimated P&amp;L</small><b className={pnlFor({ ...form, quantity: draftQuantity }) > 0 ? 'positive' : pnlFor({ ...form, quantity: draftQuantity }) < 0 ? 'negative' : ''}>{pnlFor({ ...form, quantity: draftQuantity }) === null ? '—' : money(pnlFor({ ...form, quantity: draftQuantity }))}</b></span></div>
       </div>
