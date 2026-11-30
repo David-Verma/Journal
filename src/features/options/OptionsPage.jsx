@@ -137,6 +137,14 @@ export default function OptionsPage() {
   const [targetWatchStatus, setTargetWatchStatus] = useState({ target: '', stopLoss: '' });
   const [trackingWarnings, setTrackingWarnings] = useState({});
   const [holidayDates, setHolidayDates] = useState([]);
+  const [selectedSummary, setSelectedSummary] = useState('');
+
+  useEffect(() => {
+    if (!selectedSummary) return undefined;
+    const closeOnEscape = event => { if (event.key === 'Escape') setSelectedSummary(''); };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [selectedSummary]);
 
   async function loadEntries() {
     setError('');
@@ -218,14 +226,6 @@ export default function OptionsPage() {
 
   const draftQuantity = (Number(form.lots) || 0) * (Number(form.lotSize) || 0);
   const draftInvestment = (Number(form.entry) || 0) * draftQuantity;
-  const metrics = useMemo(() => ({
-    count: entries.length,
-    pending: entries.filter(item => item.result === 'Pending').length,
-    invested: entries.reduce((sum, item) => sum + investedFor(item), 0),
-    pnl: entries.reduce((sum, item) => sum + (pnlFor(item) || 0), 0),
-    unrealized: entries.filter(item => item.result === 'Pending').reduce((sum, item) => sum + (latestEodMark(item)?.markToMarket || 0), 0),
-    markedCount: entries.filter(item => item.result === 'Pending' && latestEodMark(item)).length
-  }), [entries]);
   const visible = useMemo(() => entries.filter(item => {
     const matchesText = `${item.symbol} ${item.stockName} ${item.optionType} ${item.strike}`.toLowerCase().includes(search.trim().toLowerCase());
     return matchesText && (resultFilter === 'All' || item.result === resultFilter);
@@ -276,6 +276,31 @@ export default function OptionsPage() {
   const underlyingPrice = underlyingQuote?.price || chain?.underlyingQuote || 0;
   const referenceOptionPremium = currentOptionQuote?.price || currentContract?.ltp || 0;
   const isLiveSession = form.date === indiaDate();
+  const metrics = useMemo(() => {
+    const pending = entries.filter(item => item.result === 'Pending');
+    const liveMarks = pending.map(item => {
+      const price = Number(optionQuotes[item.contractSymbol]?.price);
+      if (price > 0) return { item, value: (item.action === 'Sell' ? Number(item.entry) - price : price - Number(item.entry)) * (Number(item.quantity) || quantityFor(item)) - (Number(item.charges) || 0), basis: 'Live' };
+      const mark = latestEodMark(item);
+      return mark ? { item, value: Number(mark.markToMarket) || 0, basis: `EOD ${displayDate(mark.date)}` } : null;
+    }).filter(Boolean);
+    return {
+      count: entries.length, pending: pending.length,
+      buyPremium: entries.filter(item => item.action === 'Buy' && item.result !== 'No Trade').reduce((sum, item) => sum + investedFor(item), 0),
+      sellPremium: entries.filter(item => item.action === 'Sell' && item.result !== 'No Trade').reduce((sum, item) => sum + investedFor(item), 0),
+      pnl: entries.reduce((sum, item) => sum + (pnlFor(item) || 0), 0),
+      unrealized: liveMarks.reduce((sum, mark) => sum + mark.value, 0), markedCount: liveMarks.length, liveMarks
+    };
+  }, [entries, optionQuotes]);
+  const summaryCards = [
+    { id: 'count', label: 'Option records', value: metrics.count, detail: `${metrics.pending} pending · ${metrics.count - metrics.pending} closed`, rows: entries },
+    { id: 'pending', label: 'Pending trades', value: metrics.pending, detail: 'Open option positions', rows: entries.filter(item => item.result === 'Pending') },
+    { id: 'buyPremium', label: 'Buy premium paid', value: money(metrics.buyPremium), detail: 'Cash paid for Buy positions · excludes No Trade', rows: entries.filter(item => item.action === 'Buy' && item.result !== 'No Trade') },
+    { id: 'sellPremium', label: 'Sell premium received', value: money(metrics.sellPremium), detail: 'Premium collected before charges · excludes No Trade', rows: entries.filter(item => item.action === 'Sell' && item.result !== 'No Trade') },
+    { id: 'unrealized', label: 'Unrealized P&L', value: metrics.markedCount ? money(metrics.unrealized) : '—', detail: `${metrics.markedCount} positions with a live/EOD mark`, rows: metrics.liveMarks.map(mark => ({ ...mark.item, summaryValue: mark.value, summaryBasis: mark.basis })) },
+    { id: 'pnl', label: 'Realized P&L', value: money(metrics.pnl), detail: 'Closed trades · after charges', rows: entries.filter(item => pnlFor(item) !== null) }
+  ];
+  const activeSummary = summaryCards.find(card => card.id === selectedSummary);
 
   async function fetchHistoricalTargetPremium(levelField, premiumField, levelValue = form[levelField], contractSymbol = form.contractSymbol) {
     if (!levelValue || !contractSymbol || !form.symbol || !form.entryTime) return;
@@ -591,8 +616,8 @@ export default function OptionsPage() {
   }
 
   return <div className="options-page">
-    <header className="page-head"><div><div className="eyebrow">WORKSPACE · DERIVATIVES JOURNAL</div><h1>Options</h1><p>Record your CE and PE trades, track invested premium, and review realized P&amp;L.</p></div></header>
-    <section className="options-overview" aria-label="Options totals"><article><small>Option records</small><b>{metrics.count}</b></article><article><small>Pending trades</small><b>{metrics.pending}</b></article><article><small>Total premium value</small><b>{money(metrics.invested)}</b></article><article className={metrics.unrealized > 0 ? 'positive' : metrics.unrealized < 0 ? 'negative' : ''}><small>Unrealized · latest close</small><b>{metrics.markedCount ? money(metrics.unrealized) : '—'}</b><small>Separate from realized P&amp;L</small></article><article className={metrics.pnl > 0 ? 'positive' : metrics.pnl < 0 ? 'negative' : ''}><small>Realized P&amp;L</small><b>{money(metrics.pnl)}</b></article></section>
+    <header className="page-head"><div><div className="eyebrow">WORKSPACE · DERIVATIVES JOURNAL</div><h1>Options</h1><p>Record CE and PE trades, distinguish premium paid from premium received, and review P&amp;L.</p></div></header>
+    <section className="options-overview" aria-label="Options totals">{summaryCards.map(card => <button type="button" key={card.id} className={`options-overview-card ${card.id}${card.id === 'unrealized' && metrics.unrealized !== 0 ? metrics.unrealized > 0 ? ' positive' : ' negative' : ''}`} onClick={() => setSelectedSummary(card.id)} aria-label={`${card.label}: ${card.value}. Open details`}><small>{card.label}</small><b>{card.value}</b><small>{card.detail}</small><span className="options-overview-more">View details <ChevronRight size={13}/></span></button>)}</section>
     <form className="panel options-form" noValidate onSubmit={saveEntry}>
       <div className="options-form-heading"><div><span className="options-form-icon"><Activity size={18}/></span><div><h2>{editingId ? 'Edit option trade' : 'Record an option trade'}</h2><p>Keep option records here, separate from your stock plans and trade history.</p></div></div>{editingId && <button type="button" className="icon-btn" onClick={() => { setEditingId(''); setForm(emptyForm()); setTargetWatchStatus({ target: '', stopLoss: '' }); }} aria-label="Cancel edit"><X size={17}/></button>}</div>
       <div className="options-fields">
@@ -640,7 +665,7 @@ export default function OptionsPage() {
         <label>Charges<input type="number" min="0" step="any" value={form.charges} onChange={event => update('charges', event.target.value)}/></label>
         <div className={`options-investment ${form.action === 'Sell' ? 'is-sell' : ''}`}>
           <span><small>Total quantity</small><b>{draftQuantity.toLocaleString('en-IN')}</b></span>
-          <span><small>{form.action === 'Sell' ? 'Premium received · before charges' : 'Premium payable · before charges'}</small><b>{money(draftInvestment)}</b></span>
+          <span><small>{form.action === 'Sell' ? 'Premium received · before charges' : 'Premium paid · before charges'}</small><b>{money(draftInvestment)}</b></span>
           <span className="options-margin-value"><small>{form.action === 'Sell' ? 'FYERS margin estimate' : 'Premium capital required'}</small><b>{form.action === 'Sell' ? (marginEstimate ? money(marginEstimate.marginRequired) : 'Not estimated') : money(draftInvestment)}</b>{form.action === 'Sell' && <button type="button" className="options-margin-button" onClick={estimateMargin} disabled={marginLoading || !form.contractSymbol || !(draftQuantity > 0) || !(Number(form.entry) > 0)}>{marginLoading ? 'Checking…' : marginEstimate ? 'Refresh estimate' : 'Check margin'}</button>}</span>
           <span><small>Estimated P&amp;L</small><b className={pnlFor({ ...form, quantity: draftQuantity }) > 0 ? 'positive' : pnlFor({ ...form, quantity: draftQuantity }) < 0 ? 'negative' : ''}>{pnlFor({ ...form, quantity: draftQuantity }) === null ? '—' : money(pnlFor({ ...form, quantity: draftQuantity }))}</b></span>
           {form.action === 'Sell' && <small className="options-margin-note">Premium received is not margin. FYERS estimates carry-forward (MARGIN) requirement for this contract and quantity, considering your current account positions. {marginEstimate?.availableMargin !== null && marginEstimate?.availableMargin !== undefined ? `Available margin: ${money(marginEstimate.availableMargin)}.` : ''}</small>}
@@ -689,7 +714,7 @@ export default function OptionsPage() {
                    <div><small>Entry premium</small><b>{money(item.entry)}</b></div>
                    <div><small>Exit premium</small><b>{item.exit ? money(item.exit) : '—'}</b></div>
                    <div><small>Lots · quantity</small><b>{item.lots} · {quantity.toLocaleString('en-IN')}</b></div>
-                   <div><small>Total invested</small><b>{money(investedFor(item))}</b></div>
+                   <div><small>{item.action === 'Sell' ? 'Premium received' : 'Premium paid'}</small><b>{money(investedFor(item))}</b></div>
                    <div><small>Premium points</small><b>{points === null ? '—' : `${points > 0 ? '+' : ''}${points.toFixed(2)}`}</b></div>
                    <div><small>Return</small><b className={returnValue > 0 ? 'positive' : returnValue < 0 ? 'negative' : ''}>{percentReturnFor(item, returnValue) === null ? '—' : `${percentReturnFor(item, returnValue).toFixed(2)}%`}</b></div>
                    <div className="options-level-metric"><small>Option TP · SL</small><b>{item.target ? money(item.target) : '—'} · {item.stopLoss ? money(item.stopLoss) : '—'}</b><small className="option-level-sub">Underlying {item.underlyingTarget ? money(item.underlyingTarget) : '—'} · {item.underlyingStopLoss ? money(item.underlyingStopLoss) : '—'}</small></div>
@@ -704,5 +729,6 @@ export default function OptionsPage() {
         </section>;
       })}</div> : <div className="panel options-empty"><Activity size={23}/><b>{search || resultFilter !== 'All' ? 'No matching option records' : allDates ? dateRangeEntries.length ? 'No option trades in this date range' : 'No option trades recorded yet' : `No option trades for ${displayDate(historyDate)}`}</b><span>{sessionCards.length && !allDates ? 'Choose a trading-session card above to open its trades.' : 'Use the form above to record a CE or PE trade. Use the date range or session cards to review earlier sessions.'}</span></div>}
     </section>
+    {activeSummary && <div className="options-summary-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedSummary(''); }}><section className="options-summary-dialog" role="dialog" aria-modal="true" aria-labelledby="options-summary-title"><header><div><span className="eyebrow">OPTIONS OVERVIEW</span><h2 id="options-summary-title">{activeSummary.label}</h2><p>{activeSummary.detail}</p></div><button type="button" className="icon-btn" onClick={() => setSelectedSummary('')} aria-label="Close details"><X size={18}/></button></header><div className="options-summary-total"><span>{activeSummary.rows.length} {activeSummary.rows.length === 1 ? 'record' : 'records'}</span><b>{activeSummary.value}</b></div>{activeSummary.rows.length ? <div className="options-summary-rows">{activeSummary.rows.map(item => { const amount = item.summaryValue ?? investedFor(item); const amountLabel = activeSummary.id === 'pnl' ? 'Realized P&L' : item.summaryValue !== undefined ? 'Unrealized P&L' : item.action === 'Sell' ? 'Premium received' : 'Premium paid'; return <article key={item._id}><div><b>{item.symbol} {item.strike} {item.optionType}</b><small>{displayDate(item.date)} · {item.action} · {item.result}</small><small>{item.contractSymbol || 'Option contract'} · {item.lots} lot · {(Number(item.quantity) || quantityFor(item)).toLocaleString('en-IN')} qty{item.summaryBasis ? ` · ${item.summaryBasis}` : ''}</small></div><div><small>{amountLabel}</small><b className={item.summaryValue > 0 || (activeSummary.id === 'pnl' && pnlFor(item) > 0) ? 'positive' : item.summaryValue < 0 || (activeSummary.id === 'pnl' && pnlFor(item) < 0) ? 'negative' : ''}>{money(activeSummary.id === 'pnl' ? pnlFor(item) : amount)}</b></div></article>; })}</div> : <div className="options-summary-empty">No matching option records yet.</div>}<footer>Buy premium paid and Sell premium received are separate cash flows. They are not the FYERS margin estimate; the estimate appears separately in the trade form.</footer></section></div>}
   </div>;
 }
