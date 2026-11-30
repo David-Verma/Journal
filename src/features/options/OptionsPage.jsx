@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowDownRight, ArrowUpRight, CalendarDays, Check, ChevronLeft, ChevronRight, Pencil, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { Activity, ArrowDownRight, ArrowUpRight, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Pencil, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import StockAutocomplete from '../../components/StockAutocomplete.jsx';
 import LivePrice from '../../components/LivePrice.jsx';
 import { api } from '../../services/api.js';
@@ -75,6 +75,32 @@ function TradingDateField({ value, onChange, holidays = [] }) {
       <footer><span><i className="trading-dot"/>Trading day</span><span><i className="holiday-dot"/>Holiday / weekend</span></footer>
     </div>}
   </div>;
+}
+
+function TradingTimeField({ value, onChange, required = false }) {
+  const [mobile, setMobile] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(value || '09:15');
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 700px), (display-mode: standalone)');
+    const update = () => setMobile(query.matches);
+    update(); query.addEventListener?.('change', update);
+    return () => query.removeEventListener?.('change', update);
+  }, []);
+  if (!mobile) return <input type="time" value={value} required={required} onChange={event => onChange(event.target.value)}/>;
+  const [hour = '09', minute = '15'] = (draft || '09:15').split(':');
+  const updatePart = (part, next) => setDraft(`${part === 'hour' ? next : hour}:${part === 'minute' ? next : minute}`);
+  return <>
+    <button type="button" className="option-date-trigger option-time-trigger" aria-haspopup="dialog" aria-expanded={open} onClick={() => { setDraft(value || indiaTime()); setOpen(true); }}><Clock3 size={16}/><span>{value || 'Choose time'}</span><ChevronDown size={15}/></button>
+    {open && <div className="option-time-backdrop" role="presentation" onClick={() => setOpen(false)}>
+      <section className="option-time-sheet" role="dialog" aria-modal="true" aria-label="Choose trade time in India Standard Time" onClick={event => event.stopPropagation()}>
+        <div className="option-time-sheet-handle"/><header><div><small>TRADE TIME</small><h3>Choose time</h3><p>India Standard Time (IST)</p></div><button type="button" className="icon-btn" onClick={() => setOpen(false)} aria-label="Close time picker"><X size={18}/></button></header>
+        <div className="option-time-selects"><label>Hour<select value={hour} onChange={event => updatePart('hour', event.target.value)}>{Array.from({length:24},(_,n)=>String(n).padStart(2,'0')).map(item=><option key={item} value={item}>{item}</option>)}</select></label><b>:</b><label>Minute<select value={minute} onChange={event => updatePart('minute', event.target.value)}>{Array.from({length:60},(_,n)=>String(n).padStart(2,'0')).map(item=><option key={item} value={item}>{item}</option>)}</select></label></div>
+        <div className="option-time-preview"><Clock3 size={18}/><b>{hour}:{minute}</b><span>IST</span></div>
+        <button type="button" className="btn primary option-time-confirm" onClick={() => { onChange(`${hour}:${minute}`); setOpen(false); }}>Use this time</button>
+      </section>
+    </div>}
+  </>;
 }
 
 export default function OptionsPage() {
@@ -183,16 +209,15 @@ export default function OptionsPage() {
     return matchesText && (resultFilter === 'All' || item.result === resultFilter);
   }), [entries, search, resultFilter]);
   const dateRangeEntries = useMemo(() => visible.filter(item => {
-    const activityDate = item.exitDate || item.date;
-    return (!historyFrom || activityDate >= historyFrom) && (!historyTo || activityDate <= historyTo);
+    const tradeDate = item.date;
+    return (!historyFrom || tradeDate >= historyFrom) && (!historyTo || tradeDate <= historyTo);
   }), [visible, historyFrom, historyTo]);
-  const dateFiltered = useMemo(() => dateRangeEntries.filter(item => allDates || (item.exitDate || item.date) === historyDate), [dateRangeEntries, allDates, historyDate]);
+  const dateFiltered = useMemo(() => dateRangeEntries.filter(item => allDates || item.date === historyDate), [dateRangeEntries, allDates, historyDate]);
   const sessionCards = useMemo(() => {
     const groups = new Map();
     for (const item of dateRangeEntries) {
-      const activityDate = item.exitDate || item.date;
-      if (!groups.has(activityDate)) groups.set(activityDate, []);
-      groups.get(activityDate).push(item);
+      if (!groups.has(item.date)) groups.set(item.date, []);
+      groups.get(item.date).push(item);
     }
     return [...groups.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([date, items]) => {
       const results = items.map(item => ({ item, pnl: pnlFor(item) }));
@@ -210,9 +235,8 @@ export default function OptionsPage() {
   const dayGroups = useMemo(() => {
     const groups = new Map();
     for (const item of dateFiltered) {
-      const activityDate = item.exitDate || item.date;
-      if (!groups.has(activityDate)) groups.set(activityDate, []);
-      groups.get(activityDate).push(item);
+      if (!groups.has(item.date)) groups.set(item.date, []);
+      groups.get(item.date).push(item);
     }
     return [...groups.entries()].sort(([a], [b]) => b.localeCompare(a));
   }, [dateFiltered]);
@@ -501,7 +525,7 @@ export default function OptionsPage() {
     try {
       const result = await api(editingId ? `/options/${editingId}` : '/options', { method: editingId ? 'PUT' : 'POST', body: JSON.stringify(payload) });
       setEntries(current => (editingId ? current.map(item => item._id === editingId ? result.entry : item) : [result.entry, ...current]).sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt || '').localeCompare(String(a.createdAt || ''))));
-      setHistoryFrom(''); setHistoryTo(''); setHistoryDate(result.entry.exitDate || result.entry.date); setAllDates(false);
+      setHistoryFrom(''); setHistoryTo(''); setHistoryDate(result.entry.date); setAllDates(false);
       setForm(emptyForm()); setEditingId(''); setTargetPremiumTimes({ target: '', stopLoss: '' }); setTargetWatchStatus({ target: '', stopLoss: '' }); setError(''); setNotice(editingId ? 'Option record updated.' : 'Option trade recorded and shown below.');
     } catch (saveError) { setError(friendlyError(saveError, 'Could not save this option trade.')); }
     finally { setSaving(false); }
@@ -544,7 +568,7 @@ export default function OptionsPage() {
         <div className="options-section-label"><span>01</span><div><b>Session &amp; instrument</b><small>Choose what you traded and when.</small></div></div>
         <label className="option-symbol-field">Stock / underlying<StockAutocomplete required maxLength="30" value={form.symbol} onChange={event => { chainRequest.current += 1; setChain(null); setChainError(''); setChainAsOf(''); setForm(current => ({ ...current, symbol: event.target.value.toUpperCase(), stockName: '', contractSymbol: '', strike: '', expiry: '', expiryTimestamp: '', entry: '', target: '', stopLoss: '', underlyingTarget: '', underlyingStopLoss: '', targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '', lotSize: '' })); }} onSelect={stock => { chainRequest.current += 1; setChain(null); setTargetPremiumTimes({ target: '', stopLoss: '' }); setTargetWatchStatus({ target: '', stopLoss: '' }); setForm(current => ({ ...current, symbol: stock.symbol, stockName: stock.name, contractSymbol: '', strike: '', expiry: '', expiryTimestamp: '', entry: '', target: '', stopLoss: '', underlyingTarget: '', underlyingStopLoss: '', targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '', lotSize: stock.lotSize ? String(stock.lotSize) : '' })); loadOptionChain(stock.symbol); }} placeholder="Search stock or index" autoComplete="off"/></label>
          <label className="option-trading-date">Entry date<TradingDateField value={form.date} holidays={holidayDates} onChange={date => { setError(''); setTargetPremiumTimes({ target: '', stopLoss: '' }); setTargetWatchStatus({ target: '', stopLoss: '' }); setForm(current => ({ ...current, date, entry: '', target: '', stopLoss: '', targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '', exitDate: '', exitTime: '' })); }}/><small className="options-field-hint">Choose a highlighted NSE session. Holiday dates are unavailable.</small></label>
-        <label>Entry time · IST<input type="time" value={form.entryTime} onChange={event => update('entryTime', event.target.value)}/>{isOutsideMarketHours(form.entryTime) && <small className="option-market-note">Entry premium lookup needs 09:15–15:29. TP/SL checks continue on later sessions.</small>}</label>
+        <label>Entry time · IST<TradingTimeField value={form.entryTime} onChange={value => update('entryTime', value)}/>{isOutsideMarketHours(form.entryTime) && <small className="option-market-note">Entry premium lookup needs 09:15–15:29. TP/SL checks continue on later sessions.</small>}</label>
         <label>Position<select value={form.action} onChange={event => updateAction(event.target.value)}><option>Buy</option><option>Sell</option></select></label>
         <div className="options-section-label"><span>02</span><div><b>Option contract</b><small>Set the expiry, side, and strike.</small></div></div>
         <label>Option side<select value={form.optionType} onChange={event => { setTargetPremiumTimes({ target: '', stopLoss: '' }); setTargetWatchStatus({ target: '', stopLoss: '' }); setForm(current => ({ ...current, optionType: event.target.value, contractSymbol: '', strike: '', entry: '', target: '', stopLoss: '', targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '' })); }}><option>CE</option><option>PE</option></select></label>
@@ -580,7 +604,7 @@ export default function OptionsPage() {
         <label>Exit premium · needed for P&amp;L<input type="number" min="0" step="any" value={form.exit} onChange={event => update('exit', event.target.value)} placeholder={form.result === 'TP Hit' ? 'Optional if TP premium is blank' : form.result === 'SL Hit' ? 'Optional if SL premium is blank' : 'Set when closing'}/><small className="options-field-hint">TP and SL can be saved blank and edited later. P&amp;L appears once an exit premium is available.</small></label>
         {form.result !== 'Pending' && <>
            <label>Exit date<TradingDateField value={form.exitDate} holidays={holidayDates} onChange={date => update('exitDate', date)}/><small className="options-field-hint">Select the NSE session when you closed this position.</small></label>
-          <label>Exit time · IST<input type="time" value={form.exitTime} onChange={event => update('exitTime', event.target.value)} required={['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(form.result)}/></label>
+          <label>Exit time · IST<TradingTimeField value={form.exitTime} onChange={value => update('exitTime', value)} required={['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(form.result)}/></label>
         </>}
         <label>Charges<input type="number" min="0" step="any" value={form.charges} onChange={event => update('charges', event.target.value)}/></label>
         <div className="options-investment"><span><small>Total quantity</small><b>{draftQuantity.toLocaleString('en-IN')}</b></span><span><small>Premium value</small><b>{money(draftInvestment)}</b></span><span><small>Estimated P&amp;L</small><b className={pnlFor({ ...form, quantity: draftQuantity }) > 0 ? 'positive' : pnlFor({ ...form, quantity: draftQuantity }) < 0 ? 'negative' : ''}>{pnlFor({ ...form, quantity: draftQuantity }) === null ? '—' : money(pnlFor({ ...form, quantity: draftQuantity }))}</b></span></div>
