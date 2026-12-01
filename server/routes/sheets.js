@@ -20,6 +20,8 @@ const entryFields = body => {
   const dayHigh = optionalPrice(body?.dayHigh);
   const dayLow = optionalPrice(body?.dayLow);
   const dayClose = optionalPrice(body?.dayClose);
+  const dayInstrument = ['Futures', 'Equity'].includes(body?.dayInstrument) ? body.dayInstrument : null;
+  const dayContractSymbol = String(body?.dayContractSymbol || '').trim().toUpperCase();
   const tp = Number(body?.tp);
   const sl = Number(body?.sl);
   const quantity = Number(body?.quantity);
@@ -33,12 +35,13 @@ const entryFields = body => {
     if (value !== null && (!Number.isFinite(value) || value <= 0)) throw new Error(`Daily ${label.toLowerCase()} price must be greater than zero.`);
   }
   if (dayHigh !== null && dayLow !== null && dayHigh < dayLow) throw new Error('Daily high must be greater than or equal to the daily low.');
+  if (dayContractSymbol.length > 80) throw new Error('Daily price contract symbol is too long.');
   if (!Number.isInteger(quantity) || quantity < 1) throw new Error('Enter a whole number quantity of at least 1.');
   if (investmentAmount !== null && (!Number.isFinite(investmentAmount) || investmentAmount <= 0)) throw new Error('Investment budget must be greater than zero.');
   if (!['Pending', 'TP Hit', 'SL Hit', 'Exit', 'Win', 'Loss', 'No Trade'].includes(result)) throw new Error('Choose a valid result.');
   if (exitPrice !== null && (!Number.isFinite(exitPrice) || exitPrice <= 0)) throw new Error('Exit price must be greater than zero.');
   if (result === 'Exit' && !(exitPrice > 0)) throw new Error('Fetch a current market price before exiting this sheet trade.');
-  return { symbol, date, entry, dayHigh, dayLow, dayClose, tp, sl, quantity, investmentAmount, result, exitPrice: result === 'Exit' ? exitPrice : null };
+  return { symbol, date, entry, dayHigh, dayLow, dayClose, dayInstrument, dayContractSymbol, tp, sl, quantity, investmentAmount, result, exitPrice: result === 'Exit' ? exitPrice : null };
 };
 
 router.get('/sheets', async (req, res, next) => {

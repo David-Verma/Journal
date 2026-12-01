@@ -9,7 +9,7 @@ import useLiveQuotes from '../../hooks/useLiveQuotes.js';
 import { fetchFyersQuote } from '../../services/fyers.js';
 import './sheets.css';
 
-const emptyForm = () => ({ symbol: '', date: indiaDate(), entry: '', dayHigh: '', dayLow: '', dayClose: '', tp: '', sl: '', quantity: '', quantityMode: 'quantity', investmentAmount: '', result: 'Pending', exitPrice: '' });
+const emptyForm = () => ({ symbol: '', date: indiaDate(), entry: '', dayHigh: '', dayLow: '', dayClose: '', dayInstrument: '', dayContractSymbol: '', tp: '', sl: '', quantity: '', quantityMode: 'quantity', investmentAmount: '', result: 'Pending', exitPrice: '' });
 const displayDate = value => new Intl.DateTimeFormat('en-IN', {
   timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'
 }).format(new Date(`${value}T12:00:00+05:30`));
@@ -151,7 +151,11 @@ export default function SheetsPage() {
       setForm(current => current.symbol.toUpperCase() === symbol.toUpperCase() && current.date === date
         ? { ...current, dayHigh: String(high), dayLow: String(low), dayClose: String(close), entry: String(close), sl: String(low), tp: String(target) }
         : current);
-      setDailyPriceMessage(`Loaded ${date} OHLC from FYERS · H ${money(high)} · L ${money(low)} · C ${money(close)}. You can edit any value.`);
+      setForm(current => current.symbol.toUpperCase() === symbol.toUpperCase() && current.date === date
+        ? { ...current, dayInstrument: data.instrumentType || 'Equity', dayContractSymbol: data.contractSymbol || '' }
+        : current);
+      const instrumentLabel = data.instrumentType === 'Futures' ? `FUT ${data.contractSymbol}` : 'EQ cash';
+      setDailyPriceMessage(`Loaded ${date} OHLC from ${instrumentLabel} · H ${money(high)} · L ${money(low)} · C ${money(close)}. You can edit any value.`);
     } catch (lookupError) {
       if (requestId === dailyPriceRequest.current) setDailyPriceMessage(lookupError.message || 'Could not load daily prices. Enter values manually.');
     } finally {
@@ -169,7 +173,7 @@ export default function SheetsPage() {
     setSaving(true);
     setError('');
     setNotice('');
-    const payload = { ...form, symbol: form.symbol.trim().toUpperCase(), entry: Number(form.entry), dayHigh: form.dayHigh ? Number(form.dayHigh) : null, dayLow: form.dayLow ? Number(form.dayLow) : null, dayClose: form.dayClose ? Number(form.dayClose) : null, tp: Number(form.tp), sl: Number(form.sl), quantity: Number(form.quantity), investmentAmount: form.quantityMode === 'investment' ? Number(form.investmentAmount) : null, exitPrice: form.result === 'Exit' ? Number(form.exitPrice) : null };
+    const payload = { ...form, symbol: form.symbol.trim().toUpperCase(), entry: Number(form.entry), dayHigh: form.dayHigh ? Number(form.dayHigh) : null, dayLow: form.dayLow ? Number(form.dayLow) : null, dayClose: form.dayClose ? Number(form.dayClose) : null, dayInstrument: form.dayInstrument || null, dayContractSymbol: form.dayContractSymbol || '', tp: Number(form.tp), sl: Number(form.sl), quantity: Number(form.quantity), investmentAmount: form.quantityMode === 'investment' ? Number(form.investmentAmount) : null, exitPrice: form.result === 'Exit' ? Number(form.exitPrice) : null };
     try {
       const result = await api(editingId ? `/sheets/${editingId}` : '/sheets', {
         method: editingId ? 'PUT' : 'POST', body: JSON.stringify(payload)
@@ -191,7 +195,7 @@ export default function SheetsPage() {
   function editEntry(entry) {
     selectedSymbol.current = entry.symbol;
     setEditingId(entry._id);
-    setForm({ symbol: entry.symbol, date: entry.date, entry: entry.entry ? String(entry.entry) : '', dayHigh: entry.dayHigh ? String(entry.dayHigh) : '', dayLow: entry.dayLow ? String(entry.dayLow) : '', dayClose: entry.dayClose ? String(entry.dayClose) : '', tp: String(entry.tp), sl: String(entry.sl), quantity: entry.quantity ? String(entry.quantity) : '', quantityMode: entry.investmentAmount ? 'investment' : 'quantity', investmentAmount: entry.investmentAmount ? String(entry.investmentAmount) : '', result: entry.result || 'Pending', exitPrice: entry.exitPrice ? String(entry.exitPrice) : '' });
+    setForm({ symbol: entry.symbol, date: entry.date, entry: entry.entry ? String(entry.entry) : '', dayHigh: entry.dayHigh ? String(entry.dayHigh) : '', dayLow: entry.dayLow ? String(entry.dayLow) : '', dayClose: entry.dayClose ? String(entry.dayClose) : '', dayInstrument: entry.dayInstrument || '', dayContractSymbol: entry.dayContractSymbol || '', tp: String(entry.tp), sl: String(entry.sl), quantity: entry.quantity ? String(entry.quantity) : '', quantityMode: entry.investmentAmount ? 'investment' : 'quantity', investmentAmount: entry.investmentAmount ? String(entry.investmentAmount) : '', result: entry.result || 'Pending', exitPrice: entry.exitPrice ? String(entry.exitPrice) : '' });
     setDailyPriceMessage('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -219,7 +223,7 @@ export default function SheetsPage() {
       if (result === 'Exit' && !(Number(exitQuote?.price) > 0)) throw new Error(`Could not fetch a current price for ${entry.symbol}. The trade is still pending.`);
       const saved = await api(`/sheets/${entry._id}`, {
         method: 'PUT',
-        body: JSON.stringify({ symbol: entry.symbol, date: entry.date, entry: Number(entry.entry), dayHigh: entry.dayHigh ?? null, dayLow: entry.dayLow ?? null, dayClose: entry.dayClose ?? null, tp: Number(entry.tp), sl: Number(entry.sl), quantity: Number(entry.quantity), investmentAmount: entry.investmentAmount ?? null, result, exitPrice: result === 'Exit' ? Number(exitQuote.price) : null })
+        body: JSON.stringify({ symbol: entry.symbol, date: entry.date, entry: Number(entry.entry), dayHigh: entry.dayHigh ?? null, dayLow: entry.dayLow ?? null, dayClose: entry.dayClose ?? null, dayInstrument: entry.dayInstrument || null, dayContractSymbol: entry.dayContractSymbol || '', tp: Number(entry.tp), sl: Number(entry.sl), quantity: Number(entry.quantity), investmentAmount: entry.investmentAmount ?? null, result, exitPrice: result === 'Exit' ? Number(exitQuote.price) : null })
       });
       setEntries(current => current.map(value => value._id === entry._id ? { ...value, ...saved.entry } : value));
       if (result === 'Exit') setNotice(`${entry.symbol} exited at ${money(exitQuote.price)}. TP and SL remain saved.`);
@@ -246,14 +250,14 @@ export default function SheetsPage() {
   }, [entries, liveQuotes, updateResult]);
 
   function createExcelFile() {
-    const headers = ['Stock name / symbol', 'Date', 'High', 'Low', 'Close / entry', 'Lot / quantity', 'TP', 'SL', 'Result', 'Exit price', 'Profit / Loss Amount (₹)', 'Exit date'];
+    const headers = ['Stock name / symbol', 'Date', 'Price instrument', 'Contract symbol', 'High', 'Low', 'Close / entry', 'Lot / quantity', 'TP', 'SL', 'Result', 'Exit price', 'Profit / Loss Amount (₹)', 'Exit date'];
     const row = values => '<Row>' + values.map(value => '<Cell><Data ss:Type="' + (typeof value === 'number' && Number.isFinite(value) ? 'Number' : 'String') + '">' + xmlEscape(value) + '</Data></Cell>').join('') + '</Row>';
     const rows = [row(headers), ...entries.map(entry => {
       const closed = entry.result && entry.result !== 'Pending';
       const pnl = sheetPnl(entry);
       // Older records predate exitDate; updatedAt is the best available date for those rows.
       const exitDate = closed ? entry.exitDate || dateInIndia(entry.updatedAt) : '';
-      return row([entry.symbol, entry.date, entry.dayHigh ?? '', entry.dayLow ?? '', entry.dayClose ?? entry.entry, entry.quantity, entry.tp, entry.sl, entry.result || 'Pending', entry.exitPrice ?? '', pnl ?? '', exitDate]);
+      return row([entry.symbol, entry.date, entry.dayInstrument || '', entry.dayContractSymbol || '', entry.dayHigh ?? '', entry.dayLow ?? '', entry.dayClose ?? entry.entry, entry.quantity, entry.tp, entry.sl, entry.result || 'Pending', entry.exitPrice ?? '', pnl ?? '', exitDate]);
     })].join('');
     const workbook = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Sheets"><Table>' + rows + '</Table></Worksheet></Workbook>';
     return new File([workbook], 'RECORD-Sheets-' + indiaDate() + '.xls', { type: 'application/vnd.ms-excel' });
@@ -316,7 +320,7 @@ export default function SheetsPage() {
     </div>}
 
     <form className="panel sheets-entry-form" onSubmit={saveEntry}>
-      <div className="panel-head"><div><h2>{editingId ? 'Update stock' : 'Add a stock'}</h2><p>Choose whole-share quantity or enter a budget. Budget sizing rounds down using your entry price.</p></div>{editingId && <button className="icon-btn" type="button" onClick={() => { setEditingId(''); setForm(emptyForm()); }} aria-label="Cancel edit"><X size={17}/></button>}</div>
+      <div className="panel-head"><div><h2>{editingId ? 'Update stock' : 'Add a stock'}</h2><p>FYERS uses the same nearest futures contract as live prices when available, otherwise cash equity. You can edit every fetched value.</p><small>Choose whole-share quantity or enter a budget. Budget sizing rounds down using your entry price.</small></div>{editingId && <button className="icon-btn" type="button" onClick={() => { setEditingId(''); setForm(emptyForm()); }} aria-label="Cancel edit"><X size={17}/></button>}</div>
       <div className="sheets-form-grid">
         <label>Stock name / symbol<StockAutocomplete required maxLength="30" value={form.symbol} onChange={event => updateForm('symbol', event.target.value)} onSelect={stock => { const changedSymbol = form.symbol && form.symbol.toUpperCase() !== stock.symbol.toUpperCase(); selectedSymbol.current = stock.symbol; const date = form.date; setForm(current => ({ ...current, symbol: stock.symbol, entry: changedSymbol ? '' : current.entry, dayHigh: changedSymbol ? '' : current.dayHigh, dayLow: changedSymbol ? '' : current.dayLow, dayClose: changedSymbol ? '' : current.dayClose, tp: changedSymbol ? '' : current.tp, sl: changedSymbol ? '' : current.sl, quantity: stock.lotSize ? String(stock.lotSize) : current.quantity, quantityMode: stock.lotSize ? 'quantity' : current.quantityMode, investmentAmount: stock.lotSize ? '' : current.investmentAmount })); fetchDailyPrices(stock.symbol, date); }} placeholder="Type a company name or symbol" autoComplete="off"/></label>
         <label>Trading date<input type="date" required value={form.date} onChange={event => { const date = event.target.value; updateForm('date', date); if (form.symbol) fetchDailyPrices(form.symbol, date); }}/></label>
@@ -346,7 +350,7 @@ export default function SheetsPage() {
           const quote = liveQuotes[String(entry.symbol || '').toUpperCase()];
           const unrealizedPnl = sheetUnrealizedPnl(entry, quote);
           return <article className="panel sheets-entry-card" key={entry._id}>
-          <div className="sheets-stock-identity"><span className="sheets-symbol-mark">{entry.symbol.slice(0, 1)}</span><div><h3>{entry.symbol}</h3><small>{displayDate(entry.date)}</small>{entry.dayHigh > 0 && entry.dayLow > 0 && <small>Day range {money(entry.dayLow)} – {money(entry.dayHigh)} · Close {money(entry.dayClose || entry.entry)}</small>}{entry.result !== 'Pending' && (entry.exitDate || entry.updatedAt) && <small>Exited {displayDate(entry.exitDate || dateInIndia(entry.updatedAt))}</small>}{entry.result === 'Pending' && <LivePrice compact quote={liveQuotes[String(entry.symbol||'').toUpperCase()]}/>}</div></div>
+          <div className="sheets-stock-identity"><span className="sheets-symbol-mark">{entry.symbol.slice(0, 1)}</span><div><h3>{entry.symbol}</h3><small>{displayDate(entry.date)}</small>{entry.dayHigh > 0 && entry.dayLow > 0 && <small>{entry.dayInstrument === 'Futures' ? `FUT · ${entry.dayContractSymbol || 'contract'}` : 'EQ cash'} · Day range {money(entry.dayLow)} – {money(entry.dayHigh)} · Close {money(entry.dayClose || entry.entry)}</small>}{entry.result !== 'Pending' && (entry.exitDate || entry.updatedAt) && <small>Exited {displayDate(entry.exitDate || dateInIndia(entry.updatedAt))}</small>}{entry.result === 'Pending' && <LivePrice compact quote={liveQuotes[String(entry.symbol||'').toUpperCase()]}/>}</div></div>
           <div className="sheets-price"><small>ENTRY</small><b>{entry.entry ? money(entry.entry) : '—'}</b></div>
           <div className="sheets-price"><small>TP</small><b>{Number(entry.tp).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>
           <div className="sheets-price"><small>SL</small><b>{Number(entry.sl).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>

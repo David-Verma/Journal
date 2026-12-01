@@ -8,6 +8,8 @@ const sheetEntrySchema = new mongoose.Schema({
   dayHigh: { type: Number, min: 0.01 },
   dayLow: { type: Number, min: 0.01 },
   dayClose: { type: Number, min: 0.01 },
+  dayInstrument: { type: String, enum: ['Futures', 'Equity'] },
+  dayContractSymbol: { type: String, trim: true, uppercase: true, maxlength: 80 },
   tp: { type: Number, required: true, min: 0.01 },
   sl: { type: Number, required: true, min: 0.01 },
   quantity: { type: Number, required: true, min: 1, validate: Number.isInteger },
