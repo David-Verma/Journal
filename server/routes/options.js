@@ -46,6 +46,7 @@ function optionFields(body = {}) {
   const underlyingTarget = optionalNumber(body.underlyingTarget, 'Underlying target');
   const underlyingStopLoss = optionalNumber(body.underlyingStopLoss, 'Underlying stop loss');
   const charges = optionalNumber(body.charges, 'Charges') ?? 0;
+  const chargesSynced = body.chargesSynced === true;
   const marginRequired = optionalNumber(body.marginRequired, 'Required margin');
   const availableMargin = optionalNumber(body.availableMargin, 'Available margin');
   if (result === 'TP Hit' && !(exit > 0) && target > 0) exit = target;
@@ -66,7 +67,7 @@ function optionFields(body = {}) {
   // TP/SL premium targets are optional. A trigger can be recorded before its
   // exact option premium is available; its P&L remains unset until an exit is entered.
   if (['Win', 'Loss'].includes(result) && !(exit > 0)) throw new Error('Enter the exit premium before recording a manual Win or Loss.');
-  return { symbol, stockName, contractSymbol, entryGreeks, date, entryTime, targetHitDate, targetHitTime, stopLossHitDate, stopLossHitTime, action, optionType, expiryTimestamp, strike, expiry: expiry || undefined, entry, target, stopLoss, underlyingTarget, underlyingStopLoss, lots, lotSize, quantity, investmentAmount: entry * quantity, marginRequired, availableMargin, exit, exitDate, exitTime, result, charges };
+  return { symbol, stockName, contractSymbol, entryGreeks, date, entryTime, targetHitDate, targetHitTime, stopLossHitDate, stopLossHitTime, action, optionType, expiryTimestamp, strike, expiry: expiry || undefined, entry, target, stopLoss, underlyingTarget, underlyingStopLoss, lots, lotSize, quantity, investmentAmount: entry * quantity, marginRequired, availableMargin, exit, exitDate, exitTime, result, charges, chargesSynced };
 }
 
 router.get('/options', async (req, res, next) => {
