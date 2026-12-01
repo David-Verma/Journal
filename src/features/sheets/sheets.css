@@ -67,6 +67,9 @@
 .sheets-pnl-preview.profit> b{color:var(--green)}
 .sheets-pnl-preview.loss> b{color:var(--red)}
 .sheets-pnl-preview.flat> b{color:var(--muted)}
+.sheets-tight-level-preview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px;padding:11px 12px;border:1px solid var(--border-subtle);border-radius:10px;background:var(--panel2)}
+.sheets-tight-level-preview>div{display:grid;gap:4px}.sheets-tight-level-preview small,.sheets-tight-level-preview span{color:var(--muted);font-size:9px}.sheets-tight-level-preview b{font-size:12px;font-variant-numeric:tabular-nums}.sheets-tight-level-preview .profit{color:var(--green)}.sheets-tight-level-preview .loss{color:var(--red)}
+@media(max-width:700px){.sheets-tight-level-preview{grid-template-columns:1fr}}
 .sheets-entry-actions{display:flex;gap:5px}
 .sheets-entry-actions .icon-btn{width:34px;height:34px}
 .sheets-entry-actions .sheets-delete:hover{color:var(--red)}

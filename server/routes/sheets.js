@@ -42,6 +42,14 @@ const entryFields = body => {
     if (value !== null && (!Number.isFinite(value) || value <= 0)) throw new Error(`Daily ${label.toLowerCase()} price must be greater than zero.`);
   }
   if (dayHigh !== null && dayLow !== null && dayHigh < dayLow) throw new Error('Daily high must be greater than or equal to the daily low.');
+  if (dayHigh !== null && dayLow !== null && dayClose !== null) {
+    const tightTarget = Number((dayClose + (dayHigh - dayLow) / 2).toFixed(2));
+    const tightStopLoss = Number(dayLow.toFixed(2));
+    if (body?.enforceTightLevels === true) {
+      if (Number(tp) !== tightTarget) throw new Error(`Target price must use Close + (High - Low) / 2 = ${tightTarget}.`);
+      if (Number(sl) !== tightStopLoss) throw new Error(`Stop loss must equal the daily low = ${tightStopLoss}.`);
+    }
+  }
   if (dayContractSymbol.length > 80) throw new Error('Daily price contract symbol is too long.');
   if (!Number.isInteger(quantity) || quantity < 1) throw new Error('Enter a whole number quantity of at least 1.');
   if (investmentAmount !== null && (!Number.isFinite(investmentAmount) || investmentAmount <= 0)) throw new Error('Investment budget must be greater than zero.');

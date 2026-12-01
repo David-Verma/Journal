@@ -126,6 +126,11 @@ export default function SheetsPage() {
     return [...grouped.values()].sort((a, b) => b.date.localeCompare(a.date));
   }, [entries]);
   const visibleEntries = entries.filter(entry => (!selectedSheetDate || entry.date === selectedSheetDate) && (sheetStatusFilter === 'All' || (sheetStatusFilter === 'Pending' ? entry.result === 'Pending' : entry.result !== 'Pending')));
+  const tightLevels = useMemo(() => {
+    const high = Number(form.dayHigh), low = Number(form.dayLow), close = Number(form.entry);
+    if (!(high > 0 && low > 0 && close > 0 && high >= low)) return { tp: null, sl: null };
+    return { tp: Number((close + (high - low) / 2).toFixed(2)), sl: Number(low.toFixed(2)) };
+  }, [form.dayHigh, form.dayLow, form.entry]);
   const previewPnl = sheetPnl({ ...form, entry: Number(form.entry), tp: Number(form.tp), sl: Number(form.sl), quantity: Number(form.quantity) });
 
   function updateForm(key, value) {
@@ -134,7 +139,7 @@ export default function SheetsPage() {
         const next = { ...current, [key]: value };
         const high = Number(next.dayHigh), low = Number(next.dayLow), close = Number(next.entry);
         if (high > 0 && low > 0 && close > 0 && high >= low) next.tp = String(Number((close + (high - low) / 2).toFixed(2)));
-        if (key === 'dayLow' && low > 0) next.sl = value;
+        if (low > 0) next.sl = String(Number(low.toFixed(2)));
         return next;
       }
       if (key === 'entry') {
@@ -207,6 +212,7 @@ export default function SheetsPage() {
       quantity: Number(form.quantity),
       investmentAmount: form.quantityMode === 'investment' ? Number(form.investmentAmount) : null,
       exitPrice: form.result === 'Exit' ? Number(form.exitPrice) : null,
+      enforceTightLevels: form.dayHigh > 0 && form.dayLow > 0,
       exitFill: form.result === 'Exit' ? { quantity: exitQuantity, price: Number(form.exitPrice), date: form.exitDate || indiaDate() } : null
     };
     try {
@@ -393,6 +399,11 @@ export default function SheetsPage() {
       </div>
       {dailyPriceMessage && <p className={`sheets-message ${dailyPriceLoading ? '' : /loaded/i.test(dailyPriceMessage) ? 'success' : 'error'}`} role="status">{dailyPriceLoading && <span className="loading-ring"/>}{dailyPriceMessage}</p>}
       {form.symbol && form.date && <button className="text-btn" type="button" onClick={() => fetchDailyPrices(form.symbol, form.date)} disabled={dailyPriceLoading}><RefreshCw size={15}/>{dailyPriceLoading ? ' Fetching daily OHLC…' : ' Fetch OHLC for selected date'}</button>}
+      {tightLevels.tp !== null && tightLevels.sl !== null && <div className="sheets-tight-level-preview" aria-live="polite">
+        <div><small>Tight target formula</small><b>{money(tightLevels.tp)}</b><span>Close + (High - Low) / 2</span></div>
+        <div><small>Tight stop loss</small><b className="loss">{money(tightLevels.sl)}</b><span>Low of day</span></div>
+        <div><small>Target gain / loss amount</small><b className="profit">{money((tightLevels.tp - Number(form.entry)) * Number(form.quantity || 0))}</b><b className="loss">{money((tightLevels.sl - Number(form.entry)) * Number(form.quantity || 0))}</b></div>
+      </div>}
       {form.result !== 'Pending' && <div className={`sheets-pnl-preview ${previewPnl === null ? 'unavailable' : previewPnl > 0 ? 'profit' : previewPnl < 0 ? 'loss' : 'flat'}`} aria-live="polite"><span>{previewPnl === null ? 'Enter entry, target, stop loss, and quantity to calculate P&L.' : previewPnl > 0 ? 'Calculated profit' : previewPnl < 0 ? 'Calculated loss' : 'Break-even'}</span>{previewPnl !== null && <b>{money(previewPnl)}</b>}</div>}
       {error && <p className="sheets-message error" role="alert">{error}</p>}
       {notice && <p className="sheets-message success" role="status">{notice}</p>}
