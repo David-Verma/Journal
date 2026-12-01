@@ -105,6 +105,8 @@ function TradingTimeField({ value, onChange, required = false }) {
 
 export default function OptionsPage() {
   const [entries, setEntries] = useState([]);
+  const [linkCandidates, setLinkCandidates] = useState([]);
+  const [linkingId, setLinkingId] = useState('');
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState('');
   const [loading, setLoading] = useState(true);
@@ -151,6 +153,7 @@ export default function OptionsPage() {
     try {
       const result = await api('/options');
       setEntries(result.entries || []);
+      setLinkCandidates(result.linkCandidates || []);
     } catch (loadError) {
       setError(friendlyError(loadError, 'Could not load option records.'));
     } finally { setLoading(false); }
@@ -293,6 +296,28 @@ export default function OptionsPage() {
       unrealized: liveMarks.reduce((sum, mark) => sum + mark.value, 0), markedCount: liveMarks.length, liveMarks
     };
   }, [entries, optionQuotes]);
+  const combinedSessions = useMemo(() => {
+    const groups = new Map();
+    for (const option of entries) {
+      const stock = option.linkedStock;
+      if (!stock?.itemId || option.result === 'No Trade') continue;
+      const key = String(stock.itemId);
+      if (!groups.has(key)) groups.set(key, { stock, options: [] });
+      groups.get(key).options.push(option);
+    }
+    return [...groups.values()].map(({ stock, options }) => {
+      const optionPnls = options.map(pnlFor);
+      const allClosed = optionPnls.every(value => value !== null);
+      const optionPnl = optionPnls.reduce((sum, value) => sum + (value ?? 0), 0);
+      const combinedPnl = Number(stock.pnl) + optionPnl;
+      const capitalKnown = options.every(option => option.action === 'Buy' || Number(option.marginRequired) > 0);
+      const optionCapital = options.reduce((sum, option) => sum + (option.action === 'Buy' ? investedFor(option) : Number(option.marginRequired) || 0), 0);
+      const capital = Number(stock.notional) + optionCapital;
+      return { stock, options, optionPnl, combinedPnl, allClosed, capitalKnown, capital, returnPct: capitalKnown && capital > 0 && allClosed ? combinedPnl / capital * 100 : null };
+    }).sort((a, b) => String(b.stock.date).localeCompare(String(a.stock.date)));
+  }, [entries]);
+  const completedCombinedSessions = combinedSessions.filter(session => session.allClosed);
+  const combinedTotal = completedCombinedSessions.reduce((sum, session) => sum + session.combinedPnl, 0);
   const summaryCards = [
     { id: 'count', label: 'Option records', value: metrics.count, detail: `${metrics.pending} pending · ${metrics.count - metrics.pending} closed`, rows: entries },
     { id: 'pending', label: 'Pending trades', value: metrics.pending, detail: 'Open option positions', rows: entries.filter(item => item.result === 'Pending') },
@@ -301,7 +326,32 @@ export default function OptionsPage() {
     { id: 'unrealized', label: 'Unrealized P&L', value: metrics.markedCount ? money(metrics.unrealized) : '—', detail: `${metrics.markedCount} positions with a live/EOD mark`, rows: metrics.liveMarks.map(mark => ({ ...mark.item, summaryValue: mark.value, summaryBasis: mark.basis })) },
     { id: 'pnl', label: 'Realized P&L', value: money(metrics.pnl), detail: 'Closed trades · after charges', rows: entries.filter(item => pnlFor(item) !== null) }
   ];
+  summaryCards.push({ id: 'combined', label: 'Combined stock + options', value: completedCombinedSessions.length ? money(combinedTotal) : '—', detail: `${combinedSessions.length} linked stock sessions · stock result counted once`, rows: combinedSessions.map(session => ({
+    _id: String(session.stock.itemId), symbol: session.stock.symbol, strike: '', optionType: 'Combined', date: session.stock.date,
+    action: `${session.stock.direction} stock + ${session.options.length} option${session.options.length === 1 ? '' : 's'}`,
+    result: session.allClosed ? 'Complete' : 'Partial · option still open',
+    contractSymbol: session.options.map(option => `${option.symbol} ${option.strike} ${option.optionType} ${option.action}`).join(' · '),
+    lots: session.options.length, quantity: session.options.reduce((sum, option) => sum + (Number(option.quantity) || quantityFor(option)), 0),
+    summaryValue: session.combinedPnl,
+    summaryBasis: `Stock ${money(session.stock.pnl)} · options ${money(session.optionPnl)} · stock notional ${money(session.stock.notional)} · option capital ${session.capitalKnown ? money(session.capital - Number(session.stock.notional)) : 'sell margin not estimated'} · ${session.returnPct === null ? 'combined return unavailable until every option closes and required sell margin is known' : `combined return ${session.returnPct.toFixed(2)}%`}`
+  })) });
   const activeSummary = summaryCards.find(card => card.id === selectedSummary);
+
+  async function linkStockTrade(candidate) {
+    const stock = candidate.stock;
+    const option = entries.find(item => String(item._id) === candidate.optionId);
+    if (!option) return;
+    const accepted = window.confirm(`Link these same-day trades?\n\nStock: ${stock.stockName} (${stock.symbol}) · ${stock.outcome} · ${money(stock.pnl)}\nOption: ${option.symbol} ${option.strike} ${option.optionType} · ${option.action} · ${option.result}\nTrading date: ${displayDate(stock.date)}\n\nThe stock and option P&L will stay separate and also appear as one combined result. No Trade records are never linked.`);
+    if (!accepted) return;
+    setLinkingId(candidate.optionId); setError(''); setNotice('');
+    try {
+      const result = await api(`/options/${candidate.optionId}/link-stock`, { method: 'PUT', body: JSON.stringify({ itemId: stock.itemId }) });
+      setEntries(current => current.map(item => String(item._id) === candidate.optionId ? result.entry : item));
+      setLinkCandidates(current => current.filter(item => item.optionId !== candidate.optionId));
+      setNotice(`${stock.symbol} stock and option trades linked for ${displayDate(stock.date)}.`);
+    } catch (linkError) { setError(friendlyError(linkError, 'Could not link the matching stock trade.')); }
+    finally { setLinkingId(''); }
+  }
 
   async function fetchHistoricalTargetPremium(levelField, premiumField, levelValue = form[levelField], contractSymbol = form.contractSymbol) {
     if (!levelValue || !contractSymbol || !form.symbol || !form.entryTime) return;
@@ -623,6 +673,11 @@ export default function OptionsPage() {
   return <div className="options-page">
     <header className="page-head"><div><div className="eyebrow">WORKSPACE · DERIVATIVES JOURNAL</div><h1>Options</h1><p>Record CE and PE trades, distinguish premium paid from premium received, and review P&amp;L.</p></div></header>
     <section className="options-overview" aria-label="Options totals">{summaryCards.map(card => <button type="button" key={card.id} className={`options-overview-card ${card.id}${card.id === 'unrealized' && metrics.unrealized !== 0 ? metrics.unrealized > 0 ? ' positive' : ' negative' : ''}`} onClick={() => setSelectedSummary(card.id)} aria-label={`${card.label}: ${card.value}. Open details`}><small>{card.label}</small><b>{card.value}</b><small>{card.detail}</small><span className="options-overview-more">View details <ChevronRight size={13}/></span></button>)}</section>
+    {linkCandidates.length > 0 && <section className="options-link-matches" aria-label="Matching stock trades"><header><div><span className="eyebrow">SAME SESSION MATCHES</span><h2>Link a stock result to its option trade</h2><p>Exact symbol and trading date match. Review the result, then confirm each link.</p></div><span>{linkCandidates.length} match{linkCandidates.length === 1 ? '' : 'es'}</span></header><div className="options-link-list">{linkCandidates.map(candidate => {
+      const option = entries.find(item => String(item._id) === candidate.optionId);
+      if (!option) return null;
+      return <article key={`${candidate.optionId}-${candidate.stock.itemId}`}><div><b>{candidate.stock.stockName} · {candidate.stock.symbol}</b><small>{displayDate(candidate.stock.date)} · Stock {candidate.stock.outcome} · {money(candidate.stock.pnl)} · {candidate.stock.direction} {candidate.stock.quantity.toLocaleString('en-IN')} shares</small></div><span className="options-link-arrow">↔</span><div><b>{option.symbol} {option.strike} {option.optionType}</b><small>{option.action} · {option.result} · {option.lots} lot · {Number(option.quantity || quantityFor(option)).toLocaleString('en-IN')} qty</small></div><button type="button" className="btn secondary" disabled={linkingId === candidate.optionId} onClick={() => linkStockTrade(candidate)}>{linkingId === candidate.optionId ? 'Linking…' : 'Confirm link'}</button></article>;
+    })}</div></section>}
     <form className="panel options-form" noValidate onSubmit={saveEntry}>
       <div className="options-form-heading"><div><span className="options-form-icon"><Activity size={18}/></span><div><h2>{editingId ? 'Edit option trade' : 'Record an option trade'}</h2><p>Keep option records here, separate from your stock plans and trade history.</p></div></div>{editingId && <button type="button" className="icon-btn" onClick={() => { setEditingId(''); setForm(emptyForm()); setTargetWatchStatus({ target: '', stopLoss: '' }); }} aria-label="Cancel edit"><X size={17}/></button>}</div>
       <div className="options-fields">
@@ -735,6 +790,6 @@ export default function OptionsPage() {
         </section>;
       })}</div> : <div className="panel options-empty"><Activity size={23}/><b>{search || resultFilter !== 'All' ? 'No matching option records' : allDates ? dateRangeEntries.length ? 'No option trades in this date range' : 'No option trades recorded yet' : `No option trades for ${displayDate(historyDate)}`}</b><span>{sessionCards.length && !allDates ? 'Choose a trading-session card above to open its trades.' : 'Use the form above to record a CE or PE trade. Use the date range or session cards to review earlier sessions.'}</span></div>}
     </section>
-    {activeSummary && <div className="options-summary-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedSummary(''); }}><section className="options-summary-dialog" role="dialog" aria-modal="true" aria-labelledby="options-summary-title"><header><div><span className="eyebrow">OPTIONS OVERVIEW</span><h2 id="options-summary-title">{activeSummary.label}</h2><p>{activeSummary.detail}</p></div><button type="button" className="icon-btn" onClick={() => setSelectedSummary('')} aria-label="Close details"><X size={18}/></button></header><div className="options-summary-total"><span>{activeSummary.rows.length} {activeSummary.rows.length === 1 ? 'record' : 'records'}</span><b>{activeSummary.value}</b></div>{activeSummary.rows.length ? <div className="options-summary-rows">{activeSummary.rows.map(item => { const amount = item.summaryValue ?? investedFor(item); const amountLabel = activeSummary.id === 'pnl' ? 'Realized P&L' : item.summaryValue !== undefined ? 'Unrealized P&L' : item.action === 'Sell' ? 'Premium received' : 'Premium paid'; return <article key={item._id}><div><b>{item.symbol} {item.strike} {item.optionType}</b><small>{displayDate(item.date)} · {item.action} · {item.result}</small><small>{item.contractSymbol || 'Option contract'} · {item.lots} lot · {(Number(item.quantity) || quantityFor(item)).toLocaleString('en-IN')} qty{item.summaryBasis ? ` · ${item.summaryBasis}` : ''}</small></div><div><small>{amountLabel}</small><b className={item.summaryValue > 0 || (activeSummary.id === 'pnl' && pnlFor(item) > 0) ? 'positive' : item.summaryValue < 0 || (activeSummary.id === 'pnl' && pnlFor(item) < 0) ? 'negative' : ''}>{money(activeSummary.id === 'pnl' ? pnlFor(item) : amount)}</b></div></article>; })}</div> : <div className="options-summary-empty">No matching option records yet.</div>}<footer>Buy premium paid and Sell premium received are separate cash flows. They are not the FYERS margin estimate; the estimate appears separately in the trade form.</footer></section></div>}
+    {activeSummary && <div className="options-summary-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedSummary(''); }}><section className="options-summary-dialog" role="dialog" aria-modal="true" aria-labelledby="options-summary-title"><header><div><span className="eyebrow">OPTIONS OVERVIEW</span><h2 id="options-summary-title">{activeSummary.label}</h2><p>{activeSummary.detail}</p></div><button type="button" className="icon-btn" onClick={() => setSelectedSummary('')} aria-label="Close details"><X size={18}/></button></header><div className="options-summary-total"><span>{activeSummary.rows.length} {activeSummary.id === 'combined' ? 'linked sessions' : activeSummary.rows.length === 1 ? 'record' : 'records'}</span><b>{activeSummary.value}</b></div>{activeSummary.rows.length ? <div className="options-summary-rows">{activeSummary.rows.map(item => { const amount = item.summaryValue ?? investedFor(item); const amountLabel = activeSummary.id === 'pnl' ? 'Realized P&L' : activeSummary.id === 'combined' ? 'Combined P&L' : item.summaryValue !== undefined ? 'Unrealized P&L' : item.action === 'Sell' ? 'Premium received' : 'Premium paid'; return <article key={item._id}><div><b>{item.symbol} {item.strike} {item.optionType}</b><small>{displayDate(item.date)} · {item.action} · {item.result}</small><small>{item.contractSymbol || 'Option contract'} · {item.lots} lot · {(Number(item.quantity) || quantityFor(item)).toLocaleString('en-IN')} qty{item.summaryBasis ? ` · ${item.summaryBasis}` : ''}</small></div><div><small>{amountLabel}</small><b className={item.summaryValue > 0 || (activeSummary.id === 'pnl' && pnlFor(item) > 0) ? 'positive' : item.summaryValue < 0 || (activeSummary.id === 'pnl' && pnlFor(item) < 0) ? 'negative' : ''}>{money(activeSummary.id === 'pnl' ? pnlFor(item) : amount)}</b></div></article>; })}</div> : <div className="options-summary-empty">No matching option records yet.</div>}<footer>{activeSummary.id === 'combined' ? 'Combined P&L counts the linked stock result once plus its option result. Incomplete option positions are shown as partial; they are excluded from the completed total. Sell option return is shown only when FYERS margin is available.' : 'Buy premium paid and Sell premium received are separate cash flows. They are not the FYERS margin estimate; the estimate appears separately in the trade form.'}</footer></section></div>}
   </div>;
 }

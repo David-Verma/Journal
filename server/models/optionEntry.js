@@ -29,6 +29,22 @@ const optionEntrySchema = new mongoose.Schema({
   // Broker margin is a separate read-only snapshot, never premium cash flow.
   marginRequired: { type: Number, min: 0 },
   availableMargin: { type: Number, min: 0 },
+  // A confirmed same-session stock result snapshot, kept with the option record
+  // so combined reporting survives watchlist edits or cleanup.
+  linkedStock: {
+    itemId: { type: mongoose.Schema.Types.ObjectId },
+    symbol: { type: String, trim: true, uppercase: true, maxlength: 30 },
+    stockName: { type: String, trim: true, maxlength: 120, default: '' },
+    date: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ },
+    outcome: { type: String, enum: ['Win', 'Loss'] },
+    direction: { type: String, enum: ['Buy', 'Sell'] },
+    entry: { type: Number, min: 0 },
+    exit: { type: Number, min: 0 },
+    quantity: { type: Number, min: 1 },
+    charges: { type: Number, min: 0, default: 0 },
+    pnl: { type: Number },
+    notional: { type: Number, min: 0 }
+  },
   // Daily option close marks are valuation snapshots only; they never close a trade.
   eodMarks: [{
     date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },

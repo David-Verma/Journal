@@ -1,6 +1,7 @@
 import express from 'express';
 import mongoose from 'mongoose';
 import { OptionEntry } from '../models/optionEntry.js';
+import { Watchlist, WatchlistItem } from '../models/watchlist.js';
 
 const router = express.Router();
 const userIdFor = req => req.user._id;
@@ -70,9 +71,78 @@ function optionFields(body = {}) {
 
 router.get('/options', async (req, res, next) => {
   try {
-    const entries = await OptionEntry.find({ userId: userIdFor(req) }).sort({ date: -1, createdAt: -1 }).lean();
-    res.json({ entries });
+    const userId = userIdFor(req);
+    const entries = await OptionEntry.find({ userId }).sort({ date: -1, createdAt: -1 }).lean();
+    const linkable = entries.filter(entry => !entry.linkedStock?.itemId && entry.result !== 'No Trade');
+    const symbols = [...new Set(linkable.map(entry => entry.symbol).filter(Boolean))];
+    const dates = [...new Set(linkable.map(entry => entry.date).filter(Boolean))];
+    let linkCandidates = [];
+    if (symbols.length && dates.length) {
+      const sessions = await Watchlist.find({ userId, tradingDate: { $in: dates } }).select('_id tradingDate').lean();
+      const sessionDates = new Map(sessions.map(session => [String(session._id), session.tradingDate]));
+      const items = sessions.length ? await WatchlistItem.find({
+        userId, watchlistId: { $in: sessions.map(session => session._id) }, symbol: { $in: symbols }, outcome: { $in: ['Win', 'Loss'] },
+        actualEntry: { $gt: 0 }, actualExit: { $gt: 0 }, actualQuantity: { $gt: 0 }
+      }).lean() : [];
+      const optionByKey = new Map();
+      for (const entry of linkable) {
+        const key = `${entry.symbol}|${entry.date}`;
+        optionByKey.set(key, [...(optionByKey.get(key) || []), entry]);
+      }
+      linkCandidates = items.flatMap(item => {
+        const date = sessionDates.get(String(item.watchlistId));
+        const matchingOptions = optionByKey.get(`${item.symbol}|${date}`) || [];
+        if (!matchingOptions.length) return [];
+        const direction = item.actualDirection || 'Buy';
+        const quantity = Number(item.actualQuantity);
+        const entry = Number(item.actualEntry);
+        const exit = Number(item.actualExit);
+        const charges = Number(item.actualCharges) || 0;
+        return matchingOptions.map(option => ({
+          optionId: String(option._id),
+          stock: {
+            itemId: String(item._id), symbol: item.symbol, stockName: item.stockName || item.symbol, date,
+            outcome: item.outcome, direction, entry, exit, quantity, charges,
+            pnl: (direction === 'Sell' ? entry - exit : exit - entry) * quantity - charges,
+            notional: entry * quantity
+          }
+        }));
+      });
+    }
+    res.json({ entries, linkCandidates });
   } catch (error) { next(error); }
+});
+
+router.put('/options/:id/link-stock', async (req, res, next) => {
+  try {
+    const userId = userIdFor(req);
+    const { itemId } = req.body || {};
+    if (!mongoose.isValidObjectId(req.params.id) || !mongoose.isValidObjectId(itemId)) return res.status(400).json({ error: 'Invalid option or stock record.' });
+    const [option, item] = await Promise.all([
+      OptionEntry.findOne({ _id: req.params.id, userId }),
+      WatchlistItem.findOne({ _id: itemId, userId })
+    ]);
+    if (!option) return res.status(404).json({ error: 'Option record not found.' });
+    if (!item) return res.status(404).json({ error: 'Stock record not found.' });
+    const session = await Watchlist.findOne({ _id: item.watchlistId, userId }).select('tradingDate').lean();
+    if (!session || session.tradingDate !== option.date || item.symbol !== option.symbol) return res.status(409).json({ error: 'Only the same symbol on the same trading date can be linked.' });
+    if (!['Win', 'Loss'].includes(item.outcome) || item.outcome === 'No Trade') return res.status(409).json({ error: 'Only a completed stock Win or Loss can be linked. No Trade stays separate.' });
+    if (!(Number(item.actualEntry) > 0 && Number(item.actualExit) > 0 && Number(item.actualQuantity) > 0)) return res.status(409).json({ error: 'The stock entry, exit, and quantity are required before linking.' });
+    if (option.linkedStock?.itemId) return res.status(409).json({ error: 'This option record already has a linked stock trade.' });
+    const direction = item.actualDirection || 'Buy';
+    const entry = Number(item.actualEntry), exit = Number(item.actualExit), quantity = Number(item.actualQuantity), charges = Number(item.actualCharges) || 0;
+    option.linkedStock = {
+      itemId: item._id, symbol: item.symbol, stockName: item.stockName || item.symbol, date: session.tradingDate,
+      outcome: item.outcome, direction, entry, exit, quantity, charges,
+      pnl: (direction === 'Sell' ? entry - exit : exit - entry) * quantity - charges,
+      notional: entry * quantity
+    };
+    await option.save();
+    res.json({ entry: option.toObject() });
+  } catch (error) {
+    if (error instanceof Error && (error.name === 'Error' || error.name === 'ValidationError')) return res.status(400).json({ error: error.message });
+    next(error);
+  }
 });
 
 router.post('/options', async (req, res, next) => {
@@ -88,11 +158,12 @@ router.post('/options', async (req, res, next) => {
 router.put('/options/:id', async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid option record.' });
-    const entry = await OptionEntry.findOneAndUpdate(
-      { _id: req.params.id, userId: userIdFor(req) },
-      { $set: optionFields(req.body) },
-      { new: true, runValidators: true }
-    );
+    const fields = optionFields(req.body);
+    const current = await OptionEntry.findOne({ _id: req.params.id, userId: userIdFor(req) });
+    if (!current) return res.status(404).json({ error: 'Option record not found.' });
+    const update = { $set: fields };
+    if (current.linkedStock?.itemId && (current.linkedStock.symbol !== fields.symbol || current.linkedStock.date !== fields.date)) update.$unset = { linkedStock: 1 };
+    const entry = await OptionEntry.findOneAndUpdate({ _id: req.params.id, userId: userIdFor(req) }, update, { new: true, runValidators: true });
     if (!entry) return res.status(404).json({ error: 'Option record not found.' });
     res.json({ entry });
   } catch (error) {
