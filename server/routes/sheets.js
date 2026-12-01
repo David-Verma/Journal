@@ -28,6 +28,13 @@ const entryFields = body => {
   const investmentAmount = body?.investmentAmount === '' || body?.investmentAmount === null || body?.investmentAmount === undefined ? null : Number(body.investmentAmount);
   const result = String(body?.result || 'Pending');
   const exitPrice = body?.exitPrice === '' || body?.exitPrice === null || body?.exitPrice === undefined ? null : Number(body.exitPrice);
+  const exitFill = body?.exitFill && typeof body.exitFill === 'object'
+    ? {
+      quantity: Number(body.exitFill.quantity),
+      price: Number(body.exitFill.price),
+      date: String(body.exitFill.date || '')
+    }
+    : null;
   if (!symbol || symbol.length > 30) throw new Error('Enter a stock symbol with up to 30 characters.');
   if (!isDate(date)) throw new Error('Choose a valid trading date.');
   if (!Number.isFinite(entry) || entry <= 0 || !Number.isFinite(tp) || tp <= 0 || !Number.isFinite(sl) || sl <= 0) throw new Error('Enter a positive entry price, target price, and stop loss.');
@@ -41,7 +48,57 @@ const entryFields = body => {
   if (!['Pending', 'TP Hit', 'SL Hit', 'Exit', 'Win', 'Loss', 'No Trade'].includes(result)) throw new Error('Choose a valid result.');
   if (exitPrice !== null && (!Number.isFinite(exitPrice) || exitPrice <= 0)) throw new Error('Exit price must be greater than zero.');
   if (result === 'Exit' && !(exitPrice > 0)) throw new Error('Fetch a current market price before exiting this sheet trade.');
-  return { symbol, date, entry, dayHigh, dayLow, dayClose, dayInstrument, dayContractSymbol, tp, sl, quantity, investmentAmount, result, exitPrice: result === 'Exit' ? exitPrice : null };
+  if (exitFill) {
+    if (!Number.isInteger(exitFill.quantity) || exitFill.quantity < 1) throw new Error('Partial exit quantity must be a whole number.');
+    if (!Number.isFinite(exitFill.price) || exitFill.price <= 0) throw new Error('Partial exit price must be greater than zero.');
+    if (exitFill.date && !isDate(exitFill.date)) throw new Error('Choose a valid partial exit date.');
+  }
+  return { symbol, date, entry, dayHigh, dayLow, dayClose, dayInstrument, dayContractSymbol, tp, sl, quantity, investmentAmount, result, exitPrice: result === 'Exit' ? exitPrice : null, exitFill };
+};
+
+const applyExitFill = (fields, existing = null) => {
+  const originalQuantity = existing?.quantity ? Number(existing.quantity) : Number(fields.quantity);
+  const entryFill = fields.exitFill;
+  delete fields.exitFill;
+  let fills = Array.isArray(existing?.exitFills) ? existing.exitFills.map(fill => ({
+    quantity: Number(fill.quantity),
+    price: Number(fill.price),
+    date: fill.date || existing.exitDate || ''
+  })) : [];
+
+  if (entryFill) {
+    const alreadyExited = fills.reduce((sum, fill) => sum + fill.quantity, 0);
+    if (alreadyExited + entryFill.quantity > originalQuantity) {
+      throw new Error(`Only ${Math.max(0, originalQuantity - alreadyExited)} shares can be exited.`);
+    }
+    fills.push({
+      quantity: entryFill.quantity,
+      price: entryFill.price,
+      date: entryFill.date || todayInIndia()
+    });
+  }
+
+  if (fields.result === 'Exit') {
+    const exitedQuantity = fills.reduce((sum, fill) => sum + fill.quantity, 0);
+    if (!entryFill && exitedQuantity === 0 && fields.exitPrice > 0) {
+      fills.push({ quantity: originalQuantity, price: fields.exitPrice, date: todayInIndia() });
+    }
+    const finalExitedQuantity = fills.reduce((sum, fill) => sum + fill.quantity, 0);
+    const remainingQuantity = Math.max(0, originalQuantity - finalExitedQuantity);
+    const averageExitPrice = finalExitedQuantity > 0
+      ? fills.reduce((sum, fill) => sum + fill.quantity * fill.price, 0) / finalExitedQuantity
+      : null;
+    fields.exitFills = fills;
+    fields.remainingQuantity = remainingQuantity;
+    fields.averageExitPrice = averageExitPrice;
+    if (remainingQuantity === 0) fields.exitPrice = averageExitPrice;
+  } else {
+    fields.exitFills = fills;
+    fields.remainingQuantity = undefined;
+    fields.averageExitPrice = undefined;
+    fields.exitPrice = null;
+  }
+  return fields;
 };
 
 router.get('/sheets', async (req, res, next) => {
@@ -53,7 +110,7 @@ router.get('/sheets', async (req, res, next) => {
 
 router.post('/sheets', async (req, res, next) => {
   try {
-    const fields = entryFields(req.body);
+    const fields = applyExitFill(entryFields(req.body));
     fields.exitDate = fields.result === 'Pending' ? null : todayInIndia();
     const entry = await SheetEntry.create({ userId: userIdFor(req), ...fields });
     res.status(201).json({ entry });
@@ -69,7 +126,7 @@ router.put('/sheets/:id', async (req, res, next) => {
     const filter = { _id: req.params.id, userId: userIdFor(req) };
     const existing = await SheetEntry.findOne(filter).lean();
     if (!existing) return res.status(404).json({ error: 'Sheet entry not found.' });
-    const fields = entryFields(req.body);
+    const fields = applyExitFill(entryFields(req.body), existing);
     fields.exitDate = fields.result === 'Pending'
       ? null
       : existing.result === 'Pending' || !existing.exitDate ? todayInIndia() : existing.exitDate;
