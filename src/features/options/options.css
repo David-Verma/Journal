@@ -65,6 +65,17 @@
 
 .option-entry-field{gap:7px!important}.option-fetch-premium{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:31px;padding:6px 9px;border:1px solid color-mix(in srgb,var(--green) 28%,var(--border));border-radius:7px;background:color-mix(in srgb,var(--green) 7%,var(--panel));color:var(--green);font-size:10px;font-weight:750;cursor:pointer;transition:background .18s ease,border-color .18s ease}.option-fetch-premium:hover:not(:disabled){border-color:var(--green);background:color-mix(in srgb,var(--green) 13%,var(--panel))}.option-fetch-premium:disabled{opacity:.5;cursor:not-allowed}
 
+.options-today-fetch{display:grid;gap:13px;padding:17px 18px;border-radius:15px}
+.options-today-fetch-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.options-today-fetch-head>div{display:grid;gap:4px}.options-today-fetch-head .eyebrow{color:var(--green);font-size:9px;font-weight:850;letter-spacing:.08em}.options-today-fetch-head h2{margin:0;font:800 16px/1.25 Manrope,Inter,sans-serif}.options-today-fetch-head p{margin:0;color:var(--muted);font-size:11px}
+.options-today-fetch-head .btn{flex:none}
+.options-today-stocks{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:9px}
+.options-today-stock{display:grid;gap:7px;min-width:0;padding:12px;border:1px solid var(--border-subtle);border-radius:11px;background:var(--panel2);color:var(--text);text-align:left;cursor:pointer}
+.options-today-stock:hover{border-color:var(--green)}.options-today-stock>div{display:flex;align-items:center;justify-content:space-between;gap:8px}.options-today-stock>div b{font-size:13px}.options-today-stock>div span{overflow:hidden;color:var(--muted);font-size:9px;text-overflow:ellipsis;white-space:nowrap}.options-today-stock>span{color:var(--muted);font-size:9px}.options-today-result{justify-self:start;padding:4px 7px;border-radius:999px;background:var(--panel);color:var(--muted);font-size:9px;font-weight:800}.options-today-result.win{color:var(--green)}.options-today-result.loss{color:var(--red)}.options-today-result.no-trade{color:var(--amber,#eab652)}
+.options-today-empty{margin:0;color:var(--muted);font-size:11px}
+.options-today-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:11px;border-top:1px solid var(--border-subtle)}.options-today-actions .btn{flex:none}.options-today-actions>small{color:var(--muted);font-size:9px}
+@media(max-width:620px){.options-today-fetch{padding:13px}.options-today-fetch-head{align-items:stretch;flex-direction:column}.options-today-fetch-head .btn{width:100%;justify-content:center}.options-today-stocks{grid-template-columns:1fr}.options-today-actions{align-items:stretch;flex-direction:column}.options-today-actions .btn{width:100%;justify-content:center}}
+
 /* Options journal visual refinement */
 .options-page{gap:22px}
 .options-page .page-head h1{letter-spacing:-.045em}

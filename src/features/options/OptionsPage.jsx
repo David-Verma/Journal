@@ -138,6 +138,9 @@ export default function OptionsPage() {
   const [trackingWarnings, setTrackingWarnings] = useState({});
   const [holidayDates, setHolidayDates] = useState([]);
   const [selectedSummary, setSelectedSummary] = useState('');
+  const [todayStocks, setTodayStocks] = useState([]);
+  const [todayStocksLoading, setTodayStocksLoading] = useState(false);
+  const [todayStocksError, setTodayStocksError] = useState('');
 
   useEffect(() => {
     if (!selectedSummary) return undefined;
@@ -157,6 +160,30 @@ export default function OptionsPage() {
   }
 
   useEffect(() => { loadEntries(); }, []);
+
+  async function loadTodayStocks() {
+    setTodayStocksLoading(true);
+    setTodayStocksError('');
+    try {
+      const result = await api('/watchlists');
+      const date = indiaDate();
+      const todayLists = (result.watchlists || []).filter(list => list.tradingDate === date);
+      const sessions = await Promise.all(todayLists.map(list => api(`/watchlists/${list._id}`)));
+      setTodayStocks(sessions.flatMap(session => (session.items || []).map(item => ({
+        ...item,
+        watchlistId: session.watchlist._id,
+        watchlistName: session.watchlist.name,
+        tradingDate: session.watchlist.tradingDate
+      }))).filter(item => ['Win', 'Loss'].includes(item.outcome)).sort((a, b) => a.symbol.localeCompare(b.symbol)));
+    } catch (loadError) {
+      setTodayStocks([]);
+      setTodayStocksError(friendlyError(loadError, 'Could not load today’s watchlist stocks.'));
+    } finally {
+      setTodayStocksLoading(false);
+    }
+  }
+
+  useEffect(() => { loadTodayStocks(); }, []);
 
   useEffect(() => {
     let active = true;
@@ -506,6 +533,39 @@ export default function OptionsPage() {
     if (form.underlyingStopLoss) fetchHistoricalTargetPremium('underlyingStopLoss', 'stopLoss');
   }
 
+  function selectTodayStock(stock) {
+    chainRequest.current += 1;
+    setChain(null);
+    setTargetPremiumTimes({ target: '', stopLoss: '' });
+    setTargetWatchStatus({ target: '', stopLoss: '' });
+    setMarginEstimate(null);
+    setMarginError('');
+    setForm(current => ({
+      ...current,
+      symbol: stock.symbol,
+      stockName: stock.stockName || '',
+      date: stock.tradingDate || indiaDate(),
+      entryTime: stock.actualEntryTime || current.entryTime,
+      action: stock.actualDirection || current.action,
+      lotSize: stock.quantity ? String(stock.quantity) : current.lotSize,
+      contractSymbol: '',
+      strike: '',
+      entry: '',
+      target: '',
+      stopLoss: '',
+      underlyingTarget: stock.target ? String(stock.target) : '',
+      underlyingStopLoss: stock.stopLoss ? String(stock.stopLoss) : '',
+      enableTarget: Number(stock.target) > 0,
+      enableStopLoss: Number(stock.stopLoss) > 0,
+      exit: '',
+      exitDate: '',
+      exitTime: '',
+      result: ['Win', 'Loss'].includes(stock.outcome) ? (stock.outcome === 'Win' ? 'Win' : 'Loss') : 'Pending',
+      charges: stock.actualCharges !== undefined && stock.actualCharges !== null ? String(stock.actualCharges) : '0'
+    }));
+    loadOptionChain(stock.symbol);
+  }
+
   function update(key, value) {
     const marginInputs = ['action', 'entry', 'lots', 'lotSize', 'contractSymbol'];
     setForm(current => ({ ...current, [key]: value, ...(marginInputs.includes(key) ? { marginRequired: '', availableMargin: '' } : {}) }));
@@ -623,6 +683,30 @@ export default function OptionsPage() {
   return <div className="options-page">
     <header className="page-head"><div><div className="eyebrow">WORKSPACE · DERIVATIVES JOURNAL</div><h1>Options</h1><p>Record CE and PE trades, distinguish premium paid from premium received, and review P&amp;L.</p></div></header>
     <section className="options-overview" aria-label="Options totals">{summaryCards.map(card => <button type="button" key={card.id} className={`options-overview-card ${card.id}${card.id === 'unrealized' && metrics.unrealized !== 0 ? metrics.unrealized > 0 ? ' positive' : ' negative' : ''}`} onClick={() => setSelectedSummary(card.id)} aria-label={`${card.label}: ${card.value}. Open details`}><small>{card.label}</small><b>{card.value}</b><small>{card.detail}</small><span className="options-overview-more">View details <ChevronRight size={13}/></span></button>)}</section>
+    <section className="panel options-today-fetch" aria-label="Fetch today's watchlist stocks">
+      <div className="options-today-fetch-head">
+        <div><span className="eyebrow">TODAY'S WATCHLIST</span><h2>Fetch today's stocks</h2><p>Choose a stock marked Win or Loss, then RECORD can prefill the matching session details for an options trade.</p></div>
+        <button type="button" className="btn subtle" onClick={loadTodayStocks} disabled={todayStocksLoading}><RefreshCw size={15} className={todayStocksLoading ? 'spin' : ''}/>{todayStocksLoading ? 'Fetching…' : 'Fetch today'}</button>
+      </div>
+      {todayStocksError && <p className="options-message error" role="alert">{todayStocksError}</p>}
+      {!todayStocksLoading && !todayStocksError && !todayStocks.length && <p className="options-today-empty">No stocks are planned for today in your watchlists.</p>}
+      {todayStocks.length > 0 && <div className="options-today-stocks">
+        {todayStocks.map(stock => {
+          const usable = ['Win', 'Loss'].includes(stock.outcome);
+          return <button type="button" key={stock._id} className={`options-today-stock ${usable ? 'verified' : ''}`} onClick={() => selectTodayStock(stock)}>
+            <div><b>{stock.symbol}</b><span>{stock.stockName || stock.watchlistName || 'Watchlist stock'}</span></div>
+            <small className={`options-today-result ${String(stock.outcome || 'Pending').toLowerCase().replaceAll(' ', '-')}`}>{stock.outcome || 'Pending'}</small>
+            {usable && <span>{stock.actualEntryTime ? `${stock.actualEntryTime} IST` : 'Time not recorded'} · Qty {stock.actualQuantity || 'Not recorded'}</span>}
+          </button>;
+        })}
+      </div>}
+      <div className="options-today-actions">
+        <button type="button" className="btn subtle" disabled={!form.symbol || !form.contractSymbol} onClick={fetchHistoricalPremium}>
+          <RefreshCw size={14} className={historyPriceLoading ? 'spin' : ''}/>{historyPriceLoading ? 'Checking entry premium…' : 'Check selected stock'}
+        </button>
+        <small>Only verified Win/Loss data is carried into the options form. Missing details remain blank.</small>
+      </div>
+    </section>
     <form className="panel options-form" noValidate onSubmit={saveEntry}>
       <div className="options-form-heading"><div><span className="options-form-icon"><Activity size={18}/></span><div><h2>{editingId ? 'Edit option trade' : 'Record an option trade'}</h2><p>Keep option records here, separate from your stock plans and trade history.</p></div></div>{editingId && <button type="button" className="icon-btn" onClick={() => { setEditingId(''); setForm(emptyForm()); setTargetWatchStatus({ target: '', stopLoss: '' }); }} aria-label="Cancel edit"><X size={17}/></button>}</div>
       <div className="options-fields">
