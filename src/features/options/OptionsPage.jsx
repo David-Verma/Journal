@@ -753,7 +753,7 @@ export default function OptionsPage() {
   }
 
   return <div className="options-page">
-    <header className="page-head"><div><div className="eyebrow">METHOD C · OPTIONS</div><h1>Method C = Options</h1><p>Record CE and PE trades, distinguish premium paid from premium received, and review P&amp;L.</p></div></header>
+    <header className="page-head"><div><div className="eyebrow">WORKSPACE · DERIVATIVES JOURNAL</div><h1>Options</h1><p>Record CE and PE trades, distinguish premium paid from premium received, and review P&amp;L.</p></div></header>
     <section className="options-overview" aria-label="Options totals">{summaryCards.map(card => <button type="button" key={card.id} className={`options-overview-card ${card.id}${card.id === 'unrealized' && metrics.unrealized !== 0 ? metrics.unrealized > 0 ? ' positive' : ' negative' : ''}`} onClick={() => setSelectedSummary(card.id)} aria-label={`${card.label}: ${card.value}. Open details`}><small>{card.label}</small><b>{card.value}</b><small>{card.detail}</small><span className="options-overview-more">View details <ChevronRight size={13}/></span></button>)}</section>
     {duplicateStockPortfolio.length > 0 && <section className="panel options-stock-portfolio" aria-label="Repeated stock portfolio totals">
       <div className="options-stock-portfolio-head"><div><span className="eyebrow">REPEAT STOCK ANALYSIS</span><h2>Combined stock / option investment</h2><p>Symbols with multiple option trades, grouped for a portfolio view.</p></div><span>{duplicateStockPortfolio.length} stocks</span></div>

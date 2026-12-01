@@ -140,7 +140,7 @@ function rangePerformance(rows, { start, end }) {
 }
 function load(){ try { return {...seed,...JSON.parse(localStorage.getItem('record-data')||'{}')}; } catch { return seed; } }
 const navGroups = [
-  ['METHODS', [['Dashboard',LayoutDashboard],['Method A — Watchlist',ListPlus,'Watchlists'],['Method B — Sheet',FileSpreadsheet,'Sheets'],['Method C — Options',Target,'Options'],['Live Market',Activity]]],
+  ['WORKSPACE', [['Dashboard',LayoutDashboard],['Watchlists',ListPlus],['Sheets',FileSpreadsheet],['Options',Target],['Live Market',Activity]]],
   ['TRADING', [['Open Trades',CandlestickChart],['Trade History',History],['Calendar',CalendarDays],['Holidays',CalendarOff]]]
 ];
 function App(){
@@ -770,6 +770,7 @@ function CalendarPage({ db, month, setMonth, basic }) {
     let start = selected;
     let end = selected;
     let label = `Daily ${selected}`;
+    let allDates = false;
     if (exportMode === 'weekly') {
       start = weekStart;
       const weekEnd = new Date(`${weekStart}T12:00:00`);
@@ -789,49 +790,231 @@ function CalendarPage({ db, month, setMonth, basic }) {
         return;
       }
       label = `Custom ${start} to ${end}`;
+    } else if (exportMode === 'all') {
+      const availableDates = [
+        ...sitePerformanceRows.map(row => row.date),
+        ...plannedStocks.map(stock => stock.date || stock.tradingDate),
+        ...trades.map(trade => trade.date),
+        ...calendarSheets.map(entry => entry.date),
+        ...calendarOptions.map(entry => entry.date)
+      ].filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date || ''));
+      start = availableDates.length ? availableDates.reduce((earliest, date) => date < earliest ? date : earliest) : now;
+      end = availableDates.length ? availableDates.reduce((latest, date) => date > latest ? date : latest) : now;
+      label = 'All dates';
+      allDates = true;
     }
 
-    const rangeRows = [];
-    const cursor = new Date(`${start}T12:00:00`);
-    const endDate = new Date(`${end}T12:00:00`);
-    while (cursor <= endDate) {
-      const date = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`;
-      rangeRows.push(getDay(date));
-      cursor.setDate(cursor.getDate() + 1);
+    const dates = [];
+    if (allDates) {
+      const actualDates = new Set([
+        ...sitePerformanceRows.map(row => row.date),
+        ...plannedStocks.map(stock => stock.date || stock.tradingDate),
+        ...trades.map(trade => trade.date),
+        ...calendarSheets.map(entry => entry.date),
+        ...calendarOptions.map(entry => entry.date)
+      ].filter(date => date >= start && date <= end));
+      dates.push(...Array.from(actualDates).sort());
+    } else {
+      const cursor = new Date(`${start}T12:00:00`);
+      const endDate = new Date(`${end}T12:00:00`);
+      while (cursor <= endDate) {
+        dates.push(`${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`);
+        cursor.setDate(cursor.getDate() + 1);
+      }
     }
+    const rangeRows = dates.map(getDay);
     const net = rangeRows.reduce((sum, day) => sum + (day.pnlAvailable ? Number(day.netPnl) : 0), 0);
     const wins = rangeRows.reduce((sum, day) => sum + Number(day.wins || 0), 0);
     const losses = rangeRows.reduce((sum, day) => sum + Number(day.losses || 0), 0);
     const noTrades = rangeRows.reduce((sum, day) => sum + Number(day.noTrades || 0), 0);
     const charges = rangeRows.reduce((sum, day) => sum + Number(day.charges || 0), 0);
-
-    const dataRow = values => `<Row>${values.map(value => `<Cell><Data ss:Type="${typeof value === 'number' ? 'Number' : 'String'}">${calendarXmlEscape(value)}</Data></Cell>`).join('')}</Row>`;
-    const summaryRows = [
-      dataRow([label]),
-      dataRow(['Period', `${start} to ${end}`]),
-      dataRow(['Wins', wins]),
-      dataRow(['Losses', losses]),
-      dataRow(['No Trade', noTrades]),
-      dataRow(['Charges', charges]),
-      dataRow(['Net P&L', net]),
-      dataRow([]),
-      dataRow(['Date', 'Result', 'Wins', 'Losses', 'No Trade', 'Gross Profit', 'Gross Loss', 'Charges', 'Net P&L'])
-    ];
-    const detailRows = rangeRows.map(day => dataRow([
-      day.date,
-      day.result === 'green' ? 'Green' : day.result === 'red' ? 'Red' : day.result === 'neutral' ? 'Neutral' : day.result === 'no-trade' ? 'No Trade' : 'No Result',
-      day.wins,
-      day.losses,
-      day.noTrades,
-      day.grossProfit,
-      day.grossLoss,
-      day.charges,
-      day.netPnl
-    ]));
+    const inRange = date => date >= start && date <= end;
+    const stockKeys = new Set(sitePerformanceRows
+      .filter(row => row.source === 'Stock' && inRange(row.date))
+      .map(row => `${row.date}|${String(row.symbol || '').toUpperCase()}`));
+    const rowsForExport = sitePerformanceRows.filter(row => inRange(row.date)).map(row => {
+      const quantity = Number(row.quantity) || 0;
+      const entry = Number(row.entry) || 0;
+      const optionEntry = row.source === 'Options'
+        ? calendarOptions.find(option => option.date === row.date
+          && String(option.symbol || '').toUpperCase() === String(row.symbol || '').toUpperCase()
+          && String(option.strike || '') === String((row.contract || '').split(' ')[0] || '')
+          && `${option.strike} ${option.optionType}` === row.contract
+          && option.action === row.action)
+        : null;
+      const investment = row.outcome === 'No Trade' ? null : row.source === 'Options'
+        ? optionEntry?.action === 'Sell'
+          ? Number(optionEntry.marginRequired) > 0 ? Number(optionEntry.marginRequired) : null
+          : entry > 0 && quantity > 0 ? entry * quantity : null
+        : entry > 0 && quantity > 0 ? entry * quantity : null;
+      return {
+        date: row.date,
+        source: row.source,
+        symbol: row.symbol || '',
+        instrument: row.contract || row.name || '',
+        action: row.action || row.direction || '',
+        status: row.outcome || '—',
+        entry: entry || null,
+        exit: Number(row.exit) || null,
+        quantity: quantity || null,
+        investment,
+        gross: typeof row.gross === 'number' ? row.gross : null,
+        charges: Number(row.charges) || 0,
+        pnl: typeof row.pnl === 'number' ? row.pnl : null,
+        roi: investment > 0 && typeof row.pnl === 'number' ? row.pnl / investment : null
+      };
+    });
+    const addDetailIfMissing = (record, key) => {
+      if (rowsForExport.some(row => row._key === key)) return;
+      rowsForExport.push({ ...record, _key: key });
+    };
+    plannedStocks.filter(stock => inRange(stock.date || stock.tradingDate)).forEach(stock => {
+      const date = stock.date || stock.tradingDate;
+      const key = `${date}|${String(stock.symbol || '').toUpperCase()}`;
+      if (stockKeys.has(key)) return;
+      const entry = Number(stock.actualEntry || stock.entry) || 0;
+      const quantity = Number(stock.actualQuantity || stock.quantity) || 0;
+      const stockPnl = calculateRecordedStockPnl(stock);
+      addDetailIfMissing({
+        date,
+        source: 'Stock',
+        symbol: stock.symbol || '',
+        instrument: stock.stockName || stock.watchlistName || 'Stock plan',
+        action: stock.position || stock.direction || stock.tradingType || '',
+        status: stock.outcome || 'Pending',
+        entry: entry || null,
+        exit: Number(stock.actualExit || stock.exit) || null,
+        quantity: quantity || null,
+        investment: stock.outcome === 'No Trade' ? null : entry > 0 && quantity > 0 ? entry * quantity : null,
+        gross: stockPnl === null ? null : stockPnl + (Number(stock.actualCharges) || 0),
+        charges: Number(stock.actualCharges) || 0,
+        pnl: stockPnl,
+        roi: stock.outcome !== 'No Trade' && entry > 0 && quantity > 0 && stockPnl !== null ? stockPnl / (entry * quantity) : null
+      }, key);
+    });
+    trades.filter(trade => trade.status !== 'Closed' && inRange(trade.date)).forEach(trade => {
+      const key = `${trade.date}|${String(trade.symbol || '').toUpperCase()}`;
+      if (stockKeys.has(key) || plannedStocks.some(stock => planMatchesTrade(stock, trade))) return;
+      const entry = Number(trade.entry) || 0;
+      const quantity = Number(trade.quantity) || 0;
+      addDetailIfMissing({
+        date: trade.date,
+        source: 'Stock',
+        symbol: trade.symbol || '',
+        instrument: trade.stockName || trade.symbol || '',
+        action: directionLabel(trade),
+        status: trade.status || 'Open',
+        entry: entry || null,
+        exit: Number(trade.exit) || null,
+        quantity: quantity || null,
+        investment: entry > 0 && quantity > 0 ? entry * quantity : null,
+        gross: null,
+        charges: Number(trade.charges) || 0,
+        pnl: null,
+        roi: null
+      }, key);
+    });
+    calendarSheets.filter(entry => entry.result === 'Pending' && inRange(entry.date)).forEach(entry => {
+      const entryPrice = Number(entry.entry) || 0;
+      const quantity = Number(entry.quantity) || 0;
+      rowsForExport.push({
+        date: entry.date, source: 'Sheets', symbol: entry.symbol || '', instrument: entry.stockName || '',
+        action: entry.direction || entry.position || '', status: 'Pending', entry: entryPrice || null,
+        exit: null, quantity: quantity || null, investment: entryPrice > 0 && quantity > 0 ? entryPrice * quantity : null,
+        gross: null, charges: 0, pnl: null, roi: null
+      });
+    });
+    calendarOptions.filter(entry => entry.result === 'Pending' && inRange(entry.date)).forEach(entry => {
+      const entryPrice = Number(entry.entry) || 0;
+      const quantity = Number(entry.quantity) || (Number(entry.lots) || 0) * (Number(entry.lotSize) || 0);
+      const investment = entry.action === 'Sell'
+        ? Number(entry.marginRequired) > 0 ? Number(entry.marginRequired) : null
+        : entryPrice > 0 && quantity > 0 ? entryPrice * quantity : null;
+      rowsForExport.push({
+        date: entry.date, source: 'Options', symbol: entry.symbol || '',
+        instrument: `${entry.strike || ''} ${entry.optionType || ''}`.trim(),
+        action: entry.action || '', status: 'Pending', entry: entryPrice || null,
+        exit: null, quantity: quantity || null, investment, gross: null, charges: 0, pnl: null, roi: null
+      });
+    });
+    rowsForExport.sort((firstRow, secondRow) => firstRow.date.localeCompare(secondRow.date)
+      || firstRow.source.localeCompare(secondRow.source)
+      || firstRow.symbol.localeCompare(secondRow.symbol));
+    const realizedRows = rowsForExport.filter(row => typeof row.pnl === 'number' && row.status !== 'No Trade');
+    const roiRows = realizedRows.filter(row => Number.isFinite(row.investment) && row.investment > 0);
+    const knownInvestments = roiRows.reduce((sum, row) => sum + row.investment, 0);
+    const roiProfit = roiRows.reduce((sum, row) => sum + row.pnl, 0);
+    const missingInvestments = realizedRows.filter(row => row.investment === null).length;
+    const roi = knownInvestments > 0 ? roiProfit / knownInvestments : null;
+    let cumulative = 0;
+    const dailyRows = rangeRows.map(day => {
+      if (day.pnlAvailable) cumulative += Number(day.netPnl);
+      return [
+        day.date,
+        day.result === 'green' ? 'Profit' : day.result === 'red' ? 'Loss' : day.result === 'neutral' ? 'Break-even' : day.result === 'no-trade' ? 'No Trade' : 'No result',
+        day.tradesTaken || 0,
+        day.wins || 0,
+        day.losses || 0,
+        day.noTrades || 0,
+        day.pnlAvailable ? day.grossProfit : null,
+        day.pnlAvailable ? day.grossLoss : null,
+        day.pnlAvailable ? day.charges : null,
+        day.pnlAvailable ? day.netPnl : null,
+        cumulative
+      ];
+    });
+    const numberFormat = '₹#,##0.00;[Red]-₹#,##0.00';
+    const styles = `<Styles>
+      <Style ss:ID="Default" ss:Name="Normal"><Alignment ss:Vertical="Center"/><Font ss:FontName="Calibri" ss:Size="10" ss:Color="#243247"/></Style>
+      <Style ss:ID="Title"><Alignment ss:Vertical="Center"/><Font ss:FontName="Calibri" ss:Size="18" ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#172B4D" ss:Pattern="Solid"/></Style>
+      <Style ss:ID="Subtitle"><Font ss:FontName="Calibri" ss:Size="10" ss:Italic="1" ss:Color="#607086"/></Style>
+      <Style ss:ID="Header"><Alignment ss:Vertical="Center" ss:WrapText="1"/><Font ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#29466D" ss:Pattern="Solid"/></Style>
+      <Style ss:ID="Metric"><Font ss:Bold="1" ss:Color="#52647A"/><Interior ss:Color="#EDF2F8" ss:Pattern="Solid"/></Style>
+      <Style ss:ID="MetricValue"><Font ss:Bold="1" ss:Size="12" ss:Color="#172B4D"/><Interior ss:Color="#F5F8FC" ss:Pattern="Solid"/></Style>
+      <Style ss:ID="Body"><Alignment ss:Vertical="Center"/></Style>
+      <Style ss:ID="Money"><NumberFormat ss:Format="${numberFormat}"/></Style>
+      <Style ss:ID="Percent"><NumberFormat ss:Format="0.00%;[Red]-0.00%"/></Style>
+    </Styles>`;
+    const cell = (value, style = 'Body') => value === null || value === undefined || value === ''
+      ? `<Cell ss:StyleID="${style}"/>`
+      : `<Cell ss:StyleID="${style}"><Data ss:Type="${typeof value === 'number' ? 'Number' : 'String'}">${calendarXmlEscape(value)}</Data></Cell>`;
+    const row = (values, rowStyles = []) => `<Row ss:AutoFitHeight="1">${values.map((value, index) => cell(value, rowStyles[index] || 'Body')).join('')}</Row>`;
+    const titleRow = (title, columns) => `<Row ss:Height="32"><Cell ss:StyleID="Title" ss:MergeAcross="${columns - 1}"><Data ss:Type="String">${calendarXmlEscape(title)}</Data></Cell></Row>`;
+    const overviewRows = [
+      titleRow('RECORD · CALENDAR PERFORMANCE', 4),
+      `<Row><Cell ss:StyleID="Subtitle" ss:MergeAcross="3"><Data ss:Type="String">${calendarXmlEscape(`${label} · ${start} to ${end}`)}</Data></Cell></Row>`,
+      row(['PERFORMANCE', 'VALUE', 'TRADING ACTIVITY', 'VALUE'], ['Header', 'Header', 'Header', 'Header']),
+      row(['Net return / P&L', net, 'Winning records', wins], ['Metric', 'Money', 'Metric', 'MetricValue']),
+      row(['Gross profit', rangeRows.reduce((sum, day) => sum + (day.pnlAvailable ? Number(day.grossProfit) : 0), 0), 'Losing records', losses], ['Metric', 'Money', 'Metric', 'MetricValue']),
+      row(['Gross loss', rangeRows.reduce((sum, day) => sum + (day.pnlAvailable ? Number(day.grossLoss) : 0), 0), 'No-trade records', noTrades], ['Metric', 'Money', 'Metric', 'MetricValue']),
+      row(['Charges', charges, 'Records in detail', rowsForExport.length], ['Metric', 'Money', 'Metric', 'MetricValue']),
+      row(['Capital basis (priced trades)', knownInvestments, 'ROI on available basis', roi === null ? 'Not available' : roi], ['Metric', 'Money', 'Metric', roi === null ? 'MetricValue' : 'Percent']),
+      row(['Unpriced capital records', missingInvestments, 'Dates with records', rangeRows.length], ['Metric', 'MetricValue', 'Metric', 'MetricValue']),
+      `<Row><Cell ss:StyleID="Subtitle" ss:MergeAcross="3"><Data ss:Type="String">${calendarXmlEscape(missingInvestments ? `${missingInvestments} priced record(s) have no reliable investment basis; ROI uses only available capital values.` : 'ROI is based on priced records only. Investment basis uses entry price × quantity, or recorded option margin for short positions.')}</Data></Cell></Row>`
+    ].join('');
+    const dailySheetRows = [
+      titleRow('DAILY PERFORMANCE SUMMARY', 11),
+      `<Row><Cell ss:StyleID="Subtitle" ss:MergeAcross="10"><Data ss:Type="String">${calendarXmlEscape(`${start} to ${end} · Daily totals reflect recorded Calendar results.`)}</Data></Cell></Row>`,
+      row(['Date', 'Result', 'Trades', 'Wins', 'Losses', 'No Trade', 'Gross Profit', 'Gross Loss', 'Charges', 'Net P&L', 'Cumulative Net'], Array(11).fill('Header')),
+      ...dailyRows.map(values => row(values, ['Body', 'Body', 'Body', 'Body', 'Body', 'Body', 'Money', 'Money', 'Money', 'Money', 'Money']))
+    ].join('');
+    const tradeSheetRows = [
+      titleRow('TRADE DETAILS', 14),
+      `<Row><Cell ss:StyleID="Subtitle" ss:MergeAcross="13"><Data ss:Type="String">${calendarXmlEscape(`${rowsForExport.length} records · ${start} to ${end} · Capital basis may be unavailable when source data does not contain it.`)}</Data></Cell></Row>`,
+      row(['Date', 'Source', 'Symbol', 'Instrument', 'Action / Side', 'Status', 'Entry', 'Exit', 'Quantity', 'Capital Basis', 'Gross P&L', 'Charges', 'Net P&L', 'ROI'], Array(14).fill('Header')),
+      ...rowsForExport.map(record => row([
+        record.date, record.source, record.symbol, record.instrument, record.action, record.status,
+        record.entry, record.exit, record.quantity, record.investment ?? 'Not available',
+        record.gross ?? 'Not available', record.charges, record.pnl ?? 'Not available',
+        record.roi === null ? 'Not available' : record.roi
+      ], ['Body', 'Body', 'Body', 'Body', 'Body', 'Body', 'Money', 'Money', 'Body', 'Money', 'Money', 'Money', 'Money', 'Percent']))
+    ].join('');
     const workbook = `<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?>
 <Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
-<Styles><Style ss:ID="Title"><Font ss:Bold="1" ss:Size="16"/><Alignment ss:Vertical="Center"/></Style><Style ss:ID="Header"><Font ss:Bold="1"/><Interior ss:Color="#1F2937" ss:Pattern="Solid"/><Font ss:Color="#FFFFFF"/></Style><Style ss:ID="Amount"><NumberFormat ss:Format="₹#,##0.00"/></Style></Styles>
-<Worksheet ss:Name="Calendar Summary"><Table>${summaryRows.join('')}${detailRows.join('')}</Table></Worksheet>
+${styles}
+<Worksheet ss:Name="Overview"><Table><Column ss:Width="190"/><Column ss:Width="125"/><Column ss:Width="190"/><Column ss:Width="150"/>${overviewRows}</Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><FreezePanes/><FrozenNoSplit/><SplitHorizontal>3</SplitHorizontal><TopRowBottomPane>3</TopRowBottomPane><ActivePane>2</ActivePane></WorksheetOptions></Worksheet>
+<Worksheet ss:Name="Daily Summary"><Table><Column ss:Width="95"/><Column ss:Width="105"/><Column ss:Width="65"/><Column ss:Width="65"/><Column ss:Width="65"/><Column ss:Width="75"/><Column ss:Width="110"/><Column ss:Width="110"/><Column ss:Width="100"/><Column ss:Width="110"/><Column ss:Width="115"/>${dailySheetRows}</Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><FreezePanes/><FrozenNoSplit/><SplitHorizontal>3</SplitHorizontal><TopRowBottomPane>3</TopRowBottomPane><ActivePane>2</ActivePane></WorksheetOptions></Worksheet>
+<Worksheet ss:Name="Trade Details"><Table><Column ss:Width="95"/><Column ss:Width="80"/><Column ss:Width="105"/><Column ss:Width="145"/><Column ss:Width="105"/><Column ss:Width="90"/><Column ss:Width="90"/><Column ss:Width="90"/><Column ss:Width="75"/><Column ss:Width="115"/><Column ss:Width="110"/><Column ss:Width="95"/><Column ss:Width="110"/><Column ss:Width="75"/>${tradeSheetRows}</Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><FreezePanes/><FrozenNoSplit/><SplitHorizontal>3</SplitHorizontal><TopRowBottomPane>3</TopRowBottomPane><ActivePane>2</ActivePane></WorksheetOptions></Worksheet>
 </Workbook>`;
     const blob = new Blob([workbook], { type: 'application/vnd.ms-excel' });
     const url = URL.createObjectURL(blob);
@@ -845,22 +1028,6 @@ function CalendarPage({ db, month, setMonth, basic }) {
   return <>
     <Header eyebrow="DATE-BASED REVIEW" title="Trading calendar" sub="Go back to any date to see what you planned, traded and how it ended."/>
     {watchlistsError && <div className="watchlist-error" role="alert">{watchlistsError}</div>}
-    <section className="panel calendar-export-panel" aria-label="Download Calendar summary">
-      <div><div className="eyebrow">CALENDAR EXCEL</div><h2>Download performance summary</h2><p>Choose a period and export a formatted Calendar workbook.</p></div>
-      <div className="calendar-export-controls">
-        <select value={exportMode} onChange={event => setExportMode(event.target.value)} aria-label="Calendar export period">
-          <option value="daily">Daily</option>
-          <option value="weekly">Weekly</option>
-          <option value="monthly">Monthly</option>
-          <option value="custom">Custom date range</option>
-        </select>
-        {exportMode === 'daily' && <span className="calendar-export-anchor">Selected · {selectedLabel}</span>}
-        {exportMode === 'weekly' && <span className="calendar-export-anchor">Week · {weekStart}</span>}
-        {exportMode === 'monthly' && <span className="calendar-export-anchor">Month · {month}</span>}
-        {exportMode === 'custom' && <div className="calendar-custom-range"><label>From<input type="date" value={customFrom} max={customTo} onChange={event => setCustomFrom(event.target.value)}/></label><label>To<input type="date" value={customTo} min={customFrom} onChange={event => setCustomTo(event.target.value)}/></label></div>}
-        <button type="button" className="btn primary" onClick={exportCalendarRange}><Download size={16}/> Download Excel</button>
-      </div>
-    </section>
     <section className="calendar-month-summary">
       <div className="calendar-summary-heading">
         <div><div className="eyebrow">{month}</div><h2>Monthly performance</h2></div>
@@ -1001,14 +1168,19 @@ function CalendarPage({ db, month, setMonth, basic }) {
       </div>
     </section>}
     <section className="panel calendar-export-panel calendar-export-bottom" aria-label="Download Calendar summary at bottom">
-      <div><div className="eyebrow">EXPORT OPTIONS</div><h2>Calendar Excel summary</h2><p>Daily · Weekly · Monthly · Custom date range</p></div>
+      <div><div className="eyebrow">EXPORT OPTIONS</div><h2>Calendar Excel summary</h2><p>One workbook with Overview, Daily Summary, and Trade Details tabs.</p></div>
       <div className="calendar-export-controls">
         <select value={exportMode} onChange={event => setExportMode(event.target.value)} aria-label="Bottom Calendar export period">
+          <option value="all">All dates</option>
           <option value="daily">Daily</option>
           <option value="weekly">Weekly</option>
           <option value="monthly">Monthly</option>
           <option value="custom">Custom date range</option>
         </select>
+        {exportMode === 'all' && <span className="calendar-export-anchor">Every date with a record</span>}
+        {exportMode === 'daily' && <span className="calendar-export-anchor">Selected · {selectedLabel}</span>}
+        {exportMode === 'weekly' && <span className="calendar-export-anchor">Week · {weekStart}</span>}
+        {exportMode === 'monthly' && <span className="calendar-export-anchor">Month · {month}</span>}
         {exportMode === 'custom' && <div className="calendar-custom-range"><label>From<input type="date" value={customFrom} max={customTo} onChange={event => setCustomFrom(event.target.value)}/></label><label>To<input type="date" value={customTo} min={customFrom} onChange={event => setCustomTo(event.target.value)}/></label></div>}
         <button type="button" className="btn primary" onClick={exportCalendarRange}><Download size={16}/> Download Excel</button>
       </div>
