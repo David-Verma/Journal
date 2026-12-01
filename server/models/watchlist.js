@@ -44,7 +44,7 @@ const watchlistItemSchema = new mongoose.Schema({
   reason: { type: String, trim: true, maxlength: 2000, default: '' },
   notes: { type: String, trim: true, maxlength: 5000, default: '' },
   status: { type: String, enum: stockStatuses, default: 'Watching' },
-  outcome: { type: String, enum: ['Pending', 'Win', 'Loss', 'No Trade'], default: 'Pending' },
+  outcome: { type: String, enum: ['Pending', 'Traded', 'Win', 'Loss', 'No Trade'], default: 'Pending' },
   actualEntry: { type: Number, min: 0 },
   actualExit: { type: Number, min: 0 },
   actualQuantity: { type: Number, min: 1 },

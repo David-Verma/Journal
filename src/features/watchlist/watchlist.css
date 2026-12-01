@@ -231,13 +231,18 @@
 .result-btn.win{color:#22c55e}
 .result-btn.loss{color:#ef4444}
 .result-btn.no-trade{color:#eab308}
+.result-btn.traded{color:#60a5fa}
+.result-btn.pending{color:var(--muted)}
 .result-btn.selected.win{background:rgba(34,197,94,.14);border-color:#22c55e}
 .result-btn.selected.loss{background:rgba(239,68,68,.14);border-color:#ef4444}
 .result-btn.selected.no-trade{background:rgba(234,179,8,.14);border-color:#eab308}
+.result-btn.selected.traded{background:rgba(96,165,250,.14);border-color:#60a5fa}
+.result-btn.selected.pending{background:rgba(148,163,184,.12);border-color:var(--muted)}
 .result-badge{display:inline-flex;align-items:center;border-radius:7px;padding:5px 9px;font-size:11px;font-weight:700;background:rgba(148,163,184,.12);color:var(--muted)}
 .result-badge.win{background:rgba(34,197,94,.14);color:#22c55e}
 .result-badge.loss{background:rgba(239,68,68,.14);color:#ef4444}
 .result-badge.no-trade{background:rgba(234,179,8,.14);color:#eab308}
+.result-badge.traded{background:rgba(96,165,250,.14);color:#60a5fa}
 @media(max-width:700px){.watchlist-header-actions{width:100%}.watchlist-header-actions .btn{flex:1}.daily-result-lock{align-items:flex-start;flex-direction:column}.daily-result-row{align-items:flex-start;flex-direction:column}.result-actions.compact{margin-left:0}}
 @media(max-width:700px){.session-results-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.session-result-row{gap:8px}.session-result-value{width:100%;justify-content:space-between}.session-result-value>b{min-width:0}.watchlist-card-outcomes{margin-left:0}}
 @media(max-width:700px){.session-option-match>summary{grid-template-columns:minmax(0,1fr) auto;gap:9px;padding:12px}.session-option-pnl{grid-column:1;grid-row:2;justify-content:flex-start;gap:12px}.session-option-match>summary>svg{grid-column:2;grid-row:1 / span 2}.session-option-details{grid-template-columns:1fr;padding:10px}.session-option-details article{padding:12px}.session-option-details dl{gap:10px}.session-option-match>footer{justify-content:flex-start}}

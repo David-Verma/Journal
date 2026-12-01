@@ -25,7 +25,7 @@ const todayInIndia = () => {
 const ensureFutureEditable = watchlist => {
   if (watchlist.tradingDate <= todayInIndia()) {
     const error = new Error(watchlist.tradingDate === todayInIndia()
-      ? 'Today is result-only. You can only mark Win, Loss or No Trade.'
+      ? 'Today is result-only. You can mark Pending, Traded, Win, Loss or No Trade.'
       : 'This date is locked. Past watchlists are read-only.');
     error.status = 423;
     error.statusCode = 423;
@@ -187,6 +187,7 @@ router.get('/watchlists', async (req, res, next) => {
           wins: outcomes.filter(value => value === 'Win').length,
           losses: outcomes.filter(value => value === 'Loss').length,
           noTrades: outcomes.filter(value => value === 'No Trade').length,
+          traded: outcomes.filter(value => value === 'Traded').length,
           pending: outcomes.filter(value => !value || value === 'Pending').length,
           netPnl, pnlAvailable: pnlResults.length > 0
         }
@@ -360,8 +361,8 @@ router.put('/watchlists/:watchlistId/items/:itemId/outcome', async (req, res, ne
       return res.status(423).json({ error: 'Results can only be entered on the planned trading date. This list is locked.' });
     }
     const outcome = String(req.body.outcome || '');
-    if (!['Win', 'Loss', 'No Trade'].includes(outcome)) {
-      return res.status(400).json({ error: 'Choose Win, Loss or No Trade.' });
+    if (!['Pending', 'Traded', 'Win', 'Loss', 'No Trade'].includes(outcome)) {
+      return res.status(400).json({ error: 'Choose Pending, Traded, Win, Loss or No Trade.' });
     }
     const update = {
       $set: { outcome, outcomeUpdatedAt: new Date() }
@@ -601,7 +602,7 @@ router.post('/watchlist-backup/restore', async (req, res, next) => {
       if (sourceItems.length > 5000) return res.status(400).json({ error: 'A watchlist backup may include up to 5000 stocks.' });
       for (const sourceItem of sourceItems) {
         const itemFields = stockFields(sourceItem, { creating: true });
-        const outcome = ['Pending', 'Win', 'Loss', 'No Trade'].includes(sourceItem.outcome)
+        const outcome = ['Pending', 'Traded', 'Win', 'Loss', 'No Trade'].includes(sourceItem.outcome)
           ? sourceItem.outcome
           : 'Pending';
         const outcomeFields = { outcome };

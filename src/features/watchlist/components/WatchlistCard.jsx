@@ -36,10 +36,10 @@ export default function WatchlistCard({ watchlist, pro, onOpen, onStatus, onDele
           <span className="type-pill">{watchlist.tradingType}</span>
           <span><b>{watchlist.stockCount || 0}</b> stocks</span>
           {watchlist.shareCount > 0 && <span><b>{watchlist.shareCount.toLocaleString('en-IN')}</b> shares</span>}
-          {hasResults ? <span className={`watchlist-card-pnl ${!resultSummary.pnlAvailable ? 'neutral' : (resultSummary.netPnl || 0) > 0 ? 'positive' : (resultSummary.netPnl || 0) < 0 ? 'negative' : 'neutral'}`}><b>Net P&amp;L</b> {resultSummary.pnlAvailable ? formattedPnl : '—'}</span> : <span className="watchlist-card-pnl pending">{watchlist.tradingDate > today ? 'Not traded yet' : `${resultSummary.pending ?? watchlist.stockCount ?? 0} pending`}</span>}
+          {hasResults ? <span className={`watchlist-card-pnl ${!resultSummary.pnlAvailable ? 'neutral' : (resultSummary.netPnl || 0) > 0 ? 'positive' : (resultSummary.netPnl || 0) < 0 ? 'negative' : 'neutral'}`}><b>Net P&amp;L</b> {resultSummary.pnlAvailable ? formattedPnl : '—'}</span> : <span className="watchlist-card-pnl pending">{watchlist.tradingDate > today ? 'Not traded yet' : `${resultSummary.pending ?? watchlist.stockCount ?? 0} pending${resultSummary.traded ? ` · ${resultSummary.traded} traded` : ''}`}</span>}
           <span className="watchlist-created-date"><Clock3 size={13}/><span><b>Created on</b> {createdOn}</span></span>
         </div>
-        {hasResults && <div className="watchlist-card-outcomes"><span className="positive">{resultSummary.wins || 0} wins</span><span className="negative">{resultSummary.losses || 0} losses</span><span className="neutral">{resultSummary.noTrades || 0} no trade</span></div>}
+        {hasResults && <div className="watchlist-card-outcomes"><span className="positive">{resultSummary.wins || 0} wins</span><span className="negative">{resultSummary.losses || 0} losses</span><span className="neutral">{resultSummary.noTrades || 0} no trade</span>{resultSummary.traded > 0 && <span>{resultSummary.traded} traded</span>}</div>}
       </button>
       <div className="watchlist-card-controls" onClick={event => event.stopPropagation()}>
         <label><span className="sr-only">Watchlist status</span><select value={shownStatus} disabled={watchlist.tradingDate <= today} onChange={event => onStatus(watchlist, event.target.value)} aria-label={`Status for ${watchlist.name}`}><option>Active</option><option>Completed</option><option>Archived</option></select></label>
