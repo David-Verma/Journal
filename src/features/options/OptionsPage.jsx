@@ -166,6 +166,7 @@ export default function OptionsPage() {
   const [todayStocks, setTodayStocks] = useState([]);
   const [todayStocksLoading, setTodayStocksLoading] = useState(false);
   const [todayStocksError, setTodayStocksError] = useState('');
+  const [linkCandidates, setLinkCandidates] = useState([]);
 
   useEffect(() => {
     if (!selectedSummary) return undefined;
@@ -179,6 +180,7 @@ export default function OptionsPage() {
     try {
       const result = await api('/options');
       setEntries(result.entries || []);
+      setLinkCandidates(result.linkCandidates || []);
     } catch (loadError) {
       setError(friendlyError(loadError, 'Could not load option records.'));
     } finally { setLoading(false); }
@@ -674,6 +676,21 @@ export default function OptionsPage() {
     finally { setSaving(false); }
   }
 
+  async function linkStockToOption(optionId, itemId) {
+    try {
+      const result = await api(`/options/${optionId}/link-stock`, {
+        method: 'PUT',
+        body: JSON.stringify({ itemId })
+      });
+      setEntries(current => current.map(item => item._id === optionId ? result.entry : item));
+      setLinkCandidates(current => current.filter(candidate => candidate.optionId !== optionId));
+      setNotice('Stock trade details linked to this option record.');
+      setError('');
+    } catch (linkError) {
+      setError(friendlyError(linkError, 'Could not link the matching stock trade.'));
+    }
+  }
+
   async function deleteEntry(item) {
     if (!window.confirm(`Delete ${item.symbol} ${item.strike} ${item.optionType} from Options?`)) return;
     try {
@@ -796,6 +813,22 @@ export default function OptionsPage() {
       {error && <p className="options-message error" role="alert">{error}</p>}{notice && <p className="options-message success" role="status">{notice}</p>}
       <div className="options-form-actions"><small>Strike fills from the selected contract. TP and SL are optional and only saved when enabled.</small><button className="btn primary" type="submit" disabled={saving || !form.symbol || !form.date || !(Number(form.entry) > 0) || !form.contractSymbol || !(Number(currentContract?.strike) > 0 || Number(form.strike) > 0) || !form.lotSize}>{saving ? 'Saving…' : <><Check size={16}/>{editingId ? 'Save changes' : 'Save option trade'}</>}</button></div>
     </form>
+    {linkCandidates.length > 0 && <section className="panel options-link-candidates" aria-label="Available stock trade details">
+      <div className="options-link-candidates-head"><div><span className="eyebrow">MATCHED STOCK DETAILS</span><h2>Complete trade details found</h2><p>Matching Win/Loss stock executions from the same symbol and date.</p></div><span>{linkCandidates.length} match{linkCandidates.length === 1 ? '' : 'es'}</span></div>
+      <div className="options-link-candidate-list">
+        {linkCandidates.map(candidate => {
+          const option = entries.find(item => item._id === candidate.optionId);
+          const stock = candidate.stock;
+          return <article key={`${candidate.optionId}-${stock.itemId}`}>
+            <div><b>{stock.stockName || stock.symbol}</b><small>{stock.symbol} · {displayDate(stock.date)} · {stock.direction}</small></div>
+            <div><small>Entry / Exit</small><b>{stock.entry ? money(stock.entry) : 'Not available'} / {stock.exit ? money(stock.exit) : 'Not available'}</b></div>
+            <div><small>Quantity</small><b>{stock.quantity ? stock.quantity.toLocaleString('en-IN') : 'Not available'}</b></div>
+            <div><small>Stock P&amp;L</small><b className={stock.pnl > 0 ? 'positive' : stock.pnl < 0 ? 'negative' : ''}>{Number.isFinite(stock.pnl) ? money(stock.pnl) : 'Not available'}</b></div>
+            <button type="button" className="btn subtle" onClick={() => linkStockToOption(candidate.optionId, stock.itemId)} disabled={!option}>Link details</button>
+          </article>;
+        })}
+      </div>
+    </section>}
     <section className="options-records"><div className="options-records-heading"><div><span className="eyebrow">YOUR OPTIONS JOURNAL</span><h2>Recorded option trades</h2><p>{dateFiltered.length} shown · {entries.length} saved</p></div><button type="button" className="text-btn" onClick={loadEntries} disabled={loading}><RefreshCw size={15}/> Refresh</button></div>
       <div className="options-filters">
         <label><Search size={16}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search symbol or strike"/></label>
