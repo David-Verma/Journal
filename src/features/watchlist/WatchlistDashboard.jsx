@@ -18,6 +18,15 @@ const errorText = error => error instanceof Error ? error.message : 'Something w
 const csvCell = value => `"${String(value ?? '').replaceAll('"', '""')}"`;
 const calendarTomorrow = date => { const [year, month, day] = date.split('-').map(Number); return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10); };
 const calendarDaysBetween = (from, to) => { const parts = value => value.split('-').map(Number); const [fy, fm, fd] = parts(from); const [ty, tm, td] = parts(to); return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86400000); };
+const optionQuantity = option => Number(option.quantity) || (Number(option.lots) || 0) * (Number(option.lotSize) || 0);
+const optionRealizedPnl = option => {
+  if (!['Win', 'Loss', 'TP Hit', 'SL Hit'].includes(option.result)) return null;
+  const entry = Number(option.entry);
+  const exit = Number(option.exit) || (option.result === 'TP Hit' ? Number(option.target) : option.result === 'SL Hit' ? Number(option.stopLoss) : 0);
+  const quantity = optionQuantity(option);
+  if (!(entry > 0 && exit > 0 && quantity > 0)) return null;
+  return (option.action === 'Sell' ? entry - exit : exit - entry) * quantity - (Number(option.charges) || 0);
+};
 
 export default function WatchlistDashboard({ pro, strategies, trades, onRecordTrade, onOpenLibrary, initialAction, onActionHandled }) {
   const [watchlists, setWatchlists] = useState([]);
@@ -26,6 +35,10 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
   const [todayLoading, setTodayLoading] = useState(false);
   const [workspace, setWorkspace] = useState(null);
   const [items, setItems] = useState([]);
+  const [optionEntries, setOptionEntries] = useState([]);
+  const [optionLoading, setOptionLoading] = useState(false);
+  const [optionLinkingId, setOptionLinkingId] = useState('');
+  const [optionLinkNotice, setOptionLinkNotice] = useState('');
   const activeTodaySymbols = todayItems.filter(item => !['Win','Loss','No Trade'].includes(item.outcome)).map(item => item.symbol);
   const activeWorkspaceSymbols = workspace && !['Completed','Archived'].includes(workspace.status)
     ? items.filter(item => !['Skipped','Cancelled'].includes(item.status)).map(item => item.symbol)
@@ -76,6 +89,15 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
       const result = await api(`/watchlists/${id}`);
       setWorkspace(result.watchlist);
       setItems(result.items);
+      setOptionLoading(true);
+      try {
+        const optionResult = await api('/options');
+        setOptionEntries(optionResult.entries || []);
+      } catch {
+        setOptionEntries([]);
+      } finally {
+        setOptionLoading(false);
+      }
     } catch (loadError) {
       setError(errorText(loadError));
       setWorkspace(null);
@@ -120,6 +142,33 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
     window.addEventListener('record:watchlists-refresh', refresh);
     return () => window.removeEventListener('record:watchlists-refresh', refresh);
   }, [loadWatchlists, loadWorkspace, workspace?._id]);
+
+  useEffect(() => {
+    const refreshOptions = async () => {
+      if (!workspace?._id) return;
+      setOptionLoading(true);
+      try { const result = await api('/options'); setOptionEntries(result.entries || []); }
+      catch { setOptionEntries([]); }
+      finally { setOptionLoading(false); }
+    };
+    window.addEventListener('record:options-refresh', refreshOptions);
+    return () => window.removeEventListener('record:options-refresh', refreshOptions);
+  }, [workspace?._id]);
+
+  async function linkSessionOption(option, stock) {
+    if (!['Win', 'Loss'].includes(stock.outcome)) return;
+    if (!window.confirm(`Link this same-date trade pair?\n\nStock: ${stock.stockName || stock.symbol} · ${stock.outcome}\nOption: ${option.symbol} ${option.strike || ''} ${option.optionType} · ${option.result}\nDate: ${displayDate(workspace.tradingDate)}\n\nStock and option P&L will remain separate.`)) return;
+    const optionId = String(option._id);
+    setOptionLinkingId(optionId);
+    setOptionLinkNotice('');
+    try {
+      const result = await api(`/options/${optionId}/link-stock`, { method: 'PUT', body: JSON.stringify({ itemId: stock._id }) });
+      setOptionEntries(current => current.map(entry => String(entry._id) === optionId ? result.entry : entry));
+      setOptionLinkNotice(`${option.symbol} linked to its stock result. Their P&L stays separate.`);
+    } catch (linkError) {
+      setOptionLinkNotice(errorText(linkError));
+    } finally { setOptionLinkingId(''); }
+  }
 
   const filteredWatchlists = useMemo(() => {
     const search = filters.search.trim().toLowerCase();
@@ -565,6 +614,9 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
       pending: items.filter(item => !item.outcome || item.outcome === 'Pending').length
     };
     const formatRupees = value => value.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
+    const sessionOptionMatches = items.flatMap(stock => optionEntries
+      .filter(option => option.date === workspace.tradingDate && String(option.symbol || '').toUpperCase() === String(stock.symbol || '').toUpperCase())
+      .map(option => ({ stock, option })));
     return (
       <div className="watchlist-workspace">
         <div className="watchlist-workspace-toolbar">
@@ -577,6 +629,22 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
         </div>
         {isTodayWorkspace && <section className="panel daily-result-lock"><div><b>Today's stocks — result entry only</b><p>This list was prepared earlier. You cannot add, edit or remove stocks today. Mark each one as Win, Loss or No Trade.</p></div><span className="pill locked-pill">LOCKED FOR EDITING</span></section>}
         {isPastWorkspace && <section className="panel daily-result-lock"><div><b>Historical watchlist — read only</b><p>This date has passed. Its stocks and recorded results are preserved and cannot be changed.</p></div><span className="pill locked-pill">READ ONLY</span></section>}
+        {(sessionOptionMatches.length > 0 || optionLoading) && <section className="panel session-option-matches"><div className="panel-head"><div><h3>Matching option trades</h3><p>Same stock and trading date. Stock and option figures are shown separately.</p></div><span className="pill">{optionLoading ? 'Checking…' : `${sessionOptionMatches.length} match${sessionOptionMatches.length === 1 ? '' : 'es'}`}</span></div>{optionLinkNotice && <p className="session-option-notice" role="status">{optionLinkNotice}</p>}{sessionOptionMatches.map(({ stock, option }) => {
+          const stockPnl = calculateRecordedStockPnl(stock);
+          const stockQty = Number(stock.actualQuantity) || Number(stock.quantity) || 0;
+          const stockValue = Number(stock.actualEntry) > 0 && stockQty > 0 ? Number(stock.actualEntry) * stockQty : null;
+          const stockReturn = stockPnl !== null && stockValue > 0 ? stockPnl / stockValue * 100 : null;
+          const qty = optionQuantity(option);
+          const optionPnl = optionRealizedPnl(option);
+          const buyPremium = option.action === 'Buy' && Number(option.entry) > 0 && qty > 0 ? Number(option.entry) * qty : null;
+          const sellMargin = option.action === 'Sell' && Number(option.marginRequired) > 0 ? Number(option.marginRequired) : null;
+          const optionCapital = option.action === 'Buy' ? buyPremium : sellMargin;
+          const optionReturn = optionPnl !== null && optionCapital > 0 ? optionPnl / optionCapital * 100 : null;
+          const linked = String(option.linkedStock?.itemId || '') === String(stock._id);
+          const mayLink = !option.linkedStock?.itemId && ['Win', 'Loss'].includes(stock.outcome) && stockPnl !== null;
+          const tone = value => value > 0 ? 'positive' : value < 0 ? 'negative' : 'neutral';
+          return <details className="session-option-match" key={`${stock._id}-${option._id}`}><summary><span><b>{stock.stockName || stock.symbol} <i>↔</i> {option.optionType} {option.strike || ''}</b><small>{option.action} · {option.result} · {displayDate(workspace.tradingDate)}</small></span><span className="session-option-pnl"><small>Stock {stockPnl === null ? '—' : formatRupees(stockPnl)}</small><small>Option {optionPnl === null ? 'Open' : formatRupees(optionPnl)}</small></span><ChevronDown size={16}/></summary><div className="session-option-details"><article><header><b>Stock result</b><span className={`result-badge ${(stock.outcome || 'Pending').toLowerCase().replaceAll(' ','-')}`}>{stock.outcome || 'Pending'}</span></header><dl><div><dt>Entry × quantity</dt><dd>{stockValue === null ? '—' : formatRupees(stockValue)}</dd></div><div><dt>Net stock P&amp;L</dt><dd className={stockPnl === null ? '' : tone(stockPnl)}>{stockPnl === null ? 'Not recorded' : formatRupees(stockPnl)}</dd></div><div><dt>Return on trade value</dt><dd>{stockReturn === null ? '—' : `${stockReturn.toFixed(2)}%`}</dd></div><div><dt>Entry / exit</dt><dd>{stock.actualEntry && stock.actualExit ? `${formatRupees(Number(stock.actualEntry))} / ${formatRupees(Number(stock.actualExit))}` : '—'}</dd></div><div><dt>Quantity</dt><dd>{stockQty ? stockQty.toLocaleString('en-IN') : '—'}</dd></div></dl></article><article><header><b>Option result</b><span className={`result-badge ${(option.result || 'Pending').toLowerCase().replaceAll(' ','-')}`}>{option.result}</span></header><dl><div><dt>Contract</dt><dd>{option.contractSymbol || `${option.symbol} ${option.strike || ''} ${option.optionType}`}</dd></div><div><dt>{option.action === 'Buy' ? 'Premium paid' : 'Premium received'}</dt><dd>{Number(option.entry) > 0 && qty ? formatRupees(Number(option.entry) * qty) : '—'}</dd></div><div><dt>{option.action === 'Buy' ? 'Capital basis' : 'Required margin'}</dt><dd>{option.action === 'Buy' ? (buyPremium === null ? '—' : formatRupees(buyPremium)) : (sellMargin === null ? 'Not estimated' : formatRupees(sellMargin))}</dd></div><div><dt>Realized option P&amp;L</dt><dd className={optionPnl === null ? '' : tone(optionPnl)}>{optionPnl === null ? 'Open / not realized' : formatRupees(optionPnl)}</dd></div><div><dt>Return on capital</dt><dd>{optionReturn === null ? '—' : `${optionReturn.toFixed(2)}%`}</dd></div><div><dt>Lots · quantity</dt><dd>{Number(option.lots) || '—'} · {qty ? qty.toLocaleString('en-IN') : '—'}</dd></div></dl></article></div><footer>{linked ? 'Linked to this stock record. Performance remains separated by asset type.' : mayLink ? <button type="button" className="btn subtle" disabled={optionLinkingId === String(option._id)} onClick={event => { event.preventDefault(); linkSessionOption(option, stock); }}>{optionLinkingId === String(option._id) ? 'Linking…' : 'Link these records'}</button> : 'Exact symbol/date match. Link becomes available after a stock Win or Loss is recorded.'}</footer></details>;
+        })}</section>}
         {error && <div className="watchlist-error" role="alert">{error}<button type="button" onClick={() => setError('')} aria-label="Dismiss error"><X size={15}/></button></div>}
         {pro && <section className="panel planned-actual-panel"><div className="panel-head"><div><h3><BarChart3 size={16}/> Planned vs actual</h3><p>Actual trades recorded from this workspace</p></div></div><div className="planned-actual-metrics"><div><small>Planned stocks</small><b>{items.length}</b></div><div><small>Trade records</small><b>{linkedTrades.length}</b></div><div><small>Closed trades</small><b>{closedTrades.length}</b></div><div><small>Linked realized P&amp;L</small><b className={linkedPnl >= 0 ? 'positive' : 'negative'}>{linkedPnl.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 })}</b></div></div></section>}
         {!isTodayWorkspace && !isPastWorkspace && <section className="panel workspace-add-panel">
