@@ -21,16 +21,18 @@ const sheetPnl = entry => {
   const fills = Array.isArray(entry.exitFills) ? entry.exitFills : [];
   const fillPnl = fills.reduce((total, fill) => total + (Number(fill.price) - Number(entry.entry)) * Number(fill.quantity), 0);
   const fillQuantity = fills.reduce((total, fill) => total + Number(fill.quantity), 0);
-  const remaining = Number(entry.remainingQuantity);
+  const remaining = entry.remainingQuantity === null || entry.remainingQuantity === undefined
+    ? Number.NaN
+    : Number(entry.remainingQuantity);
   let price = null;
   if (entry.result === 'Exit') price = Number(entry.averageExitPrice) || Number(entry.exitPrice);
   else if (entry.result === 'TP Hit' || entry.result === 'Win') price = Number(entry.tp);
   else if (entry.result === 'SL Hit' || entry.result === 'Loss') price = Number(entry.sl);
-  if (fills.length && entry.result === 'Exit') {
-    return fillPnl;
-  }
-  if (fills.length && remaining === 0 && price !== null) {
-    return fillPnl + (price - Number(entry.entry)) * Math.max(0, Number(entry.quantity) - fillQuantity);
+  if (fills.length) {
+    const stillOpen = Number.isFinite(remaining) ? remaining : Math.max(0, Number(entry.quantity) - fillQuantity);
+    const remainingExit = entry.result === 'TP Hit' || entry.result === 'Win' ? Number(entry.tp)
+      : entry.result === 'SL Hit' || entry.result === 'Loss' ? Number(entry.sl) : 0;
+    return fillPnl + (remainingExit > 0 && stillOpen > 0 ? (remainingExit - Number(entry.entry)) * stillOpen : 0);
   }
   const buyPrice = Number(entry.entry);
   const quantity = Number(entry.quantity);
@@ -42,7 +44,9 @@ const sheetUnrealizedPnl = (entry, quote) => {
   if (entry.result !== 'Pending') return null;
   const ltp = Number(quote?.price);
   const entryPrice = Number(entry.entry);
-  const quantity = Number(entry.quantity);
+  const quantity = entry.remainingQuantity !== null && entry.remainingQuantity !== undefined && Number.isFinite(Number(entry.remainingQuantity))
+    ? Number(entry.remainingQuantity)
+    : Number(entry.quantity);
   return Number.isFinite(ltp) && ltp > 0 && Number.isFinite(entryPrice) && entryPrice > 0
     && Number.isInteger(quantity) && quantity > 0
     ? (ltp - entryPrice) * quantity
@@ -402,7 +406,7 @@ export default function SheetsPage() {
       {tightLevels.tp !== null && tightLevels.sl !== null && <div className="sheets-tight-level-preview" aria-live="polite">
         <div><small>Tight target formula</small><b>{money(tightLevels.tp)}</b><span>Close + (High - Low) / 2</span></div>
         <div><small>Tight stop loss</small><b className="loss">{money(tightLevels.sl)}</b><span>Low of day</span></div>
-        <div><small>Target gain / loss amount</small><b className="profit">{money((tightLevels.tp - Number(form.entry)) * Number(form.quantity || 0))}</b><b className="loss">{money((tightLevels.sl - Number(form.entry)) * Number(form.quantity || 0))}</b></div>
+        <div><small>Target gain / loss · estimated return</small><b className="profit">{money((tightLevels.tp - Number(form.entry)) * Number(form.quantity || 0))} · {Number(form.entry) > 0 ? (((tightLevels.tp - Number(form.entry)) / Number(form.entry)) * 100).toFixed(2) : '0.00'}%</b><b className="loss">{money((tightLevels.sl - Number(form.entry)) * Number(form.quantity || 0))} · {Number(form.entry) > 0 ? (((tightLevels.sl - Number(form.entry)) / Number(form.entry)) * 100).toFixed(2) : '0.00'}%</b></div>
       </div>}
       {form.result !== 'Pending' && <div className={`sheets-pnl-preview ${previewPnl === null ? 'unavailable' : previewPnl > 0 ? 'profit' : previewPnl < 0 ? 'loss' : 'flat'}`} aria-live="polite"><span>{previewPnl === null ? 'Enter entry, target, stop loss, and quantity to calculate P&L.' : previewPnl > 0 ? 'Calculated profit' : previewPnl < 0 ? 'Calculated loss' : 'Break-even'}</span>{previewPnl !== null && <b>{money(previewPnl)}</b>}</div>}
       {error && <p className="sheets-message error" role="alert">{error}</p>}
@@ -424,7 +428,7 @@ export default function SheetsPage() {
           <div className="sheets-price"><small>TP</small><b>{Number(entry.tp).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>
           <div className="sheets-price"><small>SL</small><b>{Number(entry.sl).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>
           <div className="sheets-price"><small>QTY · SHARES</small><b>{entry.quantity || '—'}</b>{entry.investmentAmount && <small>BUDGET {money(entry.investmentAmount)}</small>}</div>
-          <div className="sheets-result-block"><select className={`sheets-result sheets-result-select ${entry.result.toLowerCase().replaceAll(' ', '-')}`} aria-label={`Result for ${entry.symbol}`} value={entry.result} disabled={updatingId === entry._id} onChange={event => { const nextResult = event.target.value; event.target.value = entry.result; updateResult(entry, nextResult); }}><option>Pending</option><option>TP Hit</option><option>SL Hit</option><option>Exit</option>{['Win','Loss','No Trade'].includes(entry.result) && <option>{entry.result}</option>}</select>{entry.result === 'Exit' && entry.averageExitPrice > 0 && <small className="sheets-exit-price">Avg exit {money(entry.averageExitPrice)} · Remaining {entry.remainingQuantity ?? 0}</small>}{entry.result === 'Exit' && !(entry.averageExitPrice > 0) && entry.exitPrice > 0 && <small className="sheets-exit-price">Exited at {money(entry.exitPrice)}</small>}{sheetPnl(entry) !== null && <b className={`sheets-realized ${sheetPnl(entry) > 0 ? 'profit' : sheetPnl(entry) < 0 ? 'loss' : 'flat'}`}>{money(sheetPnl(entry))}</b>}{entry.result === 'Pending' && <div className="sheets-unrealized" aria-live="polite"><small>Unrealized P&amp;L</small><b className={unrealizedPnl === null ? '' : unrealizedPnl > 0 ? 'profit' : unrealizedPnl < 0 ? 'loss' : 'flat'}>{unrealizedPnl === null ? 'Waiting for live price' : money(unrealizedPnl)}</b></div>}</div>
+          <div className="sheets-result-block"><select className={`sheets-result sheets-result-select ${entry.result.toLowerCase().replaceAll(' ', '-')}`} aria-label={`Result for ${entry.symbol}`} value={entry.result} disabled={updatingId === entry._id} onChange={event => { const nextResult = event.target.value; event.target.value = entry.result; updateResult(entry, nextResult); }}><option>Pending</option><option>TP Hit</option><option>SL Hit</option><option>Exit</option>{['Win','Loss','No Trade'].includes(entry.result) && <option>{entry.result}</option>}</select>{Array.isArray(entry.exitFills) && entry.exitFills.length > 0 && <small className="sheets-exit-price">Avg exit {money(entry.averageExitPrice)} · {entry.remainingQuantity > 0 ? `${entry.remainingQuantity} shares still open` : 'fully exited'}</small>}{entry.result === 'Exit' && !(entry.averageExitPrice > 0) && entry.exitPrice > 0 && <small className="sheets-exit-price">Exited at {money(entry.exitPrice)}</small>}{sheetPnl(entry) !== null && <b className={`sheets-realized ${sheetPnl(entry) > 0 ? 'profit' : sheetPnl(entry) < 0 ? 'loss' : 'flat'}`}>Realized {money(sheetPnl(entry))}</b>}{entry.result === 'Pending' && <div className="sheets-unrealized" aria-live="polite"><small>Unrealized P&amp;L · {entry.remainingQuantity !== null && entry.remainingQuantity !== undefined && Number.isFinite(Number(entry.remainingQuantity)) ? `${entry.remainingQuantity} shares` : 'open position'}</small><b className={unrealizedPnl === null ? '' : unrealizedPnl > 0 ? 'profit' : unrealizedPnl < 0 ? 'loss' : 'flat'}>{unrealizedPnl === null ? 'Waiting for live price' : money(unrealizedPnl)}</b></div>}</div>
           <div className="sheets-entry-actions"><button className="icon-btn" type="button" onClick={() => editEntry(entry)} aria-label={`Edit ${entry.symbol}`}><Pencil size={15}/></button><button className="icon-btn sheets-delete" type="button" onClick={() => deleteEntry(entry)} aria-label={`Delete ${entry.symbol}`}><Trash2 size={15}/></button></div>
         </article>})}</div>
         : <div className="panel sheets-empty"><span className="sheets-empty-icon"><FileSpreadsheet size={22}/></span><b>No stocks in Sheets yet</b><p>Add your first stock above. Your saved plans will appear here.</p></div>}

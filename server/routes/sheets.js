@@ -86,11 +86,21 @@ const applyExitFill = (fields, existing = null) => {
     });
   }
 
-  if (fields.result === 'Exit') {
-    const exitedQuantity = fills.reduce((sum, fill) => sum + fill.quantity, 0);
-    if (!entryFill && exitedQuantity === 0 && fields.exitPrice > 0) {
-      fills.push({ quantity: originalQuantity, price: fields.exitPrice, date: todayInIndia() });
-    }
+  const exitedBeforeFinalFill = fills.reduce((sum, fill) => sum + fill.quantity, 0);
+  const remainingBeforeFinalFill = Math.max(0, originalQuantity - exitedBeforeFinalFill);
+  const terminalExitPrices = {
+    'TP Hit': Number(fields.tp), Win: Number(fields.tp),
+    'SL Hit': Number(fields.sl), Loss: Number(fields.sl),
+    Exit: Number(fields.exitPrice)
+  };
+  const terminalPrice = terminalExitPrices[fields.result];
+  // A manual fill can be partial. A terminal result closes only the remaining
+  // quantity at its selected exit level, while preserving earlier fills.
+  if (!entryFill && remainingBeforeFinalFill > 0 && terminalPrice > 0) {
+    fills.push({ quantity: remainingBeforeFinalFill, price: terminalPrice, date: todayInIndia() });
+  }
+
+  if (entryFill || fills.length) {
     const finalExitedQuantity = fills.reduce((sum, fill) => sum + fill.quantity, 0);
     const remainingQuantity = Math.max(0, originalQuantity - finalExitedQuantity);
     const averageExitPrice = finalExitedQuantity > 0
@@ -99,7 +109,9 @@ const applyExitFill = (fields, existing = null) => {
     fields.exitFills = fills;
     fields.remainingQuantity = remainingQuantity;
     fields.averageExitPrice = averageExitPrice;
-    if (remainingQuantity === 0) fields.exitPrice = averageExitPrice;
+    // A partial manual fill remains open; an explicit terminal outcome closes it.
+    fields.result = remainingQuantity > 0 ? 'Pending' : (fields.result === 'Pending' ? 'Pending' : fields.result);
+    fields.exitPrice = remainingQuantity === 0 ? averageExitPrice : null;
   } else {
     fields.exitFills = fills;
     fields.remainingQuantity = undefined;
@@ -119,7 +131,7 @@ router.get('/sheets', async (req, res, next) => {
 router.post('/sheets', async (req, res, next) => {
   try {
     const fields = applyExitFill(entryFields(req.body));
-    fields.exitDate = fields.result === 'Pending' ? null : todayInIndia();
+    fields.exitDate = fields.result === 'Pending' ? null : fields.exitFills?.at(-1)?.date || todayInIndia();
     const entry = await SheetEntry.create({ userId: userIdFor(req), ...fields });
     res.status(201).json({ entry });
   } catch (error) {
@@ -135,9 +147,8 @@ router.put('/sheets/:id', async (req, res, next) => {
     const existing = await SheetEntry.findOne(filter).lean();
     if (!existing) return res.status(404).json({ error: 'Sheet entry not found.' });
     const fields = applyExitFill(entryFields(req.body), existing);
-    fields.exitDate = fields.result === 'Pending'
-      ? null
-      : existing.result === 'Pending' || !existing.exitDate ? todayInIndia() : existing.exitDate;
+    fields.exitDate = fields.result === 'Pending' ? null : fields.exitFills?.at(-1)?.date
+      || (existing.result === 'Pending' || !existing.exitDate ? todayInIndia() : existing.exitDate);
     const entry = await SheetEntry.findOneAndUpdate(
       filter,
       { $set: fields },
