@@ -308,6 +308,44 @@ router.get('/quote', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.get('/daily-candle', async (req, res, next) => {
+  try {
+    if (!configured()) return res.status(503).json({ error: 'FYERS is not configured on the server.' });
+    const symbol = String(req.query.symbol || '').trim().toUpperCase();
+    const date = String(req.query.date || '').trim();
+    if (!fyersSymbol(symbol)) return res.status(400).json({ error: 'Enter a valid NSE stock symbol.' });
+    const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00.000Z`) : null;
+    if (!parsedDate || Number.isNaN(parsedDate.valueOf()) || parsedDate.toISOString().slice(0, 10) !== date) {
+      return res.status(400).json({ error: 'Choose a valid date for the daily price lookup.' });
+    }
+    const credentials = await sessionFor(req.user._id);
+    if (!credentials) return res.status(401).json({ error: 'Connect FYERS to load historical daily prices.' });
+    const url = new URL(`${fyersApiBase}/data/history`);
+    url.searchParams.set('symbol', fyersSymbol(symbol));
+    url.searchParams.set('resolution', 'D');
+    url.searchParams.set('date_format', '1');
+    url.searchParams.set('range_from', date);
+    url.searchParams.set('range_to', date);
+    url.searchParams.set('cont_flag', '1');
+    const response = await fetch(url, {
+      headers: { Authorization: `${process.env.FYERS_APP_ID}:${credentials.accessToken}` },
+      signal: AbortSignal.timeout(12000)
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || body.s === 'error') {
+      return res.status(response.status === 401 ? 401 : 502).json({ error: body.message || `FYERS could not load ${symbol} daily prices for ${date}.` });
+    }
+    const candle = (Array.isArray(body.candles) ? body.candles : []).find(row => Array.isArray(row)
+      && Number(row[1]) > 0 && Number(row[2]) > 0 && Number(row[3]) > 0 && Number(row[4]) > 0
+      && Number(row[2]) >= Number(row[3]));
+    if (!candle) return res.status(404).json({ error: `FYERS has no daily candle for ${symbol} on ${date}. The date may be a market holiday or unavailable in your FYERS history.` });
+    const high = Number(candle[2]), low = Number(candle[3]), close = Number(candle[4]);
+    if (high < low || close <= 0) return res.status(502).json({ error: 'FYERS returned invalid daily OHLC values. No prices were filled.' });
+    res.set('Cache-Control', 'private, max-age=60');
+    res.json({ symbol, date, open: Number(candle[1]), high, low, close, volume: Number(candle[5]) || 0, source: 'FYERS daily candle', asOf: new Date().toISOString() });
+  } catch (error) { next(error); }
+});
+
 router.get('/options-chain', async (req, res, next) => {
   try {
     if (!configured()) return res.status(503).json({ error: 'FYERS is not configured on the server.' });

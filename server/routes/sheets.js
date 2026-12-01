@@ -16,6 +16,10 @@ const entryFields = body => {
   const symbol = String(body?.symbol || '').trim().toUpperCase();
   const date = String(body?.date || '');
   const entry = Number(body?.entry);
+  const optionalPrice = value => value === '' || value === null || value === undefined ? null : Number(value);
+  const dayHigh = optionalPrice(body?.dayHigh);
+  const dayLow = optionalPrice(body?.dayLow);
+  const dayClose = optionalPrice(body?.dayClose);
   const tp = Number(body?.tp);
   const sl = Number(body?.sl);
   const quantity = Number(body?.quantity);
@@ -25,12 +29,16 @@ const entryFields = body => {
   if (!symbol || symbol.length > 30) throw new Error('Enter a stock symbol with up to 30 characters.');
   if (!isDate(date)) throw new Error('Choose a valid trading date.');
   if (!Number.isFinite(entry) || entry <= 0 || !Number.isFinite(tp) || tp <= 0 || !Number.isFinite(sl) || sl <= 0) throw new Error('Enter a positive entry price, target price, and stop loss.');
+  for (const [label, value] of [['High', dayHigh], ['Low', dayLow], ['Close', dayClose]]) {
+    if (value !== null && (!Number.isFinite(value) || value <= 0)) throw new Error(`Daily ${label.toLowerCase()} price must be greater than zero.`);
+  }
+  if (dayHigh !== null && dayLow !== null && dayHigh < dayLow) throw new Error('Daily high must be greater than or equal to the daily low.');
   if (!Number.isInteger(quantity) || quantity < 1) throw new Error('Enter a whole number quantity of at least 1.');
   if (investmentAmount !== null && (!Number.isFinite(investmentAmount) || investmentAmount <= 0)) throw new Error('Investment budget must be greater than zero.');
   if (!['Pending', 'TP Hit', 'SL Hit', 'Exit', 'Win', 'Loss', 'No Trade'].includes(result)) throw new Error('Choose a valid result.');
   if (exitPrice !== null && (!Number.isFinite(exitPrice) || exitPrice <= 0)) throw new Error('Exit price must be greater than zero.');
   if (result === 'Exit' && !(exitPrice > 0)) throw new Error('Fetch a current market price before exiting this sheet trade.');
-  return { symbol, date, entry, tp, sl, quantity, investmentAmount, result, exitPrice: result === 'Exit' ? exitPrice : null };
+  return { symbol, date, entry, dayHigh, dayLow, dayClose, tp, sl, quantity, investmentAmount, result, exitPrice: result === 'Exit' ? exitPrice : null };
 };
 
 router.get('/sheets', async (req, res, next) => {
