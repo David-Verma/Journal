@@ -352,7 +352,7 @@ export default function SheetsPage() {
 
   return <div className="sheets-page">
     <header className="page-head sheets-heading">
-      <div><div className="eyebrow">YOUR STOCK PLAN</div><h1>Sheets</h1><p>Save entry, target, stop loss, and quantity. Mark TP Hit or SL Hit to calculate profit or loss automatically.</p><small className="sheets-auto-result-note">Pending long setups check the latest quote about every 10 seconds and mark TP/SL when reached. You can edit the result anytime.</small></div>
+      <div><div className="eyebrow">METHOD B · SHEET</div><h1>Method B = See Today, Trade Today, Exit Tomorrow</h1><p>Save entry, target, stop loss, and quantity. Mark TP Hit or SL Hit to calculate profit or loss automatically.</p><small className="sheets-auto-result-note">Pending long setups check the latest quote about every 10 seconds and mark TP/SL when reached. You can edit the result anytime.</small></div>
       <div className="sheets-export-actions"><button className="btn primary" type="button" onClick={shareExcel} disabled={!entries.length || sharing}><Share2 size={16}/>{sharing ? 'Preparing file…' : 'Share Excel'}</button><button className="btn subtle" type="button" onClick={downloadExcel} disabled={!entries.length}><Download size={16}/> Download Excel</button></div>
     </header>
 
@@ -410,7 +410,7 @@ export default function SheetsPage() {
           const quote = liveQuotes[String(entry.symbol || '').toUpperCase()];
           const unrealizedPnl = sheetUnrealizedPnl(entry, quote);
           return <article className="panel sheets-entry-card" key={entry._id}>
-          <div className="sheets-stock-identity"><span className="sheets-symbol-mark">{entry.symbol.slice(0, 1)}</span><div><h3>{entry.symbol}</h3><small>{displayDate(entry.date)}</small>{entry.dayHigh > 0 && entry.dayLow > 0 && <small>{entry.dayInstrument === 'Futures' ? `FUT · ${entry.dayContractSymbol || 'contract'}` : 'EQ cash'} · Day range {money(entry.dayLow)} – {money(entry.dayHigh)} · Close {money(entry.dayClose || entry.entry)}</small>}{entry.result !== 'Pending' && (entry.exitDate || entry.updatedAt) && <small>Exited {displayDate(entry.exitDate || dateInIndia(entry.updatedAt))}</small>}{entry.result === 'Pending' && <LivePrice compact quote={liveQuotes[String(entry.symbol||'').toUpperCase()]}/>}</div></div>
+          <div className="sheets-stock-identity"><span className="sheets-symbol-mark">{entry.symbol.slice(0, 1)}</span><div><h3>{entry.symbol}</h3><small>{displayDate(entry.date)}</small>{entry.result !== 'Pending' && (entry.exitDate || entry.updatedAt) && <small>Exited {displayDate(entry.exitDate || dateInIndia(entry.updatedAt))}</small>}{entry.result === 'Pending' && <LivePrice compact quote={liveQuotes[String(entry.symbol||'').toUpperCase()]}/>}</div></div>
           <div className="sheets-price"><small>ENTRY</small><b>{entry.entry ? money(entry.entry) : '—'}</b></div>
           <div className="sheets-price"><small>TP</small><b>{Number(entry.tp).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>
           <div className="sheets-price"><small>SL</small><b>{Number(entry.sl).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>

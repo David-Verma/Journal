@@ -140,7 +140,7 @@ function rangePerformance(rows, { start, end }) {
 }
 function load(){ try { return {...seed,...JSON.parse(localStorage.getItem('record-data')||'{}')}; } catch { return seed; } }
 const navGroups = [
-  ['WORKSPACE', [['Dashboard',LayoutDashboard],['Watchlists',ListPlus],['Sheets',FileSpreadsheet],['Options',Target],['Live Market',Activity]]],
+  ['METHODS', [['Dashboard',LayoutDashboard],['Method A — Watchlist',ListPlus,'Watchlists'],['Method B — Sheet',FileSpreadsheet,'Sheets'],['Method C — Options',Target,'Options'],['Live Market',Activity]]],
   ['TRADING', [['Open Trades',CandlestickChart],['Trade History',History],['Calendar',CalendarDays],['Holidays',CalendarOff]]]
 ];
 function App(){
@@ -261,7 +261,10 @@ function App(){
    <div className="workspace"><UserAvatar user={user}/><div><b>{user?.name||'Personal Workspace'}</b><small>Trading account</small></div><ShieldCheck size={15}/></div>
    <nav>{navGroups.map(([groupLabel,items]) => <div className="nav-group" key={groupLabel}>
      <div className="nav-label">{groupLabel}</div>
-      {items.map(([label,Icon]) => <button key={label} className={page===label?'nav-item active':'nav-item'} onClick={()=>{setPage(label);setMobile(false)}}><Icon size={18}/><span>{label}</span>{label==='Open Trades'&&todayOpen.length>0&&<em>{todayOpen.length}</em>}</button>)}
+      {items.map(([label,Icon,pageKey]) => {
+        const key = pageKey || label;
+        return <button key={label} className={page===key?'nav-item active':'nav-item'} onClick={()=>{setPage(key);setMobile(false)}}><Icon size={18}/><span>{label}</span>{label==='Open Trades'&&todayOpen.length>0&&<em>{todayOpen.length}</em>}</button>;
+      })}
    </div>)}</nav>
    <div className="sidebar-bottom"><div className="sidebar-account"><div className="nav-label">ACCOUNT</div><button className={page==='Account Settings'?'nav-item active':'nav-item'} type="button" onClick={()=>{setPage('Account Settings');setMobile(false);}}><Settings size={18}/><span>Settings</span></button></div><div className="profile"><UserAvatar user={user}/><div><b>{user?.name||'Trader'}</b><small>{user?.email}</small></div><button className="icon-btn" title="Sign out" onClick={signOut}><LogOut size={17}/></button></div></div>
   </aside>
