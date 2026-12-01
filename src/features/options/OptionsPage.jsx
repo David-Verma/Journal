@@ -356,6 +356,36 @@ export default function OptionsPage() {
     { id: 'pnl', label: 'Realized P&L', value: money(metrics.pnl), detail: 'Closed trades · after charges', rows: entries.filter(item => pnlFor(item) !== null) }
   ];
   const activeSummary = summaryCards.find(card => card.id === selectedSummary);
+  const duplicateStockPortfolio = useMemo(() => {
+    const grouped = new Map();
+    for (const item of entries) {
+      const symbol = String(item.symbol || '').trim().toUpperCase();
+      if (!symbol) continue;
+      const current = grouped.get(symbol) || {
+        symbol,
+        trades: 0,
+        quantity: 0,
+        investment: 0,
+        pnl: 0,
+        margin: 0,
+        wins: 0,
+        losses: 0
+      };
+      const quantity = Number(item.quantity) || quantityFor(item);
+      current.trades += 1;
+      current.quantity += quantity;
+      current.investment += Number(item.entry) > 0 ? Number(item.entry) * quantity : 0;
+      current.pnl += pnlFor(item) || 0;
+      current.margin += item.action === 'Sell' && Number(item.marginRequired) > 0 ? Number(item.marginRequired) : 0;
+      if (['Win', 'TP Hit'].includes(item.result)) current.wins += 1;
+      if (['Loss', 'SL Hit'].includes(item.result)) current.losses += 1;
+      grouped.set(symbol, current);
+    }
+    return [...grouped.values()].filter(row => row.trades > 1).map(row => ({
+      ...row,
+      roi: row.margin > 0 ? row.pnl / row.margin * 100 : row.investment > 0 ? row.pnl / row.investment * 100 : null
+    })).sort((a, b) => b.pnl - a.pnl);
+  }, [entries]);
 
   async function fetchHistoricalTargetPremium(levelField, premiumField, levelValue = form[levelField], contractSymbol = form.contractSymbol) {
     if (!levelValue || !contractSymbol || !form.symbol || !form.entryTime) return;
@@ -725,6 +755,16 @@ export default function OptionsPage() {
   return <div className="options-page">
     <header className="page-head"><div><div className="eyebrow">METHOD C · OPTIONS</div><h1>Method C = Options</h1><p>Record CE and PE trades, distinguish premium paid from premium received, and review P&amp;L.</p></div></header>
     <section className="options-overview" aria-label="Options totals">{summaryCards.map(card => <button type="button" key={card.id} className={`options-overview-card ${card.id}${card.id === 'unrealized' && metrics.unrealized !== 0 ? metrics.unrealized > 0 ? ' positive' : ' negative' : ''}`} onClick={() => setSelectedSummary(card.id)} aria-label={`${card.label}: ${card.value}. Open details`}><small>{card.label}</small><b>{card.value}</b><small>{card.detail}</small><span className="options-overview-more">View details <ChevronRight size={13}/></span></button>)}</section>
+    {duplicateStockPortfolio.length > 0 && <section className="panel options-stock-portfolio" aria-label="Repeated stock portfolio totals">
+      <div className="options-stock-portfolio-head"><div><span className="eyebrow">REPEAT STOCK ANALYSIS</span><h2>Combined stock / option investment</h2><p>Symbols with multiple option trades, grouped for a portfolio view.</p></div><span>{duplicateStockPortfolio.length} stocks</span></div>
+      <div className="options-stock-portfolio-list">{duplicateStockPortfolio.map(row => <article key={row.symbol}>
+        <div className="options-stock-portfolio-symbol"><b>{row.symbol}</b><span>{row.trades} trades · {row.quantity.toLocaleString('en-IN')} quantity</span></div>
+        <div><small>Total investment / premium basis</small><b>{money(row.investment)}</b></div>
+        <div><small>Combined P&amp;L</small><b className={row.pnl > 0 ? 'positive' : row.pnl < 0 ? 'negative' : ''}>{money(row.pnl)}</b></div>
+        <div><small>Combined return</small><b>{row.roi === null ? 'Not available' : `${row.roi.toFixed(2)}%`}</b></div>
+        <div><small>Wins · losses</small><b><span className="positive">{row.wins} W</span> · <span className="negative">{row.losses} L</span></b></div>
+      </article>)}</div>
+    </section>}
     <section className="panel options-today-fetch" aria-label="Fetch today's watchlist stocks">
       <div className="options-today-fetch-head">
         <div><span className="eyebrow">TODAY'S WATCHLIST</span><h2>Fetch today's stocks</h2><p>Choose a stock marked Win or Loss, then RECORD can prefill the matching session details for an options trade.</p></div>
