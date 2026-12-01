@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FileSpreadsheet, Plus, Pencil, Trash2, X, RefreshCw, Share2, Download } from 'lucide-react';
+import { FileSpreadsheet, Plus, Pencil, Trash2, X, RefreshCw, Share2, Download, TrendingUp } from 'lucide-react';
 import { api } from '../../services/api.js';
 import { indiaDate } from '../../utils/trading.js';
 import StockAutocomplete from '../../components/StockAutocomplete.jsx';
@@ -62,6 +62,7 @@ export default function SheetsPage() {
   const [notice, setNotice] = useState('');
   const [selectedSheetDate, setSelectedSheetDate] = useState('');
   const [sheetStatusFilter, setSheetStatusFilter] = useState('All');
+  const [showUnrealizedDetails, setShowUnrealizedDetails] = useState(false);
   const selectedSymbol = useRef('');
   const autoResultIds = useRef(new Set());
 
@@ -83,6 +84,22 @@ export default function SheetsPage() {
   const pendingCount = useMemo(() => entries.filter(entry => entry.result === 'Pending').length, [entries]);
   const liveQuotes = useLiveQuotes(entries.filter(entry => entry.result === 'Pending').map(entry => entry.symbol));
   const totalPnl = useMemo(() => entries.reduce((sum, entry) => sum + (sheetPnl(entry) ?? 0), 0), [entries]);
+  const unrealizedRows = useMemo(() => entries.filter(entry => entry.result === 'Pending').map(entry => ({
+    entry,
+    value: sheetUnrealizedPnl(entry, liveQuotes[String(entry.symbol || '').toUpperCase()])
+  })), [entries, liveQuotes]);
+  const unrealizedTotal = useMemo(() => unrealizedRows.reduce((sum, row) => sum + (row.value ?? 0), 0), [unrealizedRows]);
+  const unrealizedKnownCount = unrealizedRows.filter(row => row.value !== null).length;
+  const unrealizedByDate = useMemo(() => {
+    const groups = new Map();
+    for (const row of unrealizedRows) {
+      const group = groups.get(row.entry.date) || { date: row.entry.date, rows: [], total: 0, known: 0 };
+      group.rows.push(row);
+      if (row.value !== null) { group.total += row.value; group.known += 1; }
+      groups.set(row.entry.date, group);
+    }
+    return [...groups.values()].sort((a, b) => b.date.localeCompare(a.date));
+  }, [unrealizedRows]);
   const sheetSessions = useMemo(() => {
     const grouped = new Map();
     for (const entry of entries) {
@@ -238,7 +255,22 @@ export default function SheetsPage() {
       <article className="panel sheets-count-card"><span className="sheets-count-icon"><FileSpreadsheet size={20}/></span><div><small>Total stocks saved</small><strong>{entries.length}</strong></div></article>
       <article className="panel sheets-count-card"><span className="sheets-pending-icon"><RefreshCw size={19}/></span><div><small>Pending results</small><strong>{pendingCount}</strong></div></article>
       <article className={`panel sheets-count-card ${totalPnl > 0 ? 'profit' : totalPnl < 0 ? 'loss' : ''}`}><span className="sheets-pnl-icon">₹</span><div><small>Calculated P&amp;L</small><strong>{money(totalPnl)}</strong></div></article>
+      <button type="button" className={`panel sheets-count-card sheets-unrealized-card ${unrealizedTotal > 0 ? 'profit' : unrealizedTotal < 0 ? 'loss' : ''}`} onClick={() => setShowUnrealizedDetails(true)} aria-label={`Unrealized P&L ${money(unrealizedTotal)}. View stock details`}>
+        <span className="sheets-unrealized-icon"><TrendingUp size={19}/></span><div><small>Unrealized P&amp;L</small><strong>{unrealizedKnownCount ? money(unrealizedTotal) : '—'}</strong><small>{unrealizedKnownCount} of {pendingCount} pending positions priced · View details</small></div>
+      </button>
     </section>
+
+    {showUnrealizedDetails && <div className="sheets-details-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setShowUnrealizedDetails(false); }}>
+      <section className="sheets-details-dialog" role="dialog" aria-modal="true" aria-labelledby="sheets-unrealized-title">
+        <header><div><span className="eyebrow">SHEETS · LIVE MARK TO MARKET</span><h2 id="sheets-unrealized-title">Unrealized P&amp;L</h2><p>Pending positions grouped by their entry date. Values update with the latest available prices.</p></div><button className="icon-btn" type="button" onClick={() => setShowUnrealizedDetails(false)} aria-label="Close unrealized P&L details"><X size={18}/></button></header>
+        <div className={`sheets-details-total ${unrealizedTotal > 0 ? 'profit' : unrealizedTotal < 0 ? 'loss' : ''}`}><span>Total unrealized · {unrealizedKnownCount} priced of {pendingCount} pending</span><strong>{unrealizedKnownCount ? money(unrealizedTotal) : 'Waiting for live prices'}</strong></div>
+        <div className="sheets-details-scroll">{unrealizedByDate.length ? unrealizedByDate.map(group => <section className="sheets-details-day" key={group.date}>
+          <div className="sheets-details-day-heading"><b>{displayDate(group.date)}</b><strong className={group.total > 0 ? 'profit' : group.total < 0 ? 'loss' : ''}>{group.known ? money(group.total) : '—'}</strong></div>
+          {group.rows.map(({ entry, value }) => { const quote = liveQuotes[String(entry.symbol || '').toUpperCase()]; return <article className="sheets-details-row" key={entry._id}><div><b>{entry.stockName || entry.symbol}</b><small>{entry.symbol} · Entry {money(Number(entry.entry) || 0)} · Qty {Number(entry.quantity) || 0}{quote?.price > 0 ? ` · LTP ${money(quote.price)}` : ''}</small></div><strong className={value === null ? 'waiting' : value > 0 ? 'profit' : value < 0 ? 'loss' : 'flat'}>{value === null ? 'Price unavailable' : money(value)}</strong></article>; })}
+        </section>) : <div className="sheets-details-empty">No pending Sheets positions. Unrealized P&amp;L will appear here while positions are open.</div>}</div>
+        <footer>Unrealized P&amp;L is an estimate based on the latest quote and is not included in realized P&amp;L.</footer>
+      </section>
+    </div>}
 
     <form className="panel sheets-entry-form" onSubmit={saveEntry}>
       <div className="panel-head"><div><h2>{editingId ? 'Update stock' : 'Add a stock'}</h2><p>Choose whole-share quantity or enter a budget. Budget sizing rounds down using your entry price.</p></div>{editingId && <button className="icon-btn" type="button" onClick={() => { setEditingId(''); setForm(emptyForm()); }} aria-label="Cancel edit"><X size={17}/></button>}</div>
