@@ -137,6 +137,12 @@ export default function SheetsPage() {
     if (!(high > 0 && low > 0 && close > 0 && high >= low)) return { tp: null, sl: null };
     return { tp: Number((close + (high - low) / 2).toFixed(2)), sl: Number(low.toFixed(2)) };
   }, [form.dayHigh, form.dayLow, form.entry]);
+  const targetPreview = Number(form.tp) > 0 && Number(form.entry) > 0 && Number(form.quantity) > 0
+    ? (Number(form.tp) - Number(form.entry)) * Number(form.quantity) : null;
+  const stopPreview = Number(form.sl) > 0 && Number(form.entry) > 0 && Number(form.quantity) > 0
+    ? (Number(form.sl) - Number(form.entry)) * Number(form.quantity) : null;
+  const previewRoi = value => Number(form.entry) > 0 && Number(form.quantity) > 0
+    ? value / (Number(form.entry) * Number(form.quantity)) * 100 : null;
   const previewPnl = sheetPnl({ ...form, entry: Number(form.entry), tp: Number(form.tp), sl: Number(form.sl), quantity: Number(form.quantity) });
 
   function updateForm(key, value) {
@@ -427,8 +433,8 @@ export default function SheetsPage() {
       {tightLevels.tp !== null && tightLevels.sl !== null && <div className="sheets-tight-level-preview" aria-live="polite">
         <div><small>Tight target formula</small><b>{money(tightLevels.tp)}</b><span>Close + (High - Low) / 2</span></div>
         <div><small>Tight stop loss</small><b className="loss">{money(tightLevels.sl)}</b><span>Low of day</span></div>
-        <div><small>Estimated target gain / stop loss · ROI on entry value</small><b className="profit">TP {money((tightLevels.tp - Number(form.entry)) * Number(form.quantity || 0))} · {Number(form.entry) > 0 ? (((tightLevels.tp - Number(form.entry)) / Number(form.entry)) * 100).toFixed(2) : '0.00'}%</b><b className="loss">SL {money((tightLevels.sl - Number(form.entry)) * Number(form.quantity || 0))} · {Number(form.entry) > 0 ? (((tightLevels.sl - Number(form.entry)) / Number(form.entry)) * 100).toFixed(2) : '0.00'}%</b></div>
       </div>}
+      {(targetPreview !== null || stopPreview !== null) && <div className="sheets-tight-level-preview sheets-risk-preview"><div><small>Estimated target profit · ROI</small><b className="profit">{targetPreview === null ? 'Enter target' : `${money(targetPreview)} · ${previewRoi(targetPreview).toFixed(2)}%`}</b></div><div><small>Estimated stop loss · ROI</small><b className="loss">{stopPreview === null ? 'Enter stop loss' : `${money(stopPreview)} · ${previewRoi(stopPreview).toFixed(2)}%`}</b></div></div>}
       {form.result !== 'Pending' && <div className={`sheets-pnl-preview ${previewPnl === null ? 'unavailable' : previewPnl > 0 ? 'profit' : previewPnl < 0 ? 'loss' : 'flat'}`} aria-live="polite"><span>{previewPnl === null ? 'Enter entry, target, stop loss, and quantity to calculate P&L.' : previewPnl > 0 ? 'Calculated profit' : previewPnl < 0 ? 'Calculated loss' : 'Break-even'}</span>{previewPnl !== null && <b>{money(previewPnl)}</b>}</div>}
       {error && <p className="sheets-message error" role="alert">{error}</p>}
       {notice && <p className="sheets-message success" role="status">{notice}</p>}

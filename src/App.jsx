@@ -74,17 +74,23 @@ function performanceRows(trades = [], stocks = [], sheets = [], options = []) {
      if (value !== null) rows.push({ date: entry.exitDate || entry.date, entryDate: entry.date, exitDate: entry.exitDate, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Sheets', pnl: value, gross: value, charges: 0, outcome: value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: entry.entry, exit, quantity: entry.quantity });
   }
   for (const entry of options) {
-    if (entry.result === 'Pending') continue;
+    const optionFills = Array.isArray(entry.exitFills) ? entry.exitFills : [];
+    if (entry.result === 'Pending' && !optionFills.length) continue;
     if (entry.result === 'No Trade') {
        rows.push({ date: entry.exitDate || entry.date, entryDate: entry.date, exitDate: entry.exitDate, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Options', pnl: 0, gross: 0, charges: 0, outcome: 'No Trade', entry: entry.entry, exit: entry.exit, quantity: entry.quantity, contract: `${entry.strike} ${entry.optionType}`, action: entry.action });
       continue;
     }
-    const exit = Number(entry.exit) || (entry.result === 'TP Hit' ? Number(entry.target) : entry.result === 'SL Hit' ? Number(entry.stopLoss) : 0);
-    const quantity = Number(entry.quantity) || Number(entry.lots) * Number(entry.lotSize);
-    if (!(exit > 0 && Number(entry.entry) > 0 && quantity > 0)) continue;
-    const gross = (entry.action === 'Sell' ? Number(entry.entry) - exit : exit - Number(entry.entry)) * quantity;
-    const value = gross - (Number(entry.charges) || 0);
-     rows.push({ date: entry.exitDate || entry.date, entryDate: entry.date, exitDate: entry.exitDate, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Options', pnl: value, gross, charges: Number(entry.charges) || 0, outcome: value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: entry.entry, exit, quantity, contract: `${entry.strike} ${entry.optionType}`, action: entry.action });
+    const exit = Number(entry.averageExitPrice || entry.exit) || (entry.result === 'TP Hit' ? Number(entry.target) : entry.result === 'SL Hit' ? Number(entry.stopLoss) : 0);
+    const totalQuantity = Number(entry.quantity) || Number(entry.lots) * Number(entry.lotSize);
+    const quantity = optionFills.length ? optionFills.reduce((sum, fill) => sum + Number(fill.quantity), 0) : totalQuantity;
+    if ((!optionFills.length && !(exit > 0)) || !(Number(entry.entry) > 0 && quantity > 0)) continue;
+    const gross = optionFills.length
+      ? optionFills.reduce((sum, fill) => sum + (entry.action === 'Sell' ? Number(entry.entry) - Number(fill.price) : Number(fill.price) - Number(entry.entry)) * Number(fill.quantity), 0)
+      : (entry.action === 'Sell' ? Number(entry.entry) - exit : exit - Number(entry.entry)) * quantity;
+    const chargesSynced = entry.chargesSynced === true;
+    const charges = chargesSynced ? Number(entry.charges) || 0 : null;
+    const value = chargesSynced ? gross - charges : null;
+     rows.push({ date: entry.exitDate || optionFills.at(-1)?.date || entry.date, entryDate: entry.date, exitDate: entry.exitDate, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Options', pnl: value, gross, charges, outcome: value === null ? 'Charges not synced' : value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: entry.entry, exit, quantity, contract: `${entry.strike} ${entry.optionType}`, action: entry.action });
   }
   return rows.filter(row => row.date);
 }
@@ -143,6 +149,7 @@ const navGroups = [
   ['WORKSPACE', [['Dashboard',LayoutDashboard],['Watchlists',ListPlus],['Sheets',FileSpreadsheet],['Options',Target],['Live Market',Activity]]],
   ['TRADING', [['Open Trades',CandlestickChart],['Trade History',History],['Calendar',CalendarDays],['Holidays',CalendarOff]]]
 ];
+const mobileTabs = [['Open Trades', CandlestickChart, 'Trades'], ['Sheets', FileSpreadsheet, 'Sheets'], ['Dashboard', LayoutDashboard, 'Dashboard'], ['Live Market', Activity, 'Market'], ['Options', Target, 'Options']];
 function App(){
  const [db,setDb]=useState(seed), [page,setPage]=useState('Dashboard'), [query,setQuery]=useState(''), [theme,setTheme]=useState(()=>{const saved=localStorage.getItem('record-theme');return ['dark','light','black'].includes(saved)?saved:'dark';}), [mobile,setMobile]=useState(false), [modal,setModal]=useState(null), [editing,setEditing]=useState(null), [notice,setNotice]=useState(''), [exitPrompt,setExitPrompt]=useState(false), [watchlistAction,setWatchlistAction]=useState(null), [marketDate,setMarketDate]=useState(indiaDate()), [historyDate,setHistoryDate]=useState(indiaDate());
  const [month,setMonth]=useState(today().slice(0,7));
@@ -270,7 +277,7 @@ function App(){
   </aside>
   {mobile&&<div className="scrim" onClick={()=>setMobile(false)}></div>}
   <main className="main">
-   <header className="topbar"><div className="top-left"><button className="icon-btn menu-btn" onClick={()=>setMobile(true)} aria-label="Open navigation"><Menu/></button><div className="portfolio-heading"><button className="portfolio-logo-button" type="button" aria-label="Go to Dashboard" title="Dashboard" onClick={()=>{setPage('Dashboard');setMobile(false);}}><span className="portfolio-logo">R</span></button><div><b><span className="portfolio-title-emoji">💀</span>{firstName(user?.name)}<span className="portfolio-title-emoji">🦥</span></b><small>{page==='Dashboard'?'Your trading overview':page}</small></div></div></div><div className="top-actions"><button className="icon-btn theme-toggle" onClick={()=>setTheme(theme==='light'?'dark':'light')} title={theme==='light'?'Switch to classic dark mode':'Switch to light mode'} aria-label={theme==='light'?'Switch to classic dark mode':'Switch to light mode'}>{theme==='light'?<Moon size={18}/>:<Sun size={18}/>}</button><button className="btn subtle signout-btn" onClick={signOut}><LogOut size={15}/> Sign out</button><UserAvatar user={user} className="top-avatar"/></div></header>
+   <header className="topbar"><div className="top-left"><button className="icon-btn menu-btn" onClick={()=>setMobile(true)} aria-label="Open navigation"><Menu/></button><div className="portfolio-heading"><button className="portfolio-logo-button" type="button" aria-label="Go to Dashboard" title="Dashboard" onClick={()=>{setPage('Dashboard');setMobile(false);}}><span className="portfolio-logo">R</span></button><div><b><span className="portfolio-title-emoji">💀</span>{firstName(user?.name)}<span className="portfolio-title-emoji">🦥</span></b><small>{page==='Dashboard'?'Your trading overview':page}</small></div></div></div><div className="top-actions"><button className="icon-btn quick-settings" type="button" onClick={()=>setPage('Account Settings')} aria-label="Open settings" title="Settings"><Settings size={18}/></button><button className="icon-btn theme-toggle" onClick={()=>setTheme(theme==='light'?'dark':'light')} title={theme==='light'?'Switch to classic dark mode':'Switch to light mode'} aria-label={theme==='light'?'Switch to classic dark mode':'Switch to light mode'}>{theme==='light'?<Moon size={18}/>:<Sun size={18}/>}</button><button className="btn subtle signout-btn" onClick={signOut}><LogOut size={15}/> Sign out</button><UserAvatar user={user} className="top-avatar"/></div></header>
    {!pwa.online&&<div className="pwa-global-banner offline" role="status"><span>Offline mode · showing your last synced journal. Reconnect before editing so every screen can sync.</span></div>}
    {pwa.updateAvailable&&<div className="pwa-global-banner update" role="status"><span>A RECORD update is ready to install.</span><button className="btn subtle" type="button" onClick={pwa.applyUpdate}><RefreshCw size={14}/> Update now</button></div>}
    <div className="content">
@@ -290,6 +297,7 @@ function App(){
    </div>
     <footer>RECORD <span>•</span> Private trading journal <span>•</span> {syncError?`Save issue: ${syncError}`:'Your account is up to date'}</footer>
   </main>
+  <nav className="mobile-bottom-nav" aria-label="Main navigation">{mobileTabs.map(([key,Icon,label])=><button key={key} type="button" className={page===key?'active':''} aria-current={page===key?'page':undefined} onClick={()=>{setPage(key);setMobile(false);}}><Icon size={21}/><span>{label}</span></button>)}</nav>
   {modal?.type==='watch'&&<WatchModal onClose={()=>setModal(null)} onSave={addWatch} strategies={db.strategies} initial={modal.prefill}/>}
   {modal?.type==='trade'&&<TradeModal onClose={()=>{setModal(null);setEditing(null)}} onSave={saveTrade} initial={editing||modal.prefill||null} strategies={db.strategies}/>}
   {notice&&<div className="toast"><Check size={17}/>{notice}</div>}
@@ -859,7 +867,7 @@ function CalendarPage({ db, month, setMonth, basic }) {
         quantity: quantity || null,
         investment,
         gross: typeof row.gross === 'number' ? row.gross : null,
-        charges: Number(row.charges) || 0,
+        charges: typeof row.charges === 'number' ? row.charges : null,
         pnl: typeof row.pnl === 'number' ? row.pnl : null,
         roi: investment > 0 && typeof row.pnl === 'number' ? row.pnl / investment : null
       };
@@ -1005,7 +1013,7 @@ function CalendarPage({ db, month, setMonth, basic }) {
       ...rowsForExport.map(record => row([
         record.date, record.source, record.symbol, record.instrument, record.action, record.status,
         record.entry, record.exit, record.quantity, record.investment ?? 'Not available',
-        record.gross ?? 'Not available', record.charges, record.pnl ?? 'Not available',
+        record.gross ?? 'Not available', record.charges ?? 'Not available', record.pnl ?? 'Not available',
         record.roi === null ? 'Not available' : record.roi
       ], ['Body', 'Body', 'Body', 'Body', 'Body', 'Body', 'Money', 'Money', 'Body', 'Money', 'Money', 'Money', 'Money', 'Percent']))
     ].join('');

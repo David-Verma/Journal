@@ -40,6 +40,10 @@ const optionEntrySchema = new mongoose.Schema({
     direction: { type: String, enum: ['Buy', 'Sell'] },
     entry: { type: Number, min: 0 },
     exit: { type: Number, min: 0 },
+    target: { type: Number, min: 0 },
+    stopLoss: { type: Number, min: 0 },
+    entryTime: { type: String, default: '' },
+    exitTime: { type: String, default: '' },
     quantity: { type: Number, min: 1 },
     charges: { type: Number, min: 0, default: 0 },
     pnl: { type: Number },
@@ -54,6 +58,14 @@ const optionEntrySchema = new mongoose.Schema({
     priceBasis: { type: String, default: 'last one-minute close' }
   }],
   exit: { type: Number, min: 0 },
+  averageExitPrice: { type: Number, min: 0 },
+  remainingQuantity: { type: Number, min: 0, validate: Number.isInteger },
+  exitFills: [{
+    quantity: { type: Number, required: true, min: 1, validate: Number.isInteger },
+    price: { type: Number, required: true, min: 0.01 },
+    date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
+    time: { type: String, default: '', validate: value => !value || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) }
+  }],
   exitDate: { type: String, default: '', validate: value => !value || /^\d{4}-\d{2}-\d{2}$/.test(value) },
   exitTime: { type: String, default: '', validate: value => !value || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) },
   result: { type: String, enum: ['Pending', 'TP Hit', 'SL Hit', 'Win', 'Loss', 'No Trade'], default: 'Pending' },

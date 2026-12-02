@@ -70,6 +70,42 @@ function optionFields(body = {}) {
   return { symbol, stockName, contractSymbol, entryGreeks, date, entryTime, targetHitDate, targetHitTime, stopLossHitDate, stopLossHitTime, action, optionType, expiryTimestamp, strike, expiry: expiry || undefined, entry, target, stopLoss, underlyingTarget, underlyingStopLoss, lots, lotSize, quantity, investmentAmount: entry * quantity, marginRequired, availableMargin, exit, exitDate, exitTime, result, charges, chargesSynced };
 }
 
+function applyOptionExitFills(fields, body = {}, existing = null) {
+  const resetFills = fields.result === 'Pending' && existing?.result !== 'Pending' && Array.isArray(body.exitFills) && body.exitFills.length === 0;
+  const fills = !resetFills && Array.isArray(existing?.exitFills) ? existing.exitFills.map(fill => ({
+    quantity: Number(fill.quantity), price: Number(fill.price), date: fill.date, time: fill.time || ''
+  })) : [];
+  let exited = fills.reduce((sum, fill) => sum + fill.quantity, 0);
+  if (exited > fields.quantity) throw new Error('Saved exit fills exceed the option trade quantity. Edit the lots or quantities before saving.');
+  const partial = body.partialExit;
+  if (partial && typeof partial === 'object') {
+    const quantity = Number(partial.quantity), price = Number(partial.price);
+    const date = String(partial.date || '');
+    const time = String(partial.time || '');
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > fields.quantity - exited || quantity % fields.lotSize !== 0) throw new Error(`Enter a whole-lot partial exit quantity from ${fields.lotSize} to ${Math.max(0, fields.quantity - exited)} remaining units.`);
+    if (!(price > 0) || !Number.isFinite(price)) throw new Error('Enter a valid partial exit premium.');
+    if (!validDate(date) || !date || (time && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time))) throw new Error('Enter a valid partial exit date and time.');
+    fills.push({ quantity, price, date, time });
+    exited += quantity;
+    fields.result = 'Pending';
+  } else if (['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(fields.result) && exited < fields.quantity) {
+    const price = fields.exit || (fields.result === 'TP Hit' ? fields.target : fields.result === 'SL Hit' ? fields.stopLoss : null);
+    if (!(price > 0)) throw new Error('Enter an exit premium before closing the remaining contracts.');
+    fills.push({ quantity: fields.quantity - exited, price, date: fields.exitDate || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()), time: fields.exitTime || '' });
+    exited = fields.quantity;
+  }
+  const average = exited ? fills.reduce((sum, fill) => sum + fill.quantity * fill.price, 0) / exited : null;
+  fields.exitFills = fills;
+  fields.remainingQuantity = fields.quantity - exited;
+  fields.averageExitPrice = average;
+  if (fills.length) {
+    fields.exit = fields.remainingQuantity === 0 ? average : null;
+    fields.exitDate = fills.at(-1).date;
+    fields.exitTime = fills.at(-1).time || fields.exitTime;
+  }
+  return fields;
+}
+
 router.get('/options', async (req, res, next) => {
   try {
     const userId = userIdFor(req);
@@ -104,6 +140,8 @@ router.get('/options', async (req, res, next) => {
           stock: {
             itemId: String(item._id), symbol: item.symbol, stockName: item.stockName || item.symbol, date,
             outcome: item.outcome, direction, entry, exit, quantity, charges,
+            target: Number(item.target) || null, stopLoss: Number(item.stopLoss) || null,
+            entryTime: item.actualEntryTime || '', exitTime: item.actualExitTime || '',
             pnl: (direction === 'Sell' ? entry - exit : exit - entry) * quantity - charges,
             notional: entry * quantity
           }
@@ -135,6 +173,8 @@ router.put('/options/:id/link-stock', async (req, res, next) => {
     option.linkedStock = {
       itemId: item._id, symbol: item.symbol, stockName: item.stockName || item.symbol, date: session.tradingDate,
       outcome: item.outcome, direction, entry, exit, quantity, charges,
+      target: Number(item.target) || null, stopLoss: Number(item.stopLoss) || null,
+      entryTime: item.actualEntryTime || '', exitTime: item.actualExitTime || '',
       pnl: (direction === 'Sell' ? entry - exit : exit - entry) * quantity - charges,
       notional: entry * quantity
     };
@@ -148,7 +188,8 @@ router.put('/options/:id/link-stock', async (req, res, next) => {
 
 router.post('/options', async (req, res, next) => {
   try {
-    const entry = await OptionEntry.create({ userId: userIdFor(req), ...optionFields(req.body) });
+    const fields = applyOptionExitFills(optionFields(req.body), req.body);
+    const entry = await OptionEntry.create({ userId: userIdFor(req), ...fields });
     res.status(201).json({ entry });
   } catch (error) {
     if (error instanceof Error && (error.name === 'Error' || error.name === 'ValidationError')) return res.status(400).json({ error: error.message });
@@ -159,9 +200,9 @@ router.post('/options', async (req, res, next) => {
 router.put('/options/:id', async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid option record.' });
-    const fields = optionFields(req.body);
     const current = await OptionEntry.findOne({ _id: req.params.id, userId: userIdFor(req) });
     if (!current) return res.status(404).json({ error: 'Option record not found.' });
+    const fields = applyOptionExitFills(optionFields(req.body), req.body, current);
     const update = { $set: fields };
     if (current.linkedStock?.itemId && (current.linkedStock.symbol !== fields.symbol || current.linkedStock.date !== fields.date)) update.$unset = { linkedStock: 1 };
     const entry = await OptionEntry.findOneAndUpdate({ _id: req.params.id, userId: userIdFor(req) }, update, { new: true, runValidators: true });
