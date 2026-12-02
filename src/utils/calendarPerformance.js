@@ -37,11 +37,39 @@ export function calculateRecordedStockPnl(stock) {
   const entry = numericValue(stock.actualEntry);
   const exit = numericValue(stock.actualExit);
   const quantity = numericValue(stock.actualQuantity);
-  if (entry === null || exit === null || quantity === null || entry <= 0 || exit <= 0 || quantity <= 0) return null;
-  const gross = stock.actualDirection === 'Sell'
-    ? (entry - exit) * quantity
-    : (exit - entry) * quantity;
+  if (entry === null || entry <= 0) return null;
+  const fills = Array.isArray(stock.actualExitFills) ? stock.actualExitFills : [];
+  const gross = fills.length
+    ? fills.reduce((sum, fill) => {
+      const fillPrice = numericValue(fill.price), fillQuantity = numericValue(fill.quantity);
+      if (fillPrice === null || fillQuantity === null || fillPrice <= 0 || fillQuantity <= 0) return sum;
+      return sum + (stock.actualDirection === 'Sell' ? entry - fillPrice : fillPrice - entry) * fillQuantity;
+    }, 0)
+    : exit !== null && quantity !== null && exit > 0 && quantity > 0
+      ? (stock.actualDirection === 'Sell' ? entry - exit : exit - entry) * quantity
+      : null;
+  if (gross === null) return null;
   return gross - Math.max(0, numericValue(stock.actualCharges) ?? 0);
+}
+
+export function calculateSheetRealizedPnl(entry) {
+  const fills = Array.isArray(entry.exitFills) ? entry.exitFills : [];
+  const fillQuantity = fills.reduce((total, fill) => total + Number(fill.quantity || 0), 0);
+  const fillPnl = fills.reduce((total, fill) => total + (Number(fill.price) - Number(entry.entry)) * Number(fill.quantity), 0);
+  const remaining = entry.remainingQuantity === null || entry.remainingQuantity === undefined
+    ? Math.max(0, Number(entry.quantity) - fillQuantity)
+    : Math.max(0, Number(entry.remainingQuantity));
+  const remainingExit = entry.result === 'TP Hit' || entry.result === 'Win' ? Number(entry.tp)
+    : entry.result === 'SL Hit' || entry.result === 'Loss' ? Number(entry.sl)
+      : entry.result === 'Exit' ? Number(entry.exitPrice) : 0;
+  if (fills.length) return fillPnl + (remainingExit > 0 && remaining > 0 ? (remainingExit - Number(entry.entry)) * remaining : 0);
+  const exit = entry.result === 'Exit' ? Number(entry.averageExitPrice) || Number(entry.exitPrice)
+    : entry.result === 'TP Hit' || entry.result === 'Win' ? Number(entry.tp)
+      : entry.result === 'SL Hit' || entry.result === 'Loss' ? Number(entry.sl) : 0;
+  const quantity = Number(entry.quantity);
+  return exit > 0 && Number(entry.entry) > 0 && Number.isInteger(quantity) && quantity > 0
+    ? (exit - Number(entry.entry)) * quantity
+    : null;
 }
 
 function recordedStockGrossPnl(stock) {

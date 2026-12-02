@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FileSpreadsheet, Plus, Pencil, Trash2, X, RefreshCw, Share2, Download, TrendingUp } from 'lucide-react';
 import { api } from '../../services/api.js';
 import { indiaDate } from '../../utils/trading.js';
+import { calculateSheetRealizedPnl } from '../../utils/calendarPerformance.js';
 import StockAutocomplete from '../../components/StockAutocomplete.jsx';
 import InvestmentQuantityInput from '../../components/InvestmentQuantityInput.jsx';
 import LivePrice from '../../components/LivePrice.jsx';
@@ -9,7 +10,7 @@ import useLiveQuotes from '../../hooks/useLiveQuotes.js';
 import { fetchFyersQuote } from '../../services/fyers.js';
 import './sheets.css';
 
-const emptyForm = () => ({ symbol: '', date: indiaDate(), entry: '', dayHigh: '', dayLow: '', dayClose: '', dayInstrument: '', dayContractSymbol: '', tp: '', sl: '', quantity: '', quantityMode: 'quantity', investmentAmount: '', result: 'Pending', exitPrice: '', exitQuantity: '', exitDate: indiaDate() });
+const emptyForm = () => ({ symbol: '', date: indiaDate(), entry: '', dayHigh: '', dayLow: '', dayClose: '', dayInstrument: '', dayContractSymbol: '', tp: '', sl: '', quantity: '', quantityMode: 'quantity', investmentAmount: '', result: 'Pending', exitPrice: '', exitQuantity: '', exitPercent: '100', exitDate: indiaDate() });
 const displayDate = value => new Intl.DateTimeFormat('en-IN', {
   timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'
 }).format(new Date(`${value}T12:00:00+05:30`));
@@ -17,29 +18,7 @@ const dateInIndia = value => value ? new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
 }).format(new Date(value)) : '';
 const xmlEscape = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
-const sheetPnl = entry => {
-  const fills = Array.isArray(entry.exitFills) ? entry.exitFills : [];
-  const fillPnl = fills.reduce((total, fill) => total + (Number(fill.price) - Number(entry.entry)) * Number(fill.quantity), 0);
-  const fillQuantity = fills.reduce((total, fill) => total + Number(fill.quantity), 0);
-  const remaining = entry.remainingQuantity === null || entry.remainingQuantity === undefined
-    ? Number.NaN
-    : Number(entry.remainingQuantity);
-  let price = null;
-  if (entry.result === 'Exit') price = Number(entry.averageExitPrice) || Number(entry.exitPrice);
-  else if (entry.result === 'TP Hit' || entry.result === 'Win') price = Number(entry.tp);
-  else if (entry.result === 'SL Hit' || entry.result === 'Loss') price = Number(entry.sl);
-  if (fills.length) {
-    const stillOpen = Number.isFinite(remaining) ? remaining : Math.max(0, Number(entry.quantity) - fillQuantity);
-    const remainingExit = entry.result === 'TP Hit' || entry.result === 'Win' ? Number(entry.tp)
-      : entry.result === 'SL Hit' || entry.result === 'Loss' ? Number(entry.sl) : 0;
-    return fillPnl + (remainingExit > 0 && stillOpen > 0 ? (remainingExit - Number(entry.entry)) * stillOpen : 0);
-  }
-  const buyPrice = Number(entry.entry);
-  const quantity = Number(entry.quantity);
-  return price !== null && Number.isFinite(price) && Number.isFinite(buyPrice) && buyPrice > 0 && Number.isInteger(quantity) && quantity > 0
-    ? (price - buyPrice) * quantity
-    : null;
-};
+const sheetPnl = calculateSheetRealizedPnl;
 const sheetUnrealizedPnl = (entry, quote) => {
   if (entry.result !== 'Pending') return null;
   const ltp = Number(quote?.price);
@@ -144,6 +123,8 @@ export default function SheetsPage() {
   const previewRoi = value => Number(form.entry) > 0 && Number(form.quantity) > 0
     ? value / (Number(form.entry) * Number(form.quantity)) * 100 : null;
   const previewPnl = sheetPnl({ ...form, entry: Number(form.entry), tp: Number(form.tp), sl: Number(form.sl), quantity: Number(form.quantity) });
+  const exitRemainingPreview = Math.max(0, Number(form.quantity) - (editingId ? (entries.find(entry => entry._id === editingId)?.exitFills || []).reduce((sum, fill) => sum + Number(fill.quantity), 0) : 0));
+  const exitQuantityPreview = form.result === 'Exit' && Number(form.exitPercent) > 0 ? Math.min(exitRemainingPreview, Math.max(1, Math.round(exitRemainingPreview * Number(form.exitPercent) / 100))) : 0;
 
   function updateForm(key, value) {
     setForm(current => {
@@ -218,9 +199,13 @@ export default function SheetsPage() {
     const exitedBefore = Array.isArray(editingEntry?.exitFills)
       ? editingEntry.exitFills.reduce((sum, fill) => sum + Number(fill.quantity), 0)
       : 0;
-    const exitQuantity = form.result === 'Exit' ? Number(form.exitQuantity) : null;
-    if (form.result === 'Exit' && (!Number.isInteger(exitQuantity) || exitQuantity < 1 || exitQuantity > Number(form.quantity) - exitedBefore)) {
-      setError(`Enter a partial exit quantity from 1 to ${Math.max(0, Number(form.quantity) - exitedBefore)} remaining shares.`);
+    const remainingQuantity = Math.max(0, Number(form.quantity) - exitedBefore);
+    const exitPercent = Number(form.exitPercent);
+    const exitQuantity = form.result === 'Exit' && Number.isFinite(exitPercent) && exitPercent > 0
+      ? Math.min(remainingQuantity, Math.max(1, Math.round(remainingQuantity * exitPercent / 100)))
+      : null;
+    if (form.result === 'Exit' && (!(exitPercent > 0 && exitPercent <= 100) || !Number.isInteger(exitQuantity) || exitQuantity < 1 || exitQuantity > remainingQuantity)) {
+      setError(`Choose an exit percentage from 0.1% to 100% of the ${remainingQuantity} remaining shares.`);
       return;
     }
     setSaving(true);
@@ -254,7 +239,7 @@ export default function SheetsPage() {
       setForm(emptyForm());
       setEditingId('');
       setDailyPriceMessage('');
-      setNotice(editingId ? 'Sheet entry updated.' : 'Stock added to Sheets.');
+      setNotice(editingId && form.result === 'Exit' ? `Exit recorded: ${exitQuantity} shares (${exitPercent.toFixed(1)}% of the remaining position).` : editingId ? 'Sheet entry updated.' : 'Stock added to Sheets.');
     } catch (saveError) {
       setError(saveError.message || 'Could not save this stock.');
     } finally {
@@ -266,7 +251,7 @@ export default function SheetsPage() {
     selectedSymbol.current = entry.symbol;
     setEditingId(entry._id);
     const exited = Array.isArray(entry.exitFills) ? entry.exitFills.reduce((sum, fill) => sum + Number(fill.quantity), 0) : 0;
-    setForm({ symbol: entry.symbol, date: entry.date, entry: entry.entry ? String(entry.entry) : '', dayHigh: entry.dayHigh ? String(entry.dayHigh) : '', dayLow: entry.dayLow ? String(entry.dayLow) : '', dayClose: entry.dayClose ? String(entry.dayClose) : '', dayInstrument: entry.dayInstrument || '', dayContractSymbol: entry.dayContractSymbol || '', tp: String(entry.tp), sl: String(entry.sl), quantity: entry.quantity ? String(entry.quantity) : '', quantityMode: entry.investmentAmount ? 'investment' : 'quantity', investmentAmount: entry.investmentAmount ? String(entry.investmentAmount) : '', result: entry.result || 'Pending', exitPrice: entry.averageExitPrice ? String(entry.averageExitPrice) : entry.exitPrice ? String(entry.exitPrice) : '', exitQuantity: exited > 0 ? '' : String(Math.max(0, Number(entry.quantity) - exited)), exitDate: entry.exitDate || indiaDate() });
+    setForm({ symbol: entry.symbol, date: entry.date, entry: entry.entry ? String(entry.entry) : '', dayHigh: entry.dayHigh ? String(entry.dayHigh) : '', dayLow: entry.dayLow ? String(entry.dayLow) : '', dayClose: entry.dayClose ? String(entry.dayClose) : '', dayInstrument: entry.dayInstrument || '', dayContractSymbol: entry.dayContractSymbol || '', tp: String(entry.tp), sl: String(entry.sl), quantity: entry.quantity ? String(entry.quantity) : '', quantityMode: entry.investmentAmount ? 'investment' : 'quantity', investmentAmount: entry.investmentAmount ? String(entry.investmentAmount) : '', result: entry.result || 'Pending', exitPrice: entry.averageExitPrice ? String(entry.averageExitPrice) : entry.exitPrice ? String(entry.exitPrice) : '', exitQuantity: exited > 0 ? '' : String(Math.max(0, Number(entry.quantity) - exited)), exitPercent: '100', exitDate: entry.exitDate || indiaDate() });
     fetchAvailableFutures(entry.symbol);
     setDailyPriceMessage('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -288,11 +273,26 @@ export default function SheetsPage() {
   const updateResult = useCallback(async (entry, result, automatic = false) => {
     if (result === entry.result) return;
     if (!automatic && !window.confirm(`Change ${entry.symbol} from ${entry.result} to ${result}?`)) return;
+    if (result === 'Exit') {
+      setUpdatingId(entry._id);
+      setError(''); setNotice('');
+      try {
+        const quote = await fetchFyersQuote(entry.symbol);
+        if (!(Number(quote?.price) > 0)) throw new Error(`Could not fetch a current price for ${entry.symbol}. The position is unchanged.`);
+        const exited = Array.isArray(entry.exitFills) ? entry.exitFills.reduce((sum, fill) => sum + Number(fill.quantity), 0) : 0;
+        const remaining = Math.max(0, Number(entry.quantity) - exited);
+        if (!remaining) throw new Error('There are no shares left to exit.');
+        editEntry(entry);
+        setForm(current => ({ ...current, result: 'Exit', exitPrice: String(quote.price), exitQuantity: String(remaining), exitPercent: '100', exitDate: indiaDate() }));
+        setNotice(`Current price ${money(quote.price)} loaded. Choose the percentage to exit, review the share count, then save.`);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch (exitError) { setError(exitError.message || 'Could not prepare this exit.'); }
+      finally { setUpdatingId(''); }
+      return;
+    }
     setUpdatingId(entry._id);
     setError(''); setNotice('');
     try {
-      const exitQuote = result === 'Exit' ? await fetchFyersQuote(entry.symbol) : null;
-      if (result === 'Exit' && !(Number(exitQuote?.price) > 0)) throw new Error(`Could not fetch a current price for ${entry.symbol}. The trade is still pending.`);
       const saved = await api(`/sheets/${entry._id}`, {
         method: 'PUT',
         body: JSON.stringify({
@@ -309,18 +309,11 @@ export default function SheetsPage() {
           quantity: Number(entry.quantity),
           investmentAmount: entry.investmentAmount ?? null,
           result,
-          exitPrice: result === 'Exit' ? Number(exitQuote.price) : null,
-          exitFill: result === 'Exit' ? {
-            quantity: Number(entry.remainingQuantity) > 0
-              ? Number(entry.remainingQuantity)
-              : Number(entry.quantity) - (Array.isArray(entry.exitFills) ? entry.exitFills.reduce((sum, fill) => sum + Number(fill.quantity), 0) : 0),
-            price: Number(exitQuote.price),
-            date: indiaDate()
-          } : null
+          exitPrice: null,
+          exitFill: null
         })
       });
       setEntries(current => current.map(value => value._id === entry._id ? { ...value, ...saved.entry } : value));
-      if (result === 'Exit') setNotice(`${entry.symbol} exited at ${money(exitQuote.price)}. TP and SL remain saved.`);
     } catch (updateError) {
       setError(updateError.message || 'Could not update the result.');
     } finally {
@@ -424,7 +417,7 @@ export default function SheetsPage() {
         <label>Stop loss (SL)<input type="number" required min="0.01" step="any" value={form.sl} onChange={event => updateForm('sl', event.target.value)} placeholder="0.00"/></label>
         <InvestmentQuantityInput quantity={form.quantity} investmentAmount={form.investmentAmount} quantityMode={form.quantityMode} price={form.entry} onChange={patch => setForm(current => ({ ...current, ...patch }))} quantityLabel="Share quantity · F&O lot auto-fills" showNextShareTip/>
         <label>Result<select value={form.result} onChange={event => updateForm('result', event.target.value)}><option>Pending</option><option>TP Hit</option><option>SL Hit</option>{form.result === 'Exit' && <option>Exit</option>}{['Win','Loss','No Trade'].includes(form.result) && <option>{form.result}</option>}</select></label>
-        {form.result === 'Exit' && <label>Exit quantity · shares<input type="number" required min="1" step="1" value={form.exitQuantity} onChange={event => updateForm('exitQuantity', event.target.value)} placeholder="Partial or complete"/></label>}
+        {form.result === 'Exit' && <><label>Exit percentage of remaining shares<input type="number" required min="0.1" max="100" step="0.1" value={form.exitPercent} onChange={event => updateForm('exitPercent', event.target.value)} placeholder="100"/></label><div className="sheets-exit-quantity-preview" aria-live="polite"><b>This exit will sell {exitQuantityPreview} of {exitRemainingPreview} remaining shares</b><small>At {form.exitPrice ? money(Number(form.exitPrice)) : 'the current market price'} each. Any shares left stay Pending. TP Hit and SL Hit close all remaining shares.</small></div></>}
         {form.result === 'Exit' && <label>Exit price<input type="number" required min="0.01" step="any" value={form.exitPrice} onChange={event => updateForm('exitPrice', event.target.value)} placeholder="Captured LTP"/></label>}
         {form.result === 'Exit' && <label>Exit date<input type="date" required value={form.exitDate} onChange={event => updateForm('exitDate', event.target.value)}/></label>}
       </div>

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   calculateDailyPerformance,
+  calculateRecordedStockPnl,
+  calculateSheetRealizedPnl,
   shiftCalendarMonth,
   summarizeMonth,
   summarizeWeek,
@@ -143,4 +145,28 @@ test('month and week navigation preserve local date keys', () => {
   assert.equal(shiftCalendarMonth('2026-01', -1), '2025-12');
   assert.equal(shiftCalendarMonth('2026-12', 1), '2027-01');
   assert.equal(weekStartForDate('2026-11-21'), '2026-11-16');
+});
+
+test('Sheet realized P&L uses actual partial exit fills and the remaining TP/SL quantity', () => {
+  const completed = {
+    result: 'TP Hit', entry: 100, quantity: 10, tp: 110, remainingQuantity: 0,
+    exitFills: [{ quantity: 4, price: 107 }, { quantity: 6, price: 110 }]
+  };
+  assert.equal(calculateSheetRealizedPnl(completed), 88);
+  assert.equal(calculateSheetRealizedPnl({
+    result: 'Pending', entry: 100, quantity: 10, remainingQuantity: 6,
+    exitFills: [{ quantity: 4, price: 107 }]
+  }), 28);
+});
+
+test('Pending Watchlist partial exits contribute only their recorded realized P&L', () => {
+  const stock = {
+    outcome: 'Pending', actualEntry: 100, actualQuantity: 10, actualDirection: 'Buy', actualCharges: 3,
+    actualExitFills: [{ quantity: 4, price: 107 }, { quantity: 2, price: 97 }]
+  };
+  assert.equal(calculateRecordedStockPnl(stock), 19);
+  const day = calculateDailyPerformance('2026-11-12', { today, plannedStocks: [{ symbol: 'PARTIAL', ...stock }] });
+  assert.equal(day.netPnl, 19);
+  assert.equal(day.wins, 1);
+  assert.equal(day.result, 'green');
 });

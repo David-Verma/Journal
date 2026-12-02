@@ -493,6 +493,7 @@ router.get('/option-history', async (req, res, next) => {
     const date = String(req.query.date || '').trim();
     const time = String(req.query.time || '').trim();
     const expiry = String(req.query.expiry || '').trim();
+    const closingMode = req.query.mode === 'close';
     if (!/^NSE:[A-Z0-9&_.-]+(?:CE|PE)$/.test(symbol)) return res.status(400).json({ error: 'Select a valid FYERS option contract before looking up its historical premium.' });
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) return res.status(400).json({ error: 'Choose a valid trading date and entry time.' });
     const target = new Date(`${date}T${time}:00+05:30`);
@@ -516,8 +517,10 @@ router.get('/option-history', async (req, res, next) => {
     url.searchParams.set('symbol', symbol);
     url.searchParams.set('resolution', '1');
     url.searchParams.set('date_format', expiredContract ? '1' : '0');
-    url.searchParams.set('range_from', expiredContract ? date : String(targetEpoch - 240));
-    url.searchParams.set('range_to', expiredContract ? date : String(targetEpoch + 60));
+    const sessionOpen = Math.floor(new Date(`${date}T09:14:00+05:30`).valueOf() / 1000);
+    const sessionClose = Math.floor(new Date(`${date}T15:31:00+05:30`).valueOf() / 1000);
+    url.searchParams.set('range_from', expiredContract ? date : String(closingMode ? sessionOpen : targetEpoch - 240));
+    url.searchParams.set('range_to', expiredContract ? date : String(closingMode ? sessionClose : targetEpoch + 60));
     let response;
     let body;
     try {
@@ -538,16 +541,19 @@ router.get('/option-history', async (req, res, next) => {
     const completedMinute = candles
       .filter(item => Array.isArray(item) && Number(item[0]) + 60 <= targetEpoch)
       .sort((a, b) => Number(b[0]) - Number(a[0]))[0];
-    const candle = exactMinute || completedMinute;
-    const price = exactMinute ? Number(candle?.[1]) : Number(candle?.[4]);
-    const priceTimestamp = exactMinute ? Number(candle?.[0]) : Number(candle?.[0]) + 60;
-    if (!candle || !Number.isFinite(price) || targetEpoch - priceTimestamp > 180) {
+    const lastSessionCandle = closingMode ? candles
+      .filter(item => Array.isArray(item) && Number(item[0]) >= sessionOpen && Number(item[0]) < sessionClose)
+      .sort((a, b) => Number(b[0]) - Number(a[0]))[0] : null;
+    const candle = closingMode ? lastSessionCandle : exactMinute || completedMinute;
+    const price = closingMode ? Number(candle?.[4]) : exactMinute ? Number(candle?.[1]) : Number(candle?.[4]);
+    const priceTimestamp = exactMinute && !closingMode ? Number(candle?.[0]) : Number(candle?.[0]) + 60;
+    if (!candle || !Number.isFinite(price) || (!closingMode && targetEpoch - priceTimestamp > 180)) {
       return res.status(404).json({ error: 'No one-minute premium candle was available near that time. This contract may be expired or have no trade at that minute; enter the premium manually.' });
     }
     const candleDate = new Date(priceTimestamp * 1000);
     const candleTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(candleDate);
     res.set('Cache-Control', 'private, max-age=60');
-    res.json({ symbol, date, requestedTime: time, candleTime, priceBasis: exactMinute ? 'minute open' : 'previous minute close', resolution: '1 minute', source: expiredContract ? 'expired F&O candles' : 'active-contract candles', price, open: Number(candle[1]), high: Number(candle[2]), low: Number(candle[3]), close: Number(candle[4]), volume: Number(candle[5]) || 0, asOf: new Date().toISOString() });
+    res.json({ symbol, date, requestedTime: time, candleTime, priceBasis: closingMode ? 'latest session candle close' : exactMinute ? 'minute open' : 'previous minute close', resolution: '1 minute', source: expiredContract ? 'expired F&O candles' : 'active-contract candles', price, open: Number(candle[1]), high: Number(candle[2]), low: Number(candle[3]), close: Number(candle[4]), volume: Number(candle[5]) || 0, asOf: new Date().toISOString() });
   } catch (error) { next(error); }
 });
 

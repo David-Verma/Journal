@@ -352,7 +352,13 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
             actualDirection: actualTrade.actualDirection,
             actualCharges: Number(actualTrade.actualCharges || 0),
             actualEntryTime: actualTrade.actualEntryTime,
-            actualExitTime: actualTrade.actualExitTime
+            actualExitTime: actualTrade.actualExitTime,
+            actualExitFill: actualTrade.partialExitQuantity && actualTrade.partialExitPrice ? {
+              quantity: Number(actualTrade.partialExitQuantity),
+              price: Number(actualTrade.partialExitPrice),
+              date: actualTrade.partialExitDate || actualTrade.item?.date || actualTrade.item?.tradingDate || indiaDate(),
+              time: actualTrade.partialExitTime || indiaTime()
+            } : null
           } : {})
         })
       });
@@ -369,6 +375,7 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
   }
 
   function requestOutcome(item, outcome) {
+    if (outcome === (item.outcome || 'Pending')) return;
     if (['Pending', 'Traded', 'No Trade'].includes(outcome)) {
       setOutcomeEntry(null);
       saveOutcome(item, outcome);
@@ -379,12 +386,30 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
       item,
       outcome,
       actualEntry: item.actualEntry ?? item.entry ?? todayQuotes[String(item.symbol || '').toUpperCase()]?.price ?? '',
-      actualExit: item.actualExit ?? '',
+      actualExit: item.outcome === 'Pending' ? '' : item.actualExit ?? '',
       actualQuantity: item.actualQuantity ?? '',
       actualDirection: item.actualDirection || 'Buy',
       actualCharges: item.actualCharges ?? '0',
       actualEntryTime: item.actualEntryTime || item.entryTime || indiaTime(),
-      actualExitTime: item.actualExitTime || indiaTime()
+      actualExitTime: item.actualExitTime || indiaTime(),
+      partialExitQuantity: '', partialExitPrice: '', partialExitDate: workspace?.tradingDate || indiaDate(), partialExitTime: indiaTime()
+    });
+  }
+
+  function editPendingTrade(item) {
+    setError('');
+    const resultItem = { ...item, watchlistId: item.watchlistId || workspace?._id };
+    setOutcomeEntry({
+      item: resultItem,
+      outcome: 'Pending',
+      actualEntry: item.actualEntry ?? item.entry ?? todayQuotes[String(item.symbol || '').toUpperCase()]?.price ?? '',
+      actualExit: '',
+      actualQuantity: item.actualQuantity ?? item.quantity ?? '',
+      actualDirection: item.actualDirection || 'Buy',
+      actualCharges: item.actualCharges ?? '0',
+      actualEntryTime: item.actualEntryTime || item.entryTime || indiaTime(),
+      actualExitTime: item.actualExitTime || indiaTime(),
+      partialExitQuantity: '', partialExitPrice: '', partialExitDate: workspace?.tradingDate || indiaDate(), partialExitTime: indiaTime()
     });
   }
 
@@ -628,8 +653,8 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
           <div><div className="eyebrow">{workspace.tradingType} · {workspace.day}</div><h1>{workspaceName}</h1><div className="watchlist-workspace-dates"><span><CalendarDays size={14}/><b>Traded on</b> {displayDate(workspace.tradingDate, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span><span><Clock3 size={14}/><b>Created on</b> {displayCreatedDate(workspace.createdAt)}</span></div>{workspace.description && <span>{workspace.description}</span>}</div>
           <div className="watchlist-workspace-total"><strong>{items.length}</strong><span>STOCKS</span></div>
         </div>
-        {isTodayWorkspace && <section className="panel daily-result-lock"><div><b>Today's stocks — result entry only</b><p>This list was prepared earlier. You cannot add, edit or remove stocks today. Set Pending or Traded, then record Win, Loss or No Trade before the day ends.</p></div><span className="pill locked-pill">LOCKED FOR EDITING</span></section>}
-        {isPastWorkspace && <section className="panel daily-result-lock"><div><b>Historical watchlist — read only</b><p>This date has passed. Its stocks and recorded results are preserved and cannot be changed.</p></div><span className="pill locked-pill">READ ONLY</span></section>}
+        {isTodayWorkspace && <section className="panel daily-result-lock"><div><b>Today's watchlist</b><p>Pending trades can be edited and partially exited. Mark Traded, Win, Loss or No Trade when you are done.</p></div><span className="pill">RESULTS OPEN</span></section>}
+        {isPastWorkspace && <section className="panel daily-result-lock"><div><b>Past watchlist</b><p>Pending trades remain editable until you choose a final result. Final results stay locked.</p></div><span className="pill">PENDING OPEN</span></section>}
         {(sessionOptionMatches.length > 0 || optionLoading) && <section className="panel session-option-matches"><div className="panel-head"><div><h3>Matching option trades</h3><p>Same stock and trading date. Stock and option figures are shown separately.</p></div><span className="pill">{optionLoading ? 'Checking…' : `${sessionOptionMatches.length} match${sessionOptionMatches.length === 1 ? '' : 'es'}`}</span></div>{optionLinkNotice && <p className="session-option-notice" role="status">{optionLinkNotice}</p>}{sessionOptionMatches.map(({ stock, option }) => {
           const stockPnl = calculateRecordedStockPnl(stock);
           const stockQty = Number(stock.actualQuantity) || Number(stock.quantity) || 0;
@@ -658,15 +683,16 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
         </section>}
         {isTodayWorkspace && <section className="panel daily-results-list"><div className="panel-head"><div><h3>Set today's result</h3><p>{items.length} planned stocks · update status today; past dates are locked</p></div></div>{items.length ? items.map(item => {
           const resultItem = { ...item, watchlistId: workspace._id };
+          const partialPnl = item.actualExitFills?.length ? calculateRecordedStockPnl(item) : null;
           return <React.Fragment key={item._id}>
-            <div className="daily-result-row"><div><b>{item.symbol}</b><small>{item.stockName || workspace.name} · {workspace.tradingType}</small>{!['Win','Loss','No Trade'].includes(item.outcome)&&<LivePrice compact quote={todayQuotes[String(item.symbol||'').toUpperCase()]}/>}</div><div className="result-actions">{['Pending','Traded','Win','Loss','No Trade'].map(outcome => <button key={outcome} type="button" disabled={outcomeSaving} className={`result-btn ${outcome.toLowerCase().replaceAll(' ','-')} ${(item.outcome||'Pending')===outcome?'selected':''}`} onClick={() => requestOutcome(resultItem, outcome)}>{outcome}</button>)}</div></div>
+            <div className="daily-result-row"><div><b>{item.symbol}</b><small>{item.stockName || workspace.name} · {workspace.tradingType}</small>{item.actualExitFills?.length > 0 && <small>Exited {item.actualQuantity - item.actualRemainingQuantity} of {item.actualQuantity} shares · average {formatRupees(item.actualAverageExitPrice)} · realized {partialPnl === null ? '—' : formatRupees(partialPnl)}</small>}{!['Win','Loss','No Trade'].includes(item.outcome)&&<LivePrice compact quote={todayQuotes[String(item.symbol||'').toUpperCase()]}/>}</div><div className="result-actions">{['Pending','Traded','Win','Loss','No Trade'].map(outcome => <button key={outcome} type="button" disabled={outcomeSaving} className={`result-btn ${outcome.toLowerCase().replaceAll(' ','-')} ${(item.outcome||'Pending')===outcome?'selected':''}`} onClick={() => requestOutcome(resultItem, outcome)}>{outcome}</button>)}{(item.outcome || 'Pending') === 'Pending' && <button type="button" className="btn subtle" disabled={outcomeSaving} onClick={() => editPendingTrade(resultItem)}>Edit trade / partial exit</button>}</div></div>
             {outcomeEntry?.item._id === item._id && <OutcomeEntryForm entry={outcomeEntry} saving={outcomeSaving} onChange={updateOutcomeEntry} onCancel={() => setOutcomeEntry(null)} onSubmit={submitOutcomeEntry}/>}
           </React.Fragment>;
         }) : <p className="muted">No stocks were planned for this date.</p>}</section>}
-        {isPastWorkspace && <section className="panel daily-results-list"><div className="panel-head"><div><h3>Session results</h3><p>Historical results are locked.</p></div></div><div className="session-results-summary"><div><small>Stocks</small><b>{items.length}</b></div><div><small>Total shares</small><b>{recordedShares.toLocaleString('en-IN')}</b></div><div><small>Net realized P&amp;L</small><b className={recordedNetPnl > 0 ? 'positive' : recordedNetPnl < 0 ? 'negative' : 'neutral'}>{recordedPnlItems.length ? formatRupees(recordedNetPnl) : '—'}</b></div><div className="session-result-counts"><span className="positive">{resultCounts.wins} wins</span><span className="negative">{resultCounts.losses} losses</span><span className="neutral">{resultCounts.noTrades} no trade</span><span>{resultCounts.traded} traded</span><span>{resultCounts.pending} pending</span></div></div>{items.map(item => {
+        {isPastWorkspace && <section className="panel daily-results-list"><div className="panel-head"><div><h3>Session results</h3><p>Pending records can still be edited; final results are read only.</p></div></div><div className="session-results-summary"><div><small>Stocks</small><b>{items.length}</b></div><div><small>Total shares</small><b>{recordedShares.toLocaleString('en-IN')}</b></div><div><small>Net realized P&amp;L</small><b className={recordedNetPnl > 0 ? 'positive' : recordedNetPnl < 0 ? 'negative' : 'neutral'}>{recordedPnlItems.length ? formatRupees(recordedNetPnl) : '—'}</b></div><div className="session-result-counts"><span className="positive">{resultCounts.wins} wins</span><span className="negative">{resultCounts.losses} losses</span><span className="neutral">{resultCounts.noTrades} no trade</span><span>{resultCounts.traded} traded</span><span>{resultCounts.pending} pending</span></div></div>{items.map(item => {
           const pnl = calculateRecordedStockPnl(item);
           const quantity = Number(item.actualQuantity) || Number(item.quantity) || 0;
-          return <div className="daily-result-row session-result-row" key={item._id}><div><b>{item.symbol}</b><small>{item.stockName || workspace.name}{quantity ? ` · ${quantity.toLocaleString('en-IN')} shares` : ''}{item.actualEntryTime && item.actualExitTime ? ` · ${item.actualEntryTime}–${item.actualExitTime}` : ''}</small>{item.actualEntry && item.actualExit && <small>Entry {formatRupees(Number(item.actualEntry))} → Exit {formatRupees(Number(item.actualExit))}</small>}</div><div className="session-result-value"><span className={`result-badge ${(item.outcome||'Pending').toLowerCase().replaceAll(' ','-')}`}>{item.outcome || 'Pending'}</span>{pnl !== null && <b className={pnl > 0 ? 'positive' : pnl < 0 ? 'negative' : 'neutral'}>{formatRupees(pnl)}</b>}</div></div>;
+          return <React.Fragment key={item._id}><div className="daily-result-row session-result-row"><div><b>{item.symbol}</b><small>{item.stockName || workspace.name}{quantity ? ` \u00b7 ${quantity.toLocaleString('en-IN')} shares` : ''}{item.actualEntryTime && item.actualExitTime ? ` \u00b7 ${item.actualEntryTime}\u2013${item.actualExitTime}` : ''}</small>{item.actualEntry && item.actualExit && <small>Entry {formatRupees(Number(item.actualEntry))} &rarr; Exit {formatRupees(Number(item.actualExit))}</small>}</div><div className="session-result-value"><span className={`result-badge ${(item.outcome||'Pending').toLowerCase().replaceAll(' ','-')}`}>{item.outcome || 'Pending'}</span>{pnl !== null && <b className={pnl > 0 ? 'positive' : pnl < 0 ? 'negative' : 'neutral'}>{formatRupees(pnl)}</b>}{item.outcome === 'Pending' && <div className="result-actions compact"><button type="button" className="btn subtle" onClick={() => editPendingTrade(item)}>Edit pending trade</button>{['Traded','Win','Loss','No Trade'].map(outcome => <button key={outcome} type="button" className={`result-btn ${outcome.toLowerCase().replaceAll(' ','-')}`} disabled={outcomeSaving} onClick={() => requestOutcome({ ...item, watchlistId: workspace._id }, outcome)}>{outcome}</button>)}</div>}</div></div>{outcomeEntry?.item._id === item._id && <OutcomeEntryForm entry={outcomeEntry} saving={outcomeSaving} onChange={updateOutcomeEntry} onCancel={() => setOutcomeEntry(null)} onSubmit={submitOutcomeEntry}/>}</React.Fragment>;
         })}</section>}
         {!isTodayWorkspace && !isPastWorkspace && <><div className="stock-list-heading"><div><h2>Stocks in this workspace</h2><span>{items.length} stocks · duplicate symbols are prevented within this watchlist</span></div><label className="stock-search"><Search size={15}/><input placeholder="Filter this watchlist" onChange={event => setFilters(current => ({ ...current, workspaceSearch: event.target.value }))} /></label></div>
         {items.length ? <div className="stock-workspace-list">{items.filter(item => !filters.workspaceSearch || `${item.symbol} ${item.stockName}`.toLowerCase().includes(filters.workspaceSearch.toLowerCase())).map(item => (

@@ -153,6 +153,7 @@ export default function OptionsPage() {
   const [chainAsOf, setChainAsOf] = useState('');
   const [historyPriceLoading, setHistoryPriceLoading] = useState(false);
   const chainRequest = React.useRef(0);
+  const historyRequest = React.useRef(0);
   const targetRequest = React.useRef({ target: 0, stopLoss: 0 });
   const lastUnderlyingPrice = React.useRef({ symbol: '', price: 0 });
   const scannedSavedEntries = React.useRef(new Set());
@@ -244,20 +245,30 @@ export default function OptionsPage() {
     } finally { if (requestId === chainRequest.current) setChainLoading(false); }
   }
 
-  async function fetchHistoricalPremium() {
-    if (!form.contractSymbol || !form.date || !form.entryTime) {
+  async function fetchHistoricalPremium(options = {}) {
+    const contractSymbol = options?.contractSymbol || form.contractSymbol;
+    const date = options?.date || form.date;
+    const expiry = options?.expiry ?? form.expiry;
+    const time = options?.time || form.entryTime || '15:25';
+    const closing = options === true || options?.closing === true;
+    if (!contractSymbol || !date || !time) {
       setError('Choose an option contract, trading date, and entry time first.');
       return;
     }
+    const requestId = ++historyRequest.current;
     setHistoryPriceLoading(true); setError(''); setNotice('');
     try {
-    const query = new URLSearchParams({ symbol: form.contractSymbol, date: form.date, time: form.entryTime, expiry: form.expiry });
+    const query = new URLSearchParams({ symbol: contractSymbol, date, time, expiry });
+      if (closing) query.set('mode', 'close');
       const result = await api(`/fyers/option-history?${query.toString()}`);
-      update('entry', String(result.price));
-      setNotice(`Loaded the ${result.candleTime} IST one-minute ${result.priceBasis} (${money(result.price)}). You can edit the premium before saving.`);
+      if (requestId !== historyRequest.current) return;
+      setForm(current => current.contractSymbol === contractSymbol && current.date === date
+        ? { ...current, entry: String(result.price), ...(result.candleTime ? { entryTime: result.candleTime } : {}) }
+        : current);
+      setNotice(`Loaded the ${result.candleTime} IST ${result.priceBasis} (${money(result.price)}). You can edit the premium before saving.`);
     } catch (historyError) {
-      setError(historyError instanceof Error ? historyError.message : 'Could not load the historical option premium. Enter it manually.');
-    } finally { setHistoryPriceLoading(false); }
+      if (requestId === historyRequest.current) setError(historyError instanceof Error ? historyError.message : 'Could not load the historical option premium. Enter it manually.');
+    } finally { if (requestId === historyRequest.current) setHistoryPriceLoading(false); }
   }
 
   async function estimateMargin() {
@@ -632,16 +643,21 @@ export default function OptionsPage() {
     setTargetWatchStatus(current => ({ ...current, [premiumField]: '' }));
   }
   function chooseOption(contract) {
+    historyRequest.current += 1;
     setMarginEstimate(null); setMarginError('');
     if (!contract) { setForm(current => ({ ...current, contractSymbol: '', strike: '', entry: '', lotSize: '', marginRequired: '', availableMargin: '' })); return; }
     setTargetPremiumTimes({ target: '', stopLoss: '' });
     setTargetWatchStatus({ target: '', stopLoss: '' });
-    const quoteEntry = form.date === indiaDate() ? (form.action === 'Buy' ? (contract.ask || contract.ltp) : (contract.bid || contract.ltp)) : 0;
+    const closedSession = form.date < indiaDate() || (form.date === indiaDate() && indiaTime() >= '15:30');
+    const entryTime = closedSession ? '15:25' : form.entryTime;
+    const quoteEntry = form.date === indiaDate() && !closedSession ? (form.action === 'Buy' ? (contract.ask || contract.ltp) : (contract.bid || contract.ltp)) : 0;
     const spot = underlyingPrice || chain?.underlyingQuote || 0;
     const premium = quoteEntry || contract.ltp;
     const targetEstimate = isLiveSession ? estimatedOptionPremium(form.underlyingTarget, spot, premium, contract.greeks) : null;
     const stopEstimate = isLiveSession ? estimatedOptionPremium(form.underlyingStopLoss, spot, premium, contract.greeks) : null;
-    setForm(current => ({ ...current, contractSymbol: contract.symbol, entryGreeks: contract.greeks || null, optionType: contract.optionType, strike: String(contract.strike), entry: quoteEntry ? String(quoteEntry) : '', target: targetEstimate !== null ? String(targetEstimate) : current.target, stopLoss: stopEstimate !== null ? String(stopEstimate) : current.stopLoss, targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '', lotSize: contract.lotSize ? String(contract.lotSize) : current.lotSize, expiry: chain?.selectedExpiry?.date || current.expiry, expiryTimestamp: chain?.selectedExpiry?.timestamp || current.expiryTimestamp, marginRequired: '', availableMargin: '' }));
+    const expiry = chain?.selectedExpiry?.date || form.expiry;
+    setForm(current => ({ ...current, contractSymbol: contract.symbol, entryGreeks: contract.greeks || null, optionType: contract.optionType, strike: String(contract.strike), entryTime, entry: quoteEntry ? String(quoteEntry) : '', target: targetEstimate !== null ? String(targetEstimate) : current.target, stopLoss: stopEstimate !== null ? String(stopEstimate) : current.stopLoss, targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '', lotSize: contract.lotSize ? String(contract.lotSize) : current.lotSize, expiry, expiryTimestamp: chain?.selectedExpiry?.timestamp || current.expiryTimestamp, marginRequired: '', availableMargin: '' }));
+    if (closedSession) fetchHistoricalPremium({ closing: true, contractSymbol: contract.symbol, date: form.date, time: entryTime, expiry });
   }
   function updateAction(action) {
     setMarginEstimate(null); setMarginError('');
@@ -791,7 +807,7 @@ export default function OptionsPage() {
       <div className="options-fields">
         <div className="options-section-label"><span>01</span><div><b>Session &amp; instrument</b><small>Choose what you traded and when.</small></div></div>
         <label className="option-symbol-field">Stock / underlying<StockAutocomplete required maxLength="30" value={form.symbol} onChange={event => { chainRequest.current += 1; setChain(null); setChainError(''); setChainAsOf(''); setForm(current => ({ ...current, symbol: event.target.value.toUpperCase(), stockName: '', contractSymbol: '', strike: '', expiry: '', expiryTimestamp: '', entry: '', target: '', stopLoss: '', underlyingTarget: '', underlyingStopLoss: '', targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '', lotSize: '' })); }} onSelect={stock => { chainRequest.current += 1; setChain(null); setTargetPremiumTimes({ target: '', stopLoss: '' }); setTargetWatchStatus({ target: '', stopLoss: '' }); setForm(current => ({ ...current, symbol: stock.symbol, stockName: stock.name, contractSymbol: '', strike: '', expiry: '', expiryTimestamp: '', entry: '', target: '', stopLoss: '', underlyingTarget: '', underlyingStopLoss: '', targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '', lotSize: stock.lotSize ? String(stock.lotSize) : '' })); loadOptionChain(stock.symbol); }} placeholder="Search stock or index" autoComplete="off"/></label>
-         <label className="option-trading-date">Entry date<TradingDateField value={form.date} holidays={holidayDates} onChange={date => { setError(''); setTargetPremiumTimes({ target: '', stopLoss: '' }); setTargetWatchStatus({ target: '', stopLoss: '' }); setForm(current => ({ ...current, date, entry: '', target: '', stopLoss: '', targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '', exitDate: '', exitTime: '' })); }}/><small className="options-field-hint">Choose a highlighted NSE session. Holiday dates are unavailable.</small></label>
+         <label className="option-trading-date">Entry date<TradingDateField value={form.date} holidays={holidayDates} onChange={date => { const closing = date < indiaDate() || (date === indiaDate() && indiaTime() >= '15:30'); const entryTime = closing ? '15:25' : indiaTime(); setError(''); setTargetPremiumTimes({ target: '', stopLoss: '' }); setTargetWatchStatus({ target: '', stopLoss: '' }); setForm(current => ({ ...current, date, entryTime, entry: '', target: '', stopLoss: '', targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '', exitDate: '', exitTime: '' })); if (closing && form.contractSymbol) fetchHistoricalPremium({ closing: true, date, time: entryTime }); }}/><small className="options-field-hint">Choose a highlighted NSE session. Holiday dates are unavailable.</small></label>
         <label>Entry time · IST<TradingTimeField value={form.entryTime} onChange={value => update('entryTime', value)}/>{isOutsideMarketHours(form.entryTime) && <small className="option-market-note">Entry premium lookup needs 09:15–15:29. TP/SL checks continue on later sessions.</small>}</label>
         <label>Position<select value={form.action} onChange={event => updateAction(event.target.value)}><option>Buy</option><option>Sell</option></select></label>
         <div className="options-section-label"><span>02</span><div><b>Option contract</b><small>Set the expiry, side, and strike.</small></div></div>
@@ -822,7 +838,7 @@ export default function OptionsPage() {
         </section>
         <label>Buy / sell lots<input type="number" min="1" step="1" required value={form.lots} onChange={event => update('lots', event.target.value)}/></label>
         <label>Lot size · editable<input type="number" min="1" step="1" required value={form.lotSize} onChange={event => update('lotSize', event.target.value)} placeholder="Filled from contract data"/></label>
-        <label className="option-entry-field">Entry premium · editable<input type="number" min="0.01" step="any" required value={form.entry} onChange={event => update('entry', event.target.value)} placeholder={form.date === indiaDate() ? (form.action === 'Buy' ? 'Ask premium' : 'Bid premium') : 'Fetch from selected date & time'}/>{form.date === indiaDate() && currentOptionQuote && <LivePrice compact quote={currentOptionQuote}/>}<button type="button" className={`option-fetch-premium${isWeekend(form.date) ? ' market-closed' : ''}`} disabled={historyPriceLoading || !form.contractSymbol || !form.entryTime || isWeekend(form.date)} onClick={fetchHistoricalPremium}>{historyPriceLoading ? <><RefreshCw size={13} className="spin"/> Looking up candle…</> : isWeekend(form.date) ? <>Market closed · no candle</> : <><CalendarDays size={13}/> Fetch premium at {form.entryTime || 'entry time'} IST</>}</button></label>
+        <label className="option-entry-field">Entry premium · editable<input type="number" min="0.01" step="any" required value={form.entry} onChange={event => update('entry', event.target.value)} placeholder={form.date === indiaDate() ? (form.action === 'Buy' ? 'Ask premium' : 'Bid premium') : 'Fetch from selected date & time'}/>{form.date === indiaDate() && currentOptionQuote && <LivePrice compact quote={currentOptionQuote}/>}<button type="button" className={`option-fetch-premium${isWeekend(form.date) ? ' market-closed' : ''}`} disabled={historyPriceLoading || !form.contractSymbol || !form.entryTime || isWeekend(form.date)} onClick={() => fetchHistoricalPremium({ closing: form.date < indiaDate() || (form.date === indiaDate() && indiaTime() >= '15:30') })}>{historyPriceLoading ? <><RefreshCw size={13} className="spin"/> Looking up candle…</> : isWeekend(form.date) ? <>Market closed · no candle</> : <><CalendarDays size={13}/> {form.date < indiaDate() || (form.date === indiaDate() && indiaTime() >= '15:30') ? 'Fetch latest closing premium' : `Fetch premium at ${form.entryTime || 'entry time'} IST`}</>}</button></label>
         <div className="options-section-label"><span>04</span><div><b>Exit &amp; result</b><small>Leave pending until the position is closed.</small></div></div>
         <label>Result<select value={form.result} onChange={event => updateResult(event.target.value)}><option>Pending</option><option>TP Hit</option><option>SL Hit</option><option>Win</option><option>Loss</option><option>No Trade</option></select></label>
         <label>Exit premium · needed for P&amp;L<input type="number" min="0" step="any" value={form.exit} onChange={event => update('exit', event.target.value)} placeholder={form.result === 'TP Hit' ? 'Optional if TP premium is blank' : form.result === 'SL Hit' ? 'Optional if SL premium is blank' : 'Set when closing'}/><small className="options-field-hint">TP and SL can be saved blank and edited later. P&amp;L appears once an exit premium is available.</small></label>

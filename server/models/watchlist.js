@@ -47,6 +47,14 @@ const watchlistItemSchema = new mongoose.Schema({
   outcome: { type: String, enum: ['Pending', 'Traded', 'Win', 'Loss', 'No Trade'], default: 'Pending' },
   actualEntry: { type: Number, min: 0 },
   actualExit: { type: Number, min: 0 },
+  actualAverageExitPrice: { type: Number, min: 0 },
+  actualRemainingQuantity: { type: Number, min: 0, validate: Number.isInteger },
+  actualExitFills: [{
+    quantity: { type: Number, required: true, min: 1, validate: Number.isInteger },
+    price: { type: Number, required: true, min: 0.01 },
+    date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
+    time: { type: String, default: '', validate: value => !value || /^([01]\d|2[0-3]):[0-5]\d$/.test(value) }
+  }],
   actualQuantity: { type: Number, min: 1 },
   actualDirection: { type: String, enum: ['Buy', 'Sell'] },
   actualCharges: { type: Number, min: 0, default: 0 },

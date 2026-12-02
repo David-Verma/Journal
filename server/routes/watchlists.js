@@ -357,17 +357,21 @@ router.put('/watchlists/:watchlistId/items/:itemId/outcome', async (req, res, ne
     const userId = userIdFor(req);
     const watchlist = await Watchlist.findOne({ _id: req.params.watchlistId, userId }).select('_id tradingDate');
     if (!watchlist) return res.status(404).json({ error: 'Watchlist not found.' });
-    if (watchlist.tradingDate !== todayInIndia()) {
-      return res.status(423).json({ error: 'Results can only be entered on the planned trading date. This list is locked.' });
-    }
     const outcome = String(req.body.outcome || '');
     if (!['Pending', 'Traded', 'Win', 'Loss', 'No Trade'].includes(outcome)) {
       return res.status(400).json({ error: 'Choose Pending, Traded, Win, Loss or No Trade.' });
     }
-    const update = {
-      $set: { outcome, outcomeUpdatedAt: new Date() }
-    };
-    if (outcome === 'Win' || outcome === 'Loss') {
+    const existingItem = await WatchlistItem.findOne({ _id: req.params.itemId, watchlistId: watchlist._id, userId });
+    if (!existingItem) return res.status(404).json({ error: 'Stock not found in this watchlist.' });
+    if (watchlist.tradingDate !== todayInIndia() && existingItem.outcome !== 'Pending') {
+      return res.status(423).json({ error: 'Only Pending watchlist stocks can still be edited. Final results remain locked.' });
+    }
+    if (Array.isArray(existingItem.actualExitFills) && existingItem.actualExitFills.length && ['Traded', 'No Trade'].includes(outcome)) {
+      return res.status(409).json({ error: 'This stock already has recorded exits. Keep it Pending or close the remaining shares as Win or Loss.' });
+    }
+    const update = { $set: { outcome, outcomeUpdatedAt: new Date() } };
+    const hasPendingTradeDetails = outcome === 'Pending' && Object.hasOwn(req.body, 'actualEntry');
+    if (outcome === 'Win' || outcome === 'Loss' || hasPendingTradeDetails) {
       const actualEntry = Number(req.body.actualEntry);
       const actualExit = Number(req.body.actualExit);
       const actualQuantity = Number(req.body.actualQuantity);
@@ -378,31 +382,66 @@ router.put('/watchlists/:watchlistId/items/:itemId/outcome', async (req, res, ne
       const actualEntryTime = String(req.body.actualEntryTime || '');
       const actualExitTime = String(req.body.actualExitTime || '');
       if (!Number.isFinite(actualEntry) || actualEntry <= 0
-        || !Number.isFinite(actualExit) || actualExit <= 0
+        || (outcome !== 'Pending' && (!Number.isFinite(actualExit) || actualExit <= 0))
         || !Number.isInteger(actualQuantity) || actualQuantity < 1
         || !Number.isFinite(actualCharges) || actualCharges < 0
         || !['Buy', 'Sell'].includes(actualDirection)
         || !/^([01]\d|2[0-3]):[0-5]\d$/.test(actualEntryTime)
-        || !/^([01]\d|2[0-3]):[0-5]\d$/.test(actualExitTime)) {
-        return res.status(400).json({ error: 'Enter valid entry and exit times, prices, quantity, charges and Buy/Sell direction.' });
+        || (outcome !== 'Pending' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(actualExitTime))) {
+        return res.status(400).json({ error: 'Enter a valid entry price and time, whole share quantity, charges, and Buy/Sell direction. Closed trades also need an exit price and time.' });
       }
-      const actualNetPnl = (actualDirection === 'Sell' ? actualEntry - actualExit : actualExit - actualEntry)
-        * actualQuantity - actualCharges;
-      if (actualNetPnl !== 0) update.$set.outcome = actualNetPnl > 0 ? 'Win' : 'Loss';
+      let fills = existingItem.outcome === 'Pending' && Array.isArray(existingItem.actualExitFills)
+        ? existingItem.actualExitFills.map(fill => ({ quantity: Number(fill.quantity), price: Number(fill.price), date: fill.date, time: fill.time || '' }))
+        : [];
+      let exitedQuantity = fills.reduce((sum, fill) => sum + fill.quantity, 0);
+      if (exitedQuantity > actualQuantity) return res.status(400).json({ error: 'Total shares cannot be lower than the shares already exited.' });
+      const partial = req.body.actualExitFill;
+      if (partial && typeof partial === 'object') {
+        const fill = { quantity: Number(partial.quantity), price: Number(partial.price), date: String(partial.date || watchlist.tradingDate), time: String(partial.time || '') };
+        if (!Number.isInteger(fill.quantity) || fill.quantity < 1 || fill.quantity > actualQuantity - exitedQuantity
+          || !(fill.price > 0) || !Number.isFinite(fill.price) || !isDate(fill.date)
+          || (fill.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(fill.time))) {
+          return res.status(400).json({ error: `Enter a valid partial exit within the ${Math.max(0, actualQuantity - exitedQuantity)} remaining shares.` });
+        }
+        fills.push(fill);
+        exitedQuantity += fill.quantity;
+      }
+      if (outcome !== 'Pending') {
+        if (exitedQuantity > actualQuantity) return res.status(400).json({ error: 'Saved exit fills exceed the total share quantity.' });
+        const remaining = actualQuantity - exitedQuantity;
+        if (remaining > 0) {
+          fills.push({ quantity: remaining, price: actualExit, date: watchlist.tradingDate, time: actualExitTime });
+          exitedQuantity += remaining;
+        }
+      }
+      const averageExit = exitedQuantity
+        ? fills.reduce((sum, fill) => sum + fill.quantity * fill.price, 0) / exitedQuantity
+        : null;
+      const gross = fills.reduce((sum, fill) => sum + (actualDirection === 'Sell' ? actualEntry - fill.price : fill.price - actualEntry) * fill.quantity, 0);
+      const actualNetPnl = gross - actualCharges;
+      const remaining = Math.max(0, actualQuantity - exitedQuantity);
+      if (outcome !== 'Pending' && actualNetPnl !== 0) update.$set.outcome = actualNetPnl > 0 ? 'Win' : 'Loss';
+      else if (outcome === 'Pending' && actualQuantity > 0 && remaining === 0 && actualNetPnl !== 0) update.$set.outcome = actualNetPnl > 0 ? 'Win' : 'Loss';
       update.$set = {
         ...update.$set,
         actualEntry,
-        actualExit,
+        actualExit: averageExit,
+        actualAverageExitPrice: averageExit,
+        actualRemainingQuantity: remaining,
+        actualExitFills: fills,
         actualQuantity,
         actualDirection,
         actualCharges,
         actualEntryTime,
-        actualExitTime
+        actualExitTime: fills.at(-1)?.time || actualExitTime
       };
     } else {
       update.$unset = {
         actualEntry: 1,
         actualExit: 1,
+        actualAverageExitPrice: 1,
+        actualRemainingQuantity: 1,
+        actualExitFills: 1,
         actualQuantity: 1,
         actualDirection: 1,
         actualCharges: 1,
