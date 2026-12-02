@@ -10,7 +10,7 @@ import './options.css';
 const indiaTime = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
 const isWeekend = date => date && [0, 6].includes(new Date(`${date}T12:00:00+05:30`).getUTCDay());
 const isOutsideMarketHours = time => Boolean(time && (time < '09:15' || time >= '15:30'));
-const emptyForm = () => ({ symbol: '', stockName: '', contractSymbol: '', entryGreeks: null, date: indiaDate(), entryTime: indiaTime(), action: 'Buy', optionType: 'CE', strike: '', expiry: '', expiryTimestamp: '', entry: '', target: '', stopLoss: '', underlyingTarget: '', underlyingStopLoss: '', enableTarget: false, enableStopLoss: false, targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '', lots: '1', lotSize: '', exit: '', exitDate: '', exitTime: '', result: 'Pending', charges: '', chargesSynced: false, marginRequired: '', availableMargin: '', partialExitQuantity: '', partialExitPrice: '', partialExitDate: indiaDate(), partialExitTime: indiaTime() });
+const emptyForm = () => ({ symbol: '', stockName: '', contractSymbol: '', entryGreeks: null, date: indiaDate(), entryTime: indiaTime(), action: 'Buy', optionType: 'CE', strike: '', expiry: '', expiryTimestamp: '', entry: '', target: '', stopLoss: '', underlyingTarget: '', underlyingStopLoss: '', enableTarget: false, enableStopLoss: false, targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '', lots: '1', lotSize: '', exit: '', exitDate: '', exitTime: '', result: 'Pending', charges: '', chargesSynced: false, marginRequired: '', availableMargin: '' });
 const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(Number(value) || 0);
 const quantityFor = item => (Number(item.lots) || 0) * (Number(item.lotSize) || 0);
 const investedFor = item => (Number(item.entry) || 0) * (Number(item.quantity) || quantityFor(item));
@@ -26,8 +26,7 @@ const estimatedOptionPremium = (underlyingLevel, underlyingPrice, optionPremium,
 };
 const pnlFor = item => {
   if (item.chargesSynced !== true) return null;
-  if ((item.exitFills || []).length) return (grossPnlFor(item) ?? 0) - (Number(item.charges) || 0);
-  if (!['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(item.result) && !(item.exitFills || []).length) return null;
+  if (!['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(item.result)) return null;
   const exit = Number(item.exit) || (item.result === 'TP Hit' ? Number(item.target) : item.result === 'SL Hit' ? Number(item.stopLoss) : 0);
   if (!(exit > 0)) return null;
   const quantity = Number(item.quantity) || quantityFor(item);
@@ -35,13 +34,6 @@ const pnlFor = item => {
   return gross - (Number(item.charges) || 0);
 };
 const grossPnlFor = item => {
-  if ((item.exitFills || []).length) {
-    const quantity = Number(item.quantity) || quantityFor(item);
-    const entry = Number(item.entry);
-    if (!(entry > 0 && quantity > 0)) return null;
-    return item.exitFills.reduce((sum, fill) => sum + (item.action === 'Sell'
-      ? entry - Number(fill.price) : Number(fill.price) - entry) * Number(fill.quantity), 0);
-  }
   if (!['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(item.result)) return null;
   const exit = Number(item.exit) || (item.result === 'TP Hit' ? Number(item.target) : item.result === 'SL Hit' ? Number(item.stopLoss) : 0);
   if (!(exit > 0)) return null;
@@ -57,7 +49,6 @@ const premiumCashFlowFor = item => {
     : { premiumReceived: null, buybackCost: null };
 };
 const buybackCostFor = item => {
-  if (item.action === 'Sell' && (item.exitFills || []).length) return item.exitFills.reduce((sum, fill) => sum + Number(fill.price) * Number(fill.quantity), 0);
   const exit = Number(item.exit) || (item.result === 'TP Hit' ? Number(item.target) : item.result === 'SL Hit' ? Number(item.stopLoss) : 0);
   const quantity = Number(item.quantity) || quantityFor(item);
   return item.action === 'Sell' && exit > 0 ? exit * quantity : null;
@@ -308,7 +299,7 @@ export default function OptionsPage() {
     }
     return [...groups.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([date, items]) => {
       const results = items.map(item => ({ item, pnl: pnlFor(item) }));
-      const executed = items.filter(item => ['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(item.result) || (item.exitFills || []).length > 0);
+      const executed = items.filter(item => ['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(item.result));
       const hasCompleteCharges = executed.every(item => item.chargesSynced === true);
       const buyPremium = executed.filter(item => item.action === 'Buy').reduce((sum, item) => sum + investedFor(item), 0);
       const sellPremium = executed.filter(item => item.action === 'Sell').reduce((sum, item) => sum + investedFor(item), 0);
@@ -368,12 +359,12 @@ export default function OptionsPage() {
       buyPremium: entries.filter(item => item.action === 'Buy' && item.result !== 'No Trade').reduce((sum, item) => sum + investedFor(item), 0),
       sellPremium: entries.filter(item => item.action === 'Sell' && item.result !== 'No Trade').reduce((sum, item) => sum + investedFor(item), 0),
       pnl: entries.reduce((sum, item) => sum + (pnlFor(item) || 0), 0),
-      unpricedCharges: entries.filter(item => (['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(item.result) || (item.exitFills || []).length > 0) && item.chargesSynced !== true).length,
+      unpricedCharges: entries.filter(item => ['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(item.result) && item.chargesSynced !== true).length,
       unrealized: liveMarks.reduce((sum, mark) => sum + mark.value, 0), markedCount: liveMarks.length, liveMarks
     };
   }, [entries, optionQuotes]);
   const todayEntries = entries.filter(item => item.date === indiaDate());
-  const todayExecuted = todayEntries.filter(item => ['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(item.result) || (item.exitFills || []).length > 0);
+  const todayExecuted = todayEntries.filter(item => ['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(item.result));
   const todayGross = todayExecuted.reduce((sum, item) => sum + (grossPnlFor(item) || 0), 0);
   const todayGrossKnown = todayExecuted.every(item => grossPnlFor(item) !== null);
   const todayChargesKnown = todayExecuted.every(item => item.chargesSynced === true);
@@ -681,8 +672,7 @@ export default function OptionsPage() {
     setChain(null);
     setTargetPremiumTimes({ target: item.targetHitDate ? `${item.targetHitDate} ${item.targetHitTime || ''}`.trim() : '', stopLoss: item.stopLossHitDate ? `${item.stopLossHitDate} ${item.stopLossHitTime || ''}`.trim() : '' });
     setTargetWatchStatus({ target: '', stopLoss: '' });
-    const exitedQuantity = (item.exitFills || []).reduce((sum, fill) => sum + Number(fill.quantity), 0);
-    setForm({ symbol: item.symbol, stockName: item.stockName || '', contractSymbol: item.contractSymbol || '', entryGreeks: item.entryGreeks || null, date: item.date, entryTime: item.entryTime || '', action: item.action, optionType: item.optionType, strike: String(item.strike), expiry: item.expiry || '', expiryTimestamp: item.expiryTimestamp || '', entry: String(item.entry), target: item.target ? String(item.target) : '', stopLoss: item.stopLoss ? String(item.stopLoss) : '', underlyingTarget: item.underlyingTarget ? String(item.underlyingTarget) : '', underlyingStopLoss: item.underlyingStopLoss ? String(item.underlyingStopLoss) : '', enableTarget: Number(item.underlyingTarget) > 0 || Number(item.target) > 0, enableStopLoss: Number(item.underlyingStopLoss) > 0 || Number(item.stopLoss) > 0, targetHitDate: item.targetHitDate || '', targetHitTime: item.targetHitTime || '', stopLossHitDate: item.stopLossHitDate || '', stopLossHitTime: item.stopLossHitTime || '', lots: String(item.lots), lotSize: String(item.lotSize), exit: item.exit ? String(item.exit) : '', exitDate: item.exitDate || '', exitTime: item.exitTime || '', result: item.result, charges: item.chargesSynced ? String(item.charges || 0) : '', chargesSynced: item.chargesSynced === true, marginRequired: item.marginRequired ? String(item.marginRequired) : '', availableMargin: item.availableMargin === null || item.availableMargin === undefined ? '' : String(item.availableMargin), partialExitQuantity: '', partialExitPrice: '', partialExitDate: indiaDate(), partialExitTime: indiaTime(), remainingQuantity: Number.isInteger(Number(item.remainingQuantity)) ? Number(item.remainingQuantity) : Math.max(0, Number(item.quantity) - exitedQuantity) });
+    setForm({ symbol: item.symbol, stockName: item.stockName || '', contractSymbol: item.contractSymbol || '', entryGreeks: item.entryGreeks || null, date: item.date, entryTime: item.entryTime || '', action: item.action, optionType: item.optionType, strike: String(item.strike), expiry: item.expiry || '', expiryTimestamp: item.expiryTimestamp || '', entry: String(item.entry), target: item.target ? String(item.target) : '', stopLoss: item.stopLoss ? String(item.stopLoss) : '', underlyingTarget: item.underlyingTarget ? String(item.underlyingTarget) : '', underlyingStopLoss: item.underlyingStopLoss ? String(item.underlyingStopLoss) : '', enableTarget: Number(item.underlyingTarget) > 0 || Number(item.target) > 0, enableStopLoss: Number(item.underlyingStopLoss) > 0 || Number(item.stopLoss) > 0, targetHitDate: item.targetHitDate || '', targetHitTime: item.targetHitTime || '', stopLossHitDate: item.stopLossHitDate || '', stopLossHitTime: item.stopLossHitTime || '', lots: String(item.lots), lotSize: String(item.lotSize), exit: item.exit ? String(item.exit) : '', exitDate: item.exitDate || '', exitTime: item.exitTime || '', result: item.result, charges: item.chargesSynced ? String(item.charges || 0) : '', chargesSynced: item.chargesSynced === true, marginRequired: item.marginRequired ? String(item.marginRequired) : '', availableMargin: item.availableMargin === null || item.availableMargin === undefined ? '' : String(item.availableMargin) });
     if (item.contractSymbol) loadOptionChain(item.symbol, item.expiryTimestamp || '', true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -694,13 +684,6 @@ export default function OptionsPage() {
     if (!editingId && (isWeekend(form.date) || holidayDates.includes(form.date))) { setError('Choose an NSE trading day. Weekends and marked holidays are unavailable.'); return; }
     if (['Win', 'Loss'].includes(form.result) && !(Number(form.exit) > 0)) { setError('Enter the exit premium before recording a manual Win or Loss.'); return; }
     if (form.exit && !(Number(form.exit) > 0)) { setError('Exit premium must be a positive number.'); return; }
-    const partialQuantity = Number(form.partialExitQuantity);
-    const partialPrice = Number(form.partialExitPrice);
-    if ((form.partialExitQuantity || form.partialExitPrice) && (!editingId || form.result !== 'Pending' || !Number.isInteger(partialQuantity) || partialQuantity < 1 || !(partialPrice > 0))) { setError('For a partial exit, enter a whole contract quantity and a positive exit premium while editing an open trade.'); return; }
-    const existingForEdit = entries.find(item => item._id === editingId);
-    const previouslyExited = (existingForEdit?.exitFills || []).reduce((sum, fill) => sum + Number(fill.quantity), 0);
-    const stillOpen = Number(existingForEdit?.remainingQuantity ?? Math.max(0, Number(existingForEdit?.quantity) - previouslyExited));
-    if (partialQuantity > stillOpen) { setError(`Only ${stillOpen} contracts remain open.`); return; }
     if ((form.enableTarget && form.underlyingTarget && !(Number(form.underlyingTarget) > 0)) || (form.enableStopLoss && form.underlyingStopLoss && !(Number(form.underlyingStopLoss) > 0))) { setError('TP and SL prices must be positive, or left blank.'); return; }
     if ((form.enableTarget && form.target && !(Number(form.target) > 0)) || (form.enableStopLoss && form.stopLoss && !(Number(form.stopLoss) > 0))) { setError('TP and SL premiums must be positive, or left blank.'); return; }
     if (form.result !== 'Pending' && ['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(form.result) && (!form.exitDate || !form.exitTime)) { setError('Add the actual exit date and time for this closed position.'); return; }
@@ -708,7 +691,7 @@ export default function OptionsPage() {
     if (!form.contractSymbol || !(selectedStrike > 0)) { setError('Select an option contract. Its strike price will fill automatically.'); return; }
     if (!Number.isInteger(Number(form.lots)) || Number(form.lots) < 1 || !Number.isInteger(Number(form.lotSize)) || Number(form.lotSize) < 1) { setError('Enter valid whole lots and lot size.'); return; }
     setSaving(true); setError(''); setNotice('');
-    const payload = { ...form, symbol: form.symbol.trim().toUpperCase(), contractSymbol: form.contractSymbol, entryGreeks: currentContract?.greeks || form.entryGreeks || null, entry: Number(form.entry), strike: selectedStrike, target: form.enableTarget && form.target ? Number(form.target) : null, stopLoss: form.enableStopLoss && form.stopLoss ? Number(form.stopLoss) : null, underlyingTarget: form.enableTarget && form.underlyingTarget ? Number(form.underlyingTarget) : null, underlyingStopLoss: form.enableStopLoss && form.underlyingStopLoss ? Number(form.underlyingStopLoss) : null, targetHitDate: form.enableTarget ? form.targetHitDate : '', targetHitTime: form.enableTarget ? form.targetHitTime : '', stopLossHitDate: form.enableStopLoss ? form.stopLossHitDate : '', stopLossHitTime: form.enableStopLoss ? form.stopLossHitTime : '', lots: Number(form.lots), lotSize: Number(form.lotSize), quantity: draftQuantity, investmentAmount: draftInvestment, exit: form.exit ? Number(form.exit) : null, partialExit: partialQuantity && partialPrice ? { quantity: partialQuantity, price: partialPrice, date: form.partialExitDate, time: form.partialExitTime } : null, charges: Number(form.charges) || 0, chargesSynced: form.chargesSynced === true, marginRequired: form.marginRequired ? Number(form.marginRequired) : null, availableMargin: form.availableMargin ? Number(form.availableMargin) : null };
+    const payload = { ...form, symbol: form.symbol.trim().toUpperCase(), contractSymbol: form.contractSymbol, entryGreeks: currentContract?.greeks || form.entryGreeks || null, entry: Number(form.entry), strike: selectedStrike, target: form.enableTarget && form.target ? Number(form.target) : null, stopLoss: form.enableStopLoss && form.stopLoss ? Number(form.stopLoss) : null, underlyingTarget: form.enableTarget && form.underlyingTarget ? Number(form.underlyingTarget) : null, underlyingStopLoss: form.enableStopLoss && form.underlyingStopLoss ? Number(form.underlyingStopLoss) : null, targetHitDate: form.enableTarget ? form.targetHitDate : '', targetHitTime: form.enableTarget ? form.targetHitTime : '', stopLossHitDate: form.enableStopLoss ? form.stopLossHitDate : '', stopLossHitTime: form.enableStopLoss ? form.stopLossHitTime : '', lots: Number(form.lots), lotSize: Number(form.lotSize), quantity: draftQuantity, investmentAmount: draftInvestment, exit: form.exit ? Number(form.exit) : null, charges: Number(form.charges) || 0, chargesSynced: form.chargesSynced === true, marginRequired: form.marginRequired ? Number(form.marginRequired) : null, availableMargin: form.availableMargin ? Number(form.availableMargin) : null };
     try {
       const result = await api(editingId ? `/options/${editingId}` : '/options', { method: editingId ? 'PUT' : 'POST', body: JSON.stringify(payload) });
       setEntries(current => (editingId ? current.map(item => item._id === editingId ? result.entry : item) : [result.entry, ...current]).sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt || '').localeCompare(String(a.createdAt || ''))));
@@ -753,7 +736,7 @@ export default function OptionsPage() {
     try {
       const triggerDate = result === 'TP Hit' ? item.targetHitDate : result === 'SL Hit' ? item.stopLossHitDate : '';
       const triggerTime = result === 'TP Hit' ? item.targetHitTime : result === 'SL Hit' ? item.stopLossHitTime : '';
-      const resultValue = await api(`/options/${item._id}`, { method: 'PUT', body: JSON.stringify({ ...item, result, exit, exitFills: result === 'Pending' ? [] : item.exitFills, remainingQuantity: result === 'Pending' ? null : item.remainingQuantity, averageExitPrice: result === 'Pending' ? null : item.averageExitPrice, exitDate: result === 'Pending' ? '' : triggerDate || item.exitDate || indiaDate(), exitTime: result === 'Pending' ? '' : triggerTime || item.exitTime || indiaTime() }) });
+      const resultValue = await api(`/options/${item._id}`, { method: 'PUT', body: JSON.stringify({ ...item, result, exit, exitDate: result === 'Pending' ? '' : triggerDate || item.exitDate || indiaDate(), exitTime: result === 'Pending' ? '' : triggerTime || item.exitTime || indiaTime() }) });
       setEntries(current => current.map(value => value._id === item._id ? resultValue.entry : value));
     } catch (updateError) { setError(updateError instanceof Error ? updateError.message : 'Could not update this option result.'); }
   }
@@ -843,12 +826,6 @@ export default function OptionsPage() {
         <div className="options-section-label"><span>04</span><div><b>Exit &amp; result</b><small>Leave pending until the position is closed.</small></div></div>
         <label>Result<select value={form.result} onChange={event => updateResult(event.target.value)}><option>Pending</option><option>TP Hit</option><option>SL Hit</option><option>Win</option><option>Loss</option><option>No Trade</option></select></label>
         <label>Exit premium · needed for P&amp;L<input type="number" min="0" step="any" value={form.exit} onChange={event => update('exit', event.target.value)} placeholder={form.result === 'TP Hit' ? 'Optional if TP premium is blank' : form.result === 'SL Hit' ? 'Optional if SL premium is blank' : 'Set when closing'}/><small className="options-field-hint">TP and SL can be saved blank and edited later. P&amp;L appears once an exit premium is available.</small></label>
-        {editingId && form.result === 'Pending' && <>
-          <label>Partial exit quantity · lot multiples<input type="number" min={Number(form.lotSize) || 1} step={Number(form.lotSize) || 1} value={form.partialExitQuantity} onChange={event => update('partialExitQuantity', event.target.value)} placeholder={`Up to ${form.remainingQuantity ?? draftQuantity} units remaining`}/></label>
-          <label>Partial exit premium<input type="number" min="0.01" step="any" value={form.partialExitPrice} onChange={event => update('partialExitPrice', event.target.value)} placeholder="Actual premium received / paid"/></label>
-          <label>Partial exit date<input type="date" value={form.partialExitDate} onChange={event => update('partialExitDate', event.target.value)}/></label>
-          <label>Partial exit time · IST<TradingTimeField value={form.partialExitTime} onChange={value => update('partialExitTime', value)}/></label>
-        </>}
         {form.result !== 'Pending' && <>
            <label>Exit date<TradingDateField value={form.exitDate} holidays={holidayDates} onChange={date => update('exitDate', date)}/><small className="options-field-hint">Select the NSE session when you closed this position.</small></label>
           <label>Exit time · IST<TradingTimeField value={form.exitTime} onChange={value => update('exitTime', value)} required={['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(form.result)}/></label>
@@ -901,7 +878,7 @@ export default function OptionsPage() {
       </div>
       {!loading && sessionCards.length > 0 && <div className="options-session-cards" aria-label="Trading sessions">{sessionCards.map(session => <button type="button" key={session.date} className={`options-session-card ${!allDates && historyDate === session.date ? 'selected' : ''}`} onClick={() => openSession(session.date)}><span className="options-session-card-date"><CalendarDays size={16}/>{displayDate(session.date)}</span><span className="options-session-card-count">{session.count} {session.count === 1 ? 'trade' : 'trades'} · {session.quantity.toLocaleString('en-IN')} qty</span><span className="options-session-card-stats"><span className="positive">{session.wins} wins</span><span className="negative">{session.losses} losses</span><span className="neutral">{session.noTrade} no trade</span><b className={session.pnl > 0 ? 'positive' : session.pnl < 0 ? 'negative' : ''}>{!session.hasExecutedResults ? 'No exits yet' : session.hasCompleteCharges ? money(session.pnl) : 'Charges not synced'}</b></span><span className="options-session-financials"><span>Buy premium paid <b>{money(session.buyPremium)}</b></span><span>Sell premium received <b>{money(session.sellPremium)}</b></span><span>Total investment / margin <b>{session.returnOnCapital === null ? 'Not fully estimated' : money(session.capitalBasis)}</b></span><span>Return on capital <b className={session.returnOnCapital > 0 ? 'positive' : session.returnOnCapital < 0 ? 'negative' : ''}>{session.returnOnCapital === null ? '—' : `${session.returnOnCapital.toFixed(2)}%`}</b></span></span></button>)}</div>}
       {loading ? <div className="panel options-empty"><RefreshCw className="spin" size={19}/> Loading options…</div> : dateFiltered.length ? <div className="options-day-groups" id="options-selected-session">{dayGroups.map(([date, dayEntries]) => {
-        const dayChargeRows = dayEntries.filter(item => ['TP Hit','SL Hit','Win','Loss'].includes(item.result) || (item.exitFills || []).length > 0);
+        const dayChargeRows = dayEntries.filter(item => ['TP Hit','SL Hit','Win','Loss'].includes(item.result));
         const dayChargesKnown = dayChargeRows.every(item => item.chargesSynced === true);
         const dayPnl = dayEntries.reduce((sum, item) => sum + (pnlFor(item) || 0), 0);
         const dayQuantity = dayEntries.reduce((sum, item) => sum + (Number(item.quantity) || quantityFor(item)), 0);
@@ -916,27 +893,24 @@ export default function OptionsPage() {
                {(() => {
                  const mark = latestEodMark(item);
                  const liveMarkPnl = item.result === 'Pending' && optionQuotes[item.contractSymbol]?.price
-                   ? ((item.action === 'Sell' ? Number(item.entry) - Number(optionQuotes[item.contractSymbol].price) : Number(optionQuotes[item.contractSymbol].price) - Number(item.entry)) * (Number(item.remainingQuantity ?? quantity) || quantity))
+                   ? ((item.action === 'Sell' ? Number(item.entry) - Number(optionQuotes[item.contractSymbol].price) : Number(optionQuotes[item.contractSymbol].price) - Number(item.entry)) * quantity)
                    : null;
                  const mtm = liveMarkPnl ?? (item.result === 'Pending' ? mark?.markToMarket : null);
                  const returnValue = pnl ?? mtm;
-                 const points = premiumPointsFor(item, item.averageExitPrice || item.exit || (item.result === 'Pending' ? optionQuotes[item.contractSymbol]?.price || mark?.premium : 0));
+                 const points = premiumPointsFor(item, item.exit || (item.result === 'Pending' ? optionQuotes[item.contractSymbol]?.price || mark?.premium : 0));
                  const gross = grossPnlFor(item);
                  const premiumReceived = item.action === 'Sell' ? investedFor(item) : null;
                  const entryCost = item.action === 'Buy' ? investedFor(item) : null;
                  const buybackCost = buybackCostFor(item);
-                 const exitValue = item.action === 'Buy' && (item.exitFills || []).length
-                   ? item.exitFills.reduce((sum, fill) => sum + Number(fill.price) * Number(fill.quantity), 0)
-                   : item.action === 'Buy' && item.exit ? (Number(item.exit) * quantity) : null;
+                 const exitValue = item.action === 'Buy' && item.exit ? Number(item.exit) * quantity : null;
                  const premiumBasis = investedFor(item);
                  const premiumReturn = gross !== null && premiumBasis > 0 ? gross / premiumBasis * 100 : null;
                  const marginReturn = marginReturnFor(item);
                  const chargesSynced = item.chargesSynced === true;
                  return <><details className="options-financial-details" open><summary>Financial breakdown <span>{gross === null ? 'Gross P&L not available' : `Gross ${money(gross)}`} · {pnl === null ? 'Charges not synced' : `Net ${money(pnl)}`}</span></summary><div className="options-record-metrics">
                    <div><small>Entry premium</small><b>{money(item.entry)}</b></div>
-                   <div><small>Average exit premium</small><b>{item.averageExitPrice ? money(item.averageExitPrice) : item.exit ? money(item.exit) : 'Not available'}</b></div>
+                   <div><small>Exit premium</small><b>{item.exit ? money(item.exit) : 'Not available'}</b></div>
                    <div><small>Lots · total quantity</small><b>{item.lots} · {quantity.toLocaleString('en-IN')}</b></div>
-                   {(item.exitFills || []).length > 0 && <><div><small>Exited · remaining</small><b>{(quantity - Number(item.remainingQuantity || 0)).toLocaleString('en-IN')} · {Number(item.remainingQuantity || 0).toLocaleString('en-IN')}</b></div><div><small>Exit fills</small><b>{item.exitFills.length}</b></div></>}
                    <div><small>{item.action === 'Sell' ? 'Premium received' : 'Premium paid'}</small><b>{money(investedFor(item))}</b></div>
                    <div><small>Premium points</small><b>{points === null ? '—' : `${points > 0 ? '+' : ''}${points.toFixed(2)}`}</b></div>
                    <div><small>{item.result === 'Pending' ? 'Unrealized return' : 'Premium return'}</small><b className={returnValue > 0 ? 'positive' : returnValue < 0 ? 'negative' : ''}>{percentReturnFor(item, returnValue) === null ? '—' : `${percentReturnFor(item, returnValue).toFixed(2)}%`}</b></div>

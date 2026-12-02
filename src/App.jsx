@@ -74,23 +74,19 @@ function performanceRows(trades = [], stocks = [], sheets = [], options = []) {
      if (value !== null) rows.push({ date: entry.exitDate || entry.date, entryDate: entry.date, exitDate: entry.exitDate, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Sheets', pnl: value, gross: value, charges: 0, outcome: value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: entry.entry, exit, quantity: entry.quantity });
   }
   for (const entry of options) {
-    const optionFills = Array.isArray(entry.exitFills) ? entry.exitFills : [];
-    if (entry.result === 'Pending' && !optionFills.length) continue;
+    if (entry.result === 'Pending') continue;
     if (entry.result === 'No Trade') {
        rows.push({ date: entry.exitDate || entry.date, entryDate: entry.date, exitDate: entry.exitDate, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Options', pnl: 0, gross: 0, charges: 0, outcome: 'No Trade', entry: entry.entry, exit: entry.exit, quantity: entry.quantity, contract: `${entry.strike} ${entry.optionType}`, action: entry.action });
       continue;
     }
-    const exit = Number(entry.averageExitPrice || entry.exit) || (entry.result === 'TP Hit' ? Number(entry.target) : entry.result === 'SL Hit' ? Number(entry.stopLoss) : 0);
-    const totalQuantity = Number(entry.quantity) || Number(entry.lots) * Number(entry.lotSize);
-    const quantity = optionFills.length ? optionFills.reduce((sum, fill) => sum + Number(fill.quantity), 0) : totalQuantity;
-    if ((!optionFills.length && !(exit > 0)) || !(Number(entry.entry) > 0 && quantity > 0)) continue;
-    const gross = optionFills.length
-      ? optionFills.reduce((sum, fill) => sum + (entry.action === 'Sell' ? Number(entry.entry) - Number(fill.price) : Number(fill.price) - Number(entry.entry)) * Number(fill.quantity), 0)
-      : (entry.action === 'Sell' ? Number(entry.entry) - exit : exit - Number(entry.entry)) * quantity;
+    const exit = Number(entry.exit) || (entry.result === 'TP Hit' ? Number(entry.target) : entry.result === 'SL Hit' ? Number(entry.stopLoss) : 0);
+    const quantity = Number(entry.quantity) || Number(entry.lots) * Number(entry.lotSize);
+    if (!(exit > 0 && Number(entry.entry) > 0 && quantity > 0)) continue;
+    const gross = (entry.action === 'Sell' ? Number(entry.entry) - exit : exit - Number(entry.entry)) * quantity;
     const chargesSynced = entry.chargesSynced === true;
     const charges = chargesSynced ? Number(entry.charges) || 0 : null;
     const value = chargesSynced ? gross - charges : null;
-     rows.push({ date: entry.exitDate || optionFills.at(-1)?.date || entry.date, entryDate: entry.date, exitDate: entry.exitDate, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Options', pnl: value, gross, charges, outcome: value === null ? 'Charges not synced' : value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: entry.entry, exit, quantity, contract: `${entry.strike} ${entry.optionType}`, action: entry.action });
+     rows.push({ date: entry.exitDate || entry.date, entryDate: entry.date, exitDate: entry.exitDate, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Options', pnl: value, gross, charges, outcome: value === null ? 'Charges not synced' : value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: entry.entry, exit, quantity, contract: `${entry.strike} ${entry.optionType}`, action: entry.action });
   }
   return rows.filter(row => row.date);
 }
