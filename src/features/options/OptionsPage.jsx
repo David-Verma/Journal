@@ -367,6 +367,7 @@ export default function OptionsPage() {
     }).filter(Boolean);
     return {
       count: entries.length, pending: pending.length,
+      closed: entries.filter(item => ['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(item.result)).length,
       buyPremium: entries.filter(item => item.action === 'Buy' && item.result !== 'No Trade').reduce((sum, item) => sum + investedFor(item), 0),
       sellPremium: entries.filter(item => item.action === 'Sell' && item.result !== 'No Trade').reduce((sum, item) => sum + investedFor(item), 0),
       pnl: entries.reduce((sum, item) => sum + (pnlFor(item) || 0), 0),
@@ -377,8 +378,8 @@ export default function OptionsPage() {
   const todayEntries = entries.filter(item => item.date === indiaDate());
   const todayExecuted = todayEntries.filter(item => ['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(item.result));
   const todayGross = todayExecuted.reduce((sum, item) => sum + (grossPnlFor(item) || 0), 0);
-  const todayGrossKnown = todayExecuted.every(item => grossPnlFor(item) !== null);
-  const todayChargesKnown = todayExecuted.every(item => item.chargesSynced === true);
+  const todayGrossKnown = todayExecuted.length > 0 && todayExecuted.every(item => grossPnlFor(item) !== null);
+  const todayChargesKnown = todayExecuted.length > 0 && todayExecuted.every(item => item.chargesSynced === true);
   const todayCharges = todayChargesKnown ? todayExecuted.reduce((sum, item) => sum + (Number(item.charges) || 0), 0) : null;
   const todayNet = todayChargesKnown ? todayGross - todayCharges : null;
   const todayMargin = todayExecuted.reduce((sum, item) => sum + (item.action === 'Sell' ? Number(item.marginRequired) || 0 : investedFor(item)), 0);
@@ -389,7 +390,7 @@ export default function OptionsPage() {
     { id: 'buyPremium', label: 'Buy premium paid', value: money(metrics.buyPremium), detail: 'Cash paid for Buy positions · excludes No Trade', rows: entries.filter(item => item.action === 'Buy' && item.result !== 'No Trade') },
     { id: 'sellPremium', label: 'Sell premium received', value: money(metrics.sellPremium), detail: 'Premium collected before charges · excludes No Trade', rows: entries.filter(item => item.action === 'Sell' && item.result !== 'No Trade') },
     { id: 'unrealized', label: 'Unrealized P&L', value: metrics.markedCount ? money(metrics.unrealized) : '—', detail: `${metrics.markedCount} positions with a live/EOD mark`, rows: metrics.liveMarks.map(mark => ({ ...mark.item, summaryValue: mark.value, summaryBasis: mark.basis })) },
-    { id: 'pnl', label: 'Net realized P&L', value: metrics.unpricedCharges ? 'Charges not synced' : money(metrics.pnl), detail: metrics.unpricedCharges ? `${metrics.unpricedCharges} closed trade(s) need actual charges` : 'Closed trades · after charges', rows: entries.filter(item => pnlFor(item) !== null) }
+    { id: 'pnl', label: 'Net realized P&L', value: !metrics.closed ? 'No realized trades' : metrics.unpricedCharges ? 'Charges not synced' : money(metrics.pnl), detail: !metrics.closed ? 'No closed option trades yet' : metrics.unpricedCharges ? `${metrics.unpricedCharges} closed trade(s) need actual charges` : 'Closed trades · after charges', rows: entries.filter(item => pnlFor(item) !== null) }
   ];
   const activeSummary = summaryCards.find(card => card.id === selectedSummary);
   async function fetchHistoricalTargetPremium(levelField, premiumField, levelValue = form[levelField], contractSymbol = form.contractSymbol) {
@@ -771,12 +772,12 @@ export default function OptionsPage() {
       <div><small>Losing trades</small><b className="negative">{todayExecuted.filter(item => ['Loss','SL Hit'].includes(item.result)).length}</b></div>
       <div><small>Premium received</small><b>{money(todayExecuted.filter(item => item.action === 'Sell').reduce((sum, item) => sum + investedFor(item), 0))}</b></div>
       <div><small>Buyback cost</small><b>{money(todayExecuted.filter(item => item.action === 'Sell').reduce((sum, item) => sum + (buybackCostFor(item) || 0), 0))}</b></div>
-      <div><small>Gross realized P&amp;L</small><b className={todayGross > 0 ? 'positive' : todayGross < 0 ? 'negative' : ''}>{todayGrossKnown ? money(todayGross) : 'Not available'}</b></div>
-      <div><small>Total charges</small><b>{todayCharges === null ? 'Charges not synced' : money(todayCharges)}</b></div>
-      <div><small>Net realized P&amp;L</small><b className={todayNet > 0 ? 'positive' : todayNet < 0 ? 'negative' : ''}>{todayNet === null ? 'Charges not synced' : money(todayNet)}</b></div>
+      <div><small>Gross realized P&amp;L</small><b className={todayGross > 0 ? 'positive' : todayGross < 0 ? 'negative' : ''}>{!todayExecuted.length ? 'No closed trades today' : todayGrossKnown ? money(todayGross) : 'Exit premium not available'}</b></div>
+      <div><small>Total charges</small><b>{!todayExecuted.length ? 'No closed trades today' : todayCharges === null ? 'Charges not synced' : money(todayCharges)}</b></div>
+      <div><small>Net realized P&amp;L</small><b className={todayNet > 0 ? 'positive' : todayNet < 0 ? 'negative' : ''}>{!todayExecuted.length ? 'No closed trades today' : todayNet === null ? 'Charges not synced' : money(todayNet)}</b></div>
       <div><small>Total margin used</small><b>{todayMarginKnown ? money(todayMargin) : 'Not available'}</b></div>
-      <div><small>Return on total margin</small><b>{todayNet === null || !todayMarginKnown || !(todayMargin > 0) ? 'Not available' : `${(todayNet / todayMargin * 100).toFixed(2)}%`}</b></div>
-    </div><p>Closed option trades dated today are counted once. Net P&amp;L and return stay unavailable until actual charges and required short-trade margin are recorded.</p></section>
+      <div><small>Return on total margin</small><b>{!todayExecuted.length ? 'No closed trades today' : todayNet === null || !todayMarginKnown || !(todayMargin > 0) ? 'Not available' : `${(todayNet / todayMargin * 100).toFixed(2)}%`}</b></div>
+    </div><p>Closed option trades dated today are counted once. Empty days show “No closed trades today”; net P&amp;L and return stay unavailable until actual charges and required short-trade margin are recorded.</p></section>
     <section className="options-overview" aria-label="Options totals">{summaryCards.map(card => <button type="button" key={card.id} className={`options-overview-card ${card.id}${card.id === 'unrealized' && metrics.unrealized !== 0 ? metrics.unrealized > 0 ? ' positive' : ' negative' : ''}`} onClick={() => setSelectedSummary(card.id)} aria-label={`${card.label}: ${card.value}. Open details`}><small>{card.label}</small><b>{card.value}</b><small>{card.detail}</small><span className="options-overview-more">View details <ChevronRight size={13}/></span></button>)}</section>
     <section className="panel options-today-fetch" aria-label="Fetch today's watchlist stocks">
       <div className="options-today-fetch-head">
