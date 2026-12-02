@@ -5,6 +5,7 @@ import { indiaDate } from '../../utils/trading.js';
 import { calculateSheetRealizedPnl } from '../../utils/calendarPerformance.js';
 import StockAutocomplete from '../../components/StockAutocomplete.jsx';
 import InvestmentQuantityInput from '../../components/InvestmentQuantityInput.jsx';
+import { wholeSharesForBudget } from '../../utils/investment.js';
 import LivePrice from '../../components/LivePrice.jsx';
 import useLiveQuotes from '../../hooks/useLiveQuotes.js';
 import { fetchFyersQuote } from '../../services/fyers.js';
@@ -49,6 +50,7 @@ export default function SheetsPage() {
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState('');
   const [multiAddEnabled, setMultiAddEnabled] = useState(false);
+  const [multiQueue, setMultiQueue] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [updatingId, setUpdatingId] = useState('');
@@ -191,9 +193,101 @@ export default function SheetsPage() {
     }
   }
 
+  async function loadQueuedPrices(id, symbol, date, contractSymbol = '') {
+    setMultiQueue(current => current.map(item => item.id === id ? { ...item, loading: true, error: '' } : item));
+    try {
+      let selectedContract = contractSymbol;
+      let contracts = [];
+      if (!selectedContract) {
+        const result = await api(`/fyers/futures-contracts?symbol=${encodeURIComponent(symbol)}`);
+        contracts = Array.isArray(result.contracts) ? result.contracts : [];
+        selectedContract = contracts[0]?.symbol || '';
+      }
+      if (!selectedContract) throw new Error(`No futures contract is available for ${symbol}. Remove it or add it individually with manual prices.`);
+      const query = new URLSearchParams({ symbol, date, contractSymbol: selectedContract });
+      const candle = await api(`/fyers/daily-candle?${query}`);
+      const high = Number(candle.high), low = Number(candle.low), close = Number(candle.close);
+      if (!(high > 0 && low > 0 && close > 0 && high >= low)) throw new Error(`No valid futures prices were returned for ${symbol}.`);
+      setMultiQueue(current => current.map(item => item.id === id ? {
+        ...item, loading: false, error: '', contracts: contracts.length ? contracts : item.contracts,
+        contractSymbol: candle.contractSymbol || selectedContract, dayInstrument: 'Futures',
+        dayHigh: String(high), dayLow: String(low), dayClose: String(close), entry: String(close),
+        tp: String(Number((close + (high - low) / 2).toFixed(2))), sl: String(low.toFixed(2)),
+        quantity: String(wholeSharesForBudget(item.investmentAmount, close) || '')
+      } : item));
+    } catch (loadError) {
+      setMultiQueue(current => current.map(item => item.id === id ? { ...item, loading: false, error: loadError.message || 'Could not load futures prices.' } : item));
+    }
+  }
+
+  async function queueMultiStock(stock) {
+    const symbol = String(stock.symbol || '').trim().toUpperCase();
+    if (!symbol || multiQueue.some(item => item.symbol === symbol)) return;
+    const id = `${symbol}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const queued = { id, symbol, name: stock.name || stock.stockName || symbol, loading: true, error: '', contracts: [], contractSymbol: '', dayInstrument: 'Futures', dayHigh: '', dayLow: '', dayClose: '', entry: '', tp: '', sl: '', quantity: '', investmentAmount: form.investmentAmount || '100000' };
+    setMultiQueue(current => [...current, queued]);
+    setForm(current => ({ ...current, symbol: '' }));
+    selectedSymbol.current = '';
+    await loadQueuedPrices(id, symbol, form.date);
+  }
+
+  function updateQueuedStock(id, key, value) {
+    setMultiQueue(current => current.map(item => {
+      if (item.id !== id) return item;
+      const next = { ...item, [key]: value };
+      const high = Number(next.dayHigh), low = Number(next.dayLow), close = Number(next.entry);
+      if (key === 'entry') {
+        next.dayClose = value;
+        if (high > 0 && low > 0 && close > 0 && high >= low) next.tp = String(Number((close + (high - low) / 2).toFixed(2)));
+        next.quantity = String(wholeSharesForBudget(next.investmentAmount, close) || '');
+      }
+      if (key === 'dayHigh' || key === 'dayLow') {
+        if (high > 0 && low > 0 && close > 0 && high >= low) next.tp = String(Number((close + (high - low) / 2).toFixed(2)));
+        if (low > 0) next.sl = String(Number(low.toFixed(2)));
+      }
+      if (key === 'investmentAmount') next.quantity = String(wholeSharesForBudget(value, close) || '');
+      return next;
+    }));
+  }
+
+  async function saveMultiQueue(event) {
+    event.preventDefault();
+    if (saving) return;
+    if (!multiQueue.length) { setError('Search for and select at least one stock to add.'); return; }
+    if (multiQueue.some(item => item.loading || item.error || !(Number(item.entry) > 0 && Number(item.tp) > 0 && Number(item.sl) > 0 && Number(item.quantity) > 0 && Number(item.investmentAmount) > 0))) {
+      setError('Wait for each stock’s futures prices to load and check its entry, target, stop loss, and investment amount.');
+      return;
+    }
+    setSaving(true); setError(''); setNotice('');
+    const added = [];
+    const failedIds = new Set();
+    for (const item of multiQueue) {
+      try {
+        const payload = {
+          symbol: item.symbol, date: form.date, entry: Number(item.entry), dayHigh: Number(item.dayHigh), dayLow: Number(item.dayLow),
+          dayClose: Number(item.dayClose || item.entry), dayInstrument: item.dayInstrument || 'Futures', dayContractSymbol: item.contractSymbol,
+          tp: Number(item.tp), sl: Number(item.sl), quantity: Number(item.quantity), quantityMode: 'investment',
+          investmentAmount: Number(item.investmentAmount), result: 'Pending', exitPrice: null, enforceTightLevels: false
+        };
+        const result = await api('/sheets', { method: 'POST', body: JSON.stringify(payload) });
+        added.push(result.entry);
+      } catch (saveError) {
+        failedIds.add(item.id);
+        setError(saveError.message || `Could not add ${item.symbol}.`);
+      }
+    }
+    if (added.length) {
+      setEntries(current => [...added, ...current].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)));
+      setMultiQueue(current => current.filter(item => failedIds.has(item.id)));
+      setNotice(`${added.length} ${added.length === 1 ? 'stock' : 'stocks'} added for ${displayDate(form.date)}${failedIds.size ? `; ${failedIds.size} still need attention` : '.'}`);
+    }
+    setSaving(false);
+  }
+
   async function saveEntry(event) {
     event.preventDefault();
     if (saving) return;
+    if (multiAddEnabled && !editingId) return saveMultiQueue(event);
     if (!Number.isInteger(Number(form.quantity)) || Number(form.quantity) < 1 || (form.quantityMode === 'investment' && !(Number(form.investmentAmount) > 0 && Number(form.entry) > 0))) {
       setError('Enter a budget and entry price that can buy at least one whole share.');
       return;
@@ -409,22 +503,23 @@ export default function SheetsPage() {
       </section>
     </div>}
 
-    <form className="panel sheets-entry-form" onSubmit={saveEntry}>
+    <form className={`panel sheets-entry-form${multiAddEnabled && !editingId ? ' is-multi-add' : ''}`} onSubmit={saveEntry}>
       <div className="panel-head"><div><h2>{editingId ? 'Update stock' : 'Add a stock'}</h2><p>Prices are loaded from the nearest futures contract by default. Choose from up to three available expiries and edit every level.</p><small>Choose whole-share quantity or enter a budget. Budget sizing rounds down using your entry price.</small></div>{editingId && <button className="icon-btn" type="button" onClick={() => { setEditingId(''); setForm(emptyForm()); }} aria-label="Cancel edit"><X size={17}/></button>}</div>
       <div className="sheets-form-grid">
-        <div className="sheets-symbol-field"><label>Stock name / symbol<StockAutocomplete required maxLength="30" value={form.symbol} onChange={event => updateForm('symbol', event.target.value)} onSelect={async stock => { const changedSymbol = form.symbol && form.symbol.toUpperCase() !== stock.symbol.toUpperCase(); selectedSymbol.current = stock.symbol; const date = form.date; setForm(current => ({ ...current, symbol: stock.symbol, entry: changedSymbol ? '' : current.entry, dayHigh: changedSymbol ? '' : current.dayHigh, dayLow: changedSymbol ? '' : current.dayLow, dayClose: changedSymbol ? '' : current.dayClose, dayInstrument: '', dayContractSymbol: '', tp: changedSymbol ? '' : current.tp, sl: changedSymbol ? '' : current.sl, quantity: '', quantityMode: current.quantityMode, investmentAmount: current.investmentAmount || '100000' })); const contracts = await fetchAvailableFutures(stock.symbol); if (contracts[0]) { setForm(current => ({ ...current, dayContractSymbol: contracts[0].symbol, dayInstrument: 'Futures' })); fetchDailyPrices(stock.symbol, date, contracts[0].symbol); } }} placeholder="Type a company name or symbol" autoComplete="off"/></label>{!editingId && <label className="sheets-multi-add-toggle"><input type="checkbox" checked={multiAddEnabled} onChange={event => setMultiAddEnabled(event.target.checked)}/> Add multiple stocks for this date</label>}</div>
-        <label>Trading date<input type="date" required value={form.date} onChange={event => { const date = event.target.value; updateForm('date', date); if (form.symbol) fetchDailyPrices(form.symbol, date, form.dayContractSymbol); }}/></label>
+        <div className="sheets-symbol-field"><label>Stock name / symbol<StockAutocomplete required={!multiAddEnabled || Boolean(editingId)} maxLength="30" value={form.symbol} onChange={event => updateForm('symbol', event.target.value)} onSelect={async stock => { if (multiAddEnabled && !editingId) { await queueMultiStock(stock); return; } const changedSymbol = form.symbol && form.symbol.toUpperCase() !== stock.symbol.toUpperCase(); selectedSymbol.current = stock.symbol; const date = form.date; setForm(current => ({ ...current, symbol: stock.symbol, entry: changedSymbol ? '' : current.entry, dayHigh: changedSymbol ? '' : current.dayHigh, dayLow: changedSymbol ? '' : current.dayLow, dayClose: changedSymbol ? '' : current.dayClose, dayInstrument: '', dayContractSymbol: '', tp: changedSymbol ? '' : current.tp, sl: changedSymbol ? '' : current.sl, quantity: '', quantityMode: current.quantityMode, investmentAmount: current.investmentAmount || '100000' })); const contracts = await fetchAvailableFutures(stock.symbol); if (contracts[0]) { setForm(current => ({ ...current, dayContractSymbol: contracts[0].symbol, dayInstrument: 'Futures' })); fetchDailyPrices(stock.symbol, date, contracts[0].symbol); } }} placeholder={multiAddEnabled ? 'Search and select a stock to queue' : 'Type a company name or symbol'} autoComplete="off"/></label>{!editingId && <label className="sheets-multi-add-toggle"><input type="checkbox" checked={multiAddEnabled} disabled={saving || (multiAddEnabled && multiQueue.length > 0)} onChange={event => { setMultiAddEnabled(event.target.checked); setForm(current => emptyForm(current.date)); selectedSymbol.current = ''; }}/> Add multiple stocks for this date</label>}</div>
+        <label className="sheets-date-field">Trading date<input type="date" required disabled={multiAddEnabled && multiQueue.length > 0} value={form.date} onChange={event => { const date = event.target.value; updateForm('date', date); if (form.symbol) fetchDailyPrices(form.symbol, date, form.dayContractSymbol); }}/></label>
         <label>Futures expiry<select value={form.dayContractSymbol} disabled={futuresLoading || !futuresContracts.length} onChange={event => { const contractSymbol = event.target.value; setForm(current => ({ ...current, dayContractSymbol: contractSymbol, dayInstrument: 'Futures' })); fetchDailyPrices(form.symbol, form.date, contractSymbol); }}><option value="">{futuresLoading ? 'Loading futures…' : futuresContracts.length ? 'Select futures contract' : 'Choose a stock first'}</option>{futuresContracts.map((contract, index) => <option key={contract.symbol} value={contract.symbol}>{index === 0 ? 'Nearest · ' : ''}{contract.expiryDate} · {contract.symbol}</option>)}</select></label>
-        <label>Closing price · entry<input type="number" required min="0.01" step="any" value={form.entry} onChange={event => updateForm('entry', event.target.value)} placeholder="Fetched from FYERS"/></label>
-        <label>Target price (TP)<input type="number" required min="0.01" step="any" value={form.tp} onChange={event => updateForm('tp', event.target.value)} placeholder="0.00"/></label>
-        <label>Stop loss (SL)<input type="number" required min="0.01" step="any" value={form.sl} onChange={event => updateForm('sl', event.target.value)} placeholder="0.00"/></label>
+        <label>Closing price · entry<input type="number" required={!multiAddEnabled} min="0.01" step="any" value={form.entry} onChange={event => updateForm('entry', event.target.value)} placeholder="Fetched from FYERS"/></label>
+        <label>Target price (TP)<input type="number" required={!multiAddEnabled} min="0.01" step="any" value={form.tp} onChange={event => updateForm('tp', event.target.value)} placeholder="0.00"/></label>
+        <label>Stop loss (SL)<input type="number" required={!multiAddEnabled} min="0.01" step="any" value={form.sl} onChange={event => updateForm('sl', event.target.value)} placeholder="0.00"/></label>
         <InvestmentQuantityInput quantity={form.quantity} investmentAmount={form.investmentAmount} quantityMode={form.quantityMode} price={form.entry} onChange={patch => setForm(current => ({ ...current, ...patch }))} quantityLabel="Share quantity · F&O lot auto-fills" showNextShareTip/>
         <label>Result<select value={form.result} onChange={event => updateForm('result', event.target.value)}><option>Pending</option><option>TP Hit</option><option>SL Hit</option>{form.result === 'Exit' && <option>Exit</option>}{['Win','Loss','No Trade'].includes(form.result) && <option>{form.result}</option>}</select></label>
         {form.result === 'Exit' && <><label>Exit percentage of remaining shares<input type="number" required min="0.1" max="100" step="0.1" value={form.exitPercent} onChange={event => updateForm('exitPercent', event.target.value)} placeholder="100"/></label><div className="sheets-exit-quantity-preview" aria-live="polite"><b>This exit will sell {exitQuantityPreview} of {exitRemainingPreview} remaining shares</b><small>At {form.exitPrice ? money(Number(form.exitPrice)) : 'the current market price'} each. Any shares left stay Pending. TP Hit and SL Hit close all remaining shares.</small></div></>}
         {form.result === 'Exit' && <label>Exit price<input type="number" required min="0.01" step="any" value={form.exitPrice} onChange={event => updateForm('exitPrice', event.target.value)} placeholder="Captured LTP"/></label>}
         {form.result === 'Exit' && <label>Exit date<input type="date" required value={form.exitDate} onChange={event => updateForm('exitDate', event.target.value)}/></label>}
       </div>
-      {dailyPriceMessage && <p className={`sheets-message ${dailyPriceLoading ? '' : /loaded/i.test(dailyPriceMessage) ? 'success' : 'error'}`} role="status">{dailyPriceLoading && <span className="loading-ring"/>}{dailyPriceMessage}</p>}
+      {multiAddEnabled && !editingId && <section className="sheets-multi-queue" aria-live="polite"><div className="sheets-multi-queue-heading"><b>Stocks to add</b><span>{multiQueue.length} selected · {displayDate(form.date)}</span></div>{multiQueue.length ? <div className="sheets-multi-queue-list">{multiQueue.map(item => <article className="sheets-multi-queue-item" key={item.id}><div className="sheets-multi-queue-top"><div><b>{item.name}</b><small>{item.symbol}{item.loading ? ' · Loading futures prices…' : item.contractSymbol ? ` · ${item.contractSymbol}` : ''}</small></div><button type="button" className="icon-btn sheets-delete" disabled={saving} onClick={() => setMultiQueue(current => current.filter(row => row.id !== item.id))} aria-label={`Remove ${item.symbol} from the list`}><X size={15}/></button></div>{item.error ? <p className="sheets-message error">{item.error}<button type="button" className="text-btn" disabled={item.loading} onClick={() => loadQueuedPrices(item.id, item.symbol, form.date, item.contractSymbol)}>Retry</button></p> : item.loading ? <p className="muted">Fetching this date’s futures OHLC and nearest expiry…</p> : <><div className="sheets-queue-contract"><small>Futures expiry</small><select value={item.contractSymbol} disabled={!item.contracts.length || saving} onChange={event => loadQueuedPrices(item.id, item.symbol, form.date, event.target.value)}>{item.contracts.length ? item.contracts.map((contract, index) => <option key={contract.symbol} value={contract.symbol}>{index === 0 ? 'Nearest · ' : ''}{contract.expiryDate} · {contract.symbol}</option>) : <option value={item.contractSymbol}>{item.contractSymbol}</option>}</select></div><div className="sheets-queue-fields"><label>Entry<input type="number" min="0.01" step="any" value={item.entry} onChange={event => updateQueuedStock(item.id, 'entry', event.target.value)}/></label><label>High<input type="number" min="0.01" step="any" value={item.dayHigh} onChange={event => updateQueuedStock(item.id, 'dayHigh', event.target.value)}/></label><label>Low<input type="number" min="0.01" step="any" value={item.dayLow} onChange={event => updateQueuedStock(item.id, 'dayLow', event.target.value)}/></label><label>Target<input type="number" min="0.01" step="any" value={item.tp} onChange={event => updateQueuedStock(item.id, 'tp', event.target.value)}/></label><label>Stop loss<input type="number" min="0.01" step="any" value={item.sl} onChange={event => updateQueuedStock(item.id, 'sl', event.target.value)}/></label><label>Investment<input type="number" min="0.01" step="any" value={item.investmentAmount} onChange={event => updateQueuedStock(item.id, 'investmentAmount', event.target.value)}/></label></div><small className="sheets-queue-quantity">Quantity: {Number(item.quantity) > 0 ? `${Number(item.quantity).toLocaleString('en-IN')} whole shares` : 'budget is below one share'}</small></>}</article>)}</div> : <p className="muted">Search above and select each stock. Each one will appear here with its own fetched prices before you add them.</p>}</section>}
+      {dailyPriceMessage && !multiAddEnabled && <p className={`sheets-message ${dailyPriceLoading ? '' : /loaded/i.test(dailyPriceMessage) ? 'success' : 'error'}`} role="status">{dailyPriceLoading && <span className="loading-ring"/>}{dailyPriceMessage}</p>}
       {form.symbol && form.date && <button className="text-btn" type="button" onClick={() => fetchDailyPrices(form.symbol, form.date, form.dayContractSymbol)} disabled={dailyPriceLoading}><RefreshCw size={15}/>{dailyPriceLoading ? ' Fetching futures prices…' : ' Fetch futures prices for selected date'}</button>}
       {tightLevels.tp !== null && tightLevels.sl !== null && <div className="sheets-tight-level-preview" aria-live="polite">
         <div><small>Tight target formula</small><b>{money(tightLevels.tp)}</b><span>Close + (High - Low) / 2</span></div>
@@ -434,7 +529,7 @@ export default function SheetsPage() {
       {form.result !== 'Pending' && <div className={`sheets-pnl-preview ${previewPnl === null ? 'unavailable' : previewPnl > 0 ? 'profit' : previewPnl < 0 ? 'loss' : 'flat'}`} aria-live="polite"><span>{previewPnl === null ? 'Enter entry, target, stop loss, and quantity to calculate P&L.' : previewPnl > 0 ? 'Calculated profit' : previewPnl < 0 ? 'Calculated loss' : 'Break-even'}</span>{previewPnl !== null && <b>{money(previewPnl)}</b>}</div>}
       {error && <p className="sheets-message error" role="alert">{error}</p>}
       {notice && <p className="sheets-message success" role="status">{notice}</p>}
-      <div className="sheets-form-actions"><span>Saved privately to your account</span><button className="btn primary" type="submit" disabled={saving || !form.symbol.trim() || !form.date || !form.entry || !form.tp || !form.sl || !Number.isInteger(Number(form.quantity)) || Number(form.quantity)<1}>{saving ? 'Saving…' : <><Plus size={16}/>{editingId ? 'Save changes' : 'Add stock'}</>}</button></div>
+      <div className="sheets-form-actions"><span>{multiAddEnabled && !editingId ? 'Review the list above; each stock keeps its own prices and budget.' : 'Saved privately to your account'}</span><button className="btn primary" type="submit" disabled={saving || (multiAddEnabled && !editingId ? !multiQueue.length || multiQueue.some(item => item.loading || item.error || !(Number(item.entry) > 0 && Number(item.tp) > 0 && Number(item.sl) > 0 && Number(item.quantity) > 0)) : !form.symbol.trim() || !form.date || !form.entry || !form.tp || !form.sl || !Number.isInteger(Number(form.quantity)) || Number(form.quantity)<1)}>{saving ? 'Saving…' : <><Plus size={16}/>{multiAddEnabled && !editingId ? `Add ${multiQueue.length || ''} ${multiQueue.length === 1 ? 'stock' : 'stocks'}` : editingId ? 'Save changes' : 'Add stock'}</>}</button></div>
     </form>
 
     <section className="sheets-list-section">
