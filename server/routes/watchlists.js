@@ -162,7 +162,6 @@ router.get('/watchlists', async (req, res, next) => {
     const userId = userIdFor(req);
     const today = todayInIndia();
     await importLegacyWatchlists(userId);
-    await Watchlist.updateMany({ userId, tradingDate: { $lt: today }, status: 'Active' }, { $set: { status: 'Completed' } });
     const lists = await Watchlist.find({ userId }).sort({ tradingDate: -1, createdAt: -1 }).lean();
     const counts = await WatchlistItem.aggregate([
       { $match: { userId, watchlistId: { $in: lists.map(list => list._id) } } },
@@ -174,6 +173,20 @@ router.get('/watchlists', async (req, res, next) => {
       } }
     ]);
     const countById = new Map(counts.map(row => [String(row._id), row]));
+    await Promise.all(lists.map(async list => {
+      if (list.status === 'Archived') return;
+      const outcomes = countById.get(String(list._id))?.outcomes || [];
+      const allFinal = outcomes.length > 0 && outcomes.every(value => ['Win', 'Loss', 'No Trade'].includes(value));
+      const shouldComplete = allFinal;
+      const shouldReopen = list.status === 'Completed' && !allFinal;
+      if (shouldComplete && list.status !== 'Completed') {
+        await Watchlist.updateOne({ _id: list._id, userId }, { $set: { status: 'Completed' } });
+        list.status = 'Completed';
+      } else if (shouldReopen) {
+        await Watchlist.updateOne({ _id: list._id, userId }, { $set: { status: 'Active' } });
+        list.status = 'Active';
+      }
+    }));
     res.json({ watchlists: lists.map(list => {
       const summary = countById.get(String(list._id));
       const outcomes = summary?.outcomes || [];
@@ -265,7 +278,7 @@ router.post('/watchlists/:watchlistId/items', async (req, res, next) => {
   try {
     if (!isValidId(req.params.watchlistId)) return res.status(400).json({ error: 'Invalid watchlist ID.' });
     const userId = userIdFor(req);
-    const watchlist = await Watchlist.findOne({ _id: req.params.watchlistId, userId }).select('_id tradingDate');
+    const watchlist = await Watchlist.findOne({ _id: req.params.watchlistId, userId }).select('_id tradingDate status');
     if (!watchlist) return res.status(404).json({ error: 'Watchlist not found.' });
     ensureFutureEditable(watchlist);
     const item = await WatchlistItem.create({
@@ -355,7 +368,7 @@ router.put('/watchlists/:watchlistId/items/:itemId/outcome', async (req, res, ne
       return res.status(400).json({ error: 'Invalid stock or watchlist ID.' });
     }
     const userId = userIdFor(req);
-    const watchlist = await Watchlist.findOne({ _id: req.params.watchlistId, userId }).select('_id tradingDate');
+    const watchlist = await Watchlist.findOne({ _id: req.params.watchlistId, userId }).select('_id tradingDate status');
     if (!watchlist) return res.status(404).json({ error: 'Watchlist not found.' });
     const requestedOutcome = String(req.body.outcome || '');
     const outcome = requestedOutcome === 'Traded' ? 'Pending' : requestedOutcome;
@@ -364,8 +377,8 @@ router.put('/watchlists/:watchlistId/items/:itemId/outcome', async (req, res, ne
     }
     const existingItem = await WatchlistItem.findOne({ _id: req.params.itemId, watchlistId: watchlist._id, userId });
     if (!existingItem) return res.status(404).json({ error: 'Stock not found in this watchlist.' });
-    if (['Win', 'Loss', 'No Trade'].includes(existingItem.outcome)) {
-      return res.status(423).json({ error: 'This stock result is finalized and locked. Only Pending stocks can be edited.' });
+    if (watchlist.tradingDate < todayInIndia() && ['Win', 'Loss', 'No Trade'].includes(existingItem.outcome)) {
+      return res.status(423).json({ error: 'This finalized result is locked because its trading day has passed. Pending stocks remain editable.' });
     }
     if (Array.isArray(existingItem.actualExitFills) && existingItem.actualExitFills.length && outcome === 'No Trade') {
       return res.status(409).json({ error: 'This stock already has recorded exits. Keep it Pending or close the remaining shares as Win or Loss.' });
@@ -391,7 +404,7 @@ router.put('/watchlists/:watchlistId/items/:itemId/outcome', async (req, res, ne
         || (outcome !== 'Pending' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(actualExitTime))) {
         return res.status(400).json({ error: 'Enter a valid entry price and time, whole share quantity, charges, and Buy/Sell direction. Closed trades also need an exit price and time.' });
       }
-      let fills = existingItem.outcome === 'Pending' && Array.isArray(existingItem.actualExitFills)
+      let fills = existingItem.outcome !== 'No Trade' && Array.isArray(existingItem.actualExitFills)
         ? existingItem.actualExitFills.map(fill => ({ quantity: Number(fill.quantity), price: Number(fill.price), date: fill.date, time: fill.time || '' }))
         : [];
       let exitedQuantity = fills.reduce((sum, fill) => sum + fill.quantity, 0);
@@ -456,7 +469,17 @@ router.put('/watchlists/:watchlistId/items/:itemId/outcome', async (req, res, ne
       { new: true, runValidators: true }
     );
     if (!item) return res.status(404).json({ error: 'Stock not found in this watchlist.' });
-    res.json({ item });
+    const [stockCount, pendingCount] = await Promise.all([
+      WatchlistItem.countDocuments({ userId, watchlistId: watchlist._id }),
+      WatchlistItem.countDocuments({ userId, watchlistId: watchlist._id, outcome: { $nin: ['Win', 'Loss', 'No Trade'] } })
+    ]);
+    let watchlistStatus;
+    if (watchlist.status !== 'Archived' && stockCount > 0 && pendingCount === 0) watchlistStatus = 'Completed';
+    else if (watchlist.status === 'Completed' && watchlist.tradingDate >= todayInIndia() && pendingCount > 0) watchlistStatus = 'Active';
+    if (watchlistStatus && watchlistStatus !== watchlist.status) {
+      await Watchlist.updateOne({ _id: watchlist._id, userId }, { $set: { status: watchlistStatus } });
+    }
+    res.json({ item, watchlistStatus: watchlistStatus || watchlist.status });
   } catch (error) {
     next(error);
   }

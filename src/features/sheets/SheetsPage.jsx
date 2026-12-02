@@ -10,7 +10,7 @@ import useLiveQuotes from '../../hooks/useLiveQuotes.js';
 import { fetchFyersQuote } from '../../services/fyers.js';
 import './sheets.css';
 
-const emptyForm = () => ({ symbol: '', date: indiaDate(), entry: '', dayHigh: '', dayLow: '', dayClose: '', dayInstrument: '', dayContractSymbol: '', tp: '', sl: '', quantity: '', quantityMode: 'quantity', investmentAmount: '', result: 'Pending', exitPrice: '', exitQuantity: '', exitPercent: '100', exitDate: indiaDate() });
+const emptyForm = (date = indiaDate()) => ({ symbol: '', date, entry: '', dayHigh: '', dayLow: '', dayClose: '', dayInstrument: '', dayContractSymbol: '', tp: '', sl: '', quantity: '', quantityMode: 'investment', investmentAmount: '100000', result: 'Pending', exitPrice: '', exitQuantity: '', exitPercent: '100', exitDate: indiaDate() });
 const displayDate = value => new Intl.DateTimeFormat('en-IN', {
   timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'
 }).format(new Date(`${value}T12:00:00+05:30`));
@@ -48,6 +48,7 @@ export default function SheetsPage() {
   const [entries, setEntries] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState('');
+  const [multiAddEnabled, setMultiAddEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [updatingId, setUpdatingId] = useState('');
@@ -110,7 +111,9 @@ export default function SheetsPage() {
     }
     return [...grouped.values()].sort((a, b) => b.date.localeCompare(a.date));
   }, [entries]);
-  const visibleEntries = entries.filter(entry => (!selectedSheetDate || entry.date === selectedSheetDate) && (sheetStatusFilter === 'All' || (sheetStatusFilter === 'Pending' ? entry.result === 'Pending' : entry.result !== 'Pending')));
+  const visibleEntries = sheetStatusFilter === 'Pending'
+    ? entries.filter(entry => entry.result === 'Pending')
+    : entries.filter(entry => (!selectedSheetDate || entry.date === selectedSheetDate) && (sheetStatusFilter === 'All' || entry.result !== 'Pending'));
   const tightLevels = useMemo(() => {
     const high = Number(form.dayHigh), low = Number(form.dayLow), close = Number(form.entry);
     if (!(high > 0 && low > 0 && close > 0 && high >= low)) return { tp: null, sl: null };
@@ -236,10 +239,10 @@ export default function SheetsPage() {
       setEntries(current => editingId
         ? current.map(entry => entry._id === editingId ? { ...entry, ...result.entry } : entry).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
         : [result.entry, ...current].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)));
-      setForm(emptyForm());
+      setForm(multiAddEnabled && !editingId ? emptyForm(form.date) : emptyForm());
       setEditingId('');
       setDailyPriceMessage('');
-      setNotice(editingId && form.result === 'Exit' ? `Exit recorded: ${exitQuantity} shares (${exitPercent.toFixed(1)}% of the remaining position).` : editingId ? 'Sheet entry updated.' : 'Stock added to Sheets.');
+      setNotice(editingId && form.result === 'Exit' ? `Exit recorded: ${exitQuantity} shares (${exitPercent.toFixed(1)}% of the remaining position).` : editingId ? 'Sheet entry updated.' : multiAddEnabled ? 'Stock added. Enter another stock for the same date.' : 'Stock added to Sheets.');
     } catch (saveError) {
       setError(saveError.message || 'Could not save this stock.');
     } finally {
@@ -337,14 +340,14 @@ export default function SheetsPage() {
   }, [entries, liveQuotes, updateResult]);
 
   function createExcelFile() {
-    const headers = ['Stock name / symbol', 'Date', 'Price instrument', 'Contract symbol', 'High', 'Low', 'Close / entry', 'Lot / quantity', 'TP', 'SL', 'Result', 'Exit price', 'Profit / Loss Amount (₹)', 'Exit date'];
+    const headers = ['Stock name / symbol', 'Date', 'Lot / quantity', 'TP', 'SL', 'Result', 'Exit price', 'Profit / Loss Amount (₹)', 'Exit date'];
     const row = values => '<Row>' + values.map(value => '<Cell><Data ss:Type="' + (typeof value === 'number' && Number.isFinite(value) ? 'Number' : 'String') + '">' + xmlEscape(value) + '</Data></Cell>').join('') + '</Row>';
     const rows = [row(headers), ...entries.map(entry => {
       const closed = entry.result && entry.result !== 'Pending';
       const pnl = sheetPnl(entry);
       // Older records predate exitDate; updatedAt is the best available date for those rows.
       const exitDate = closed ? entry.exitDate || dateInIndia(entry.updatedAt) : '';
-      return row([entry.symbol, entry.date, entry.dayInstrument || '', entry.dayContractSymbol || '', entry.dayHigh ?? '', entry.dayLow ?? '', entry.dayClose ?? entry.entry, entry.quantity, entry.tp, entry.sl, entry.result || 'Pending', entry.exitPrice ?? '', pnl ?? '', exitDate]);
+      return row([entry.symbol, entry.date, entry.quantity, entry.tp, entry.sl, entry.result || 'Pending', entry.exitPrice ?? '', pnl ?? '', exitDate]);
     })].join('');
     const workbook = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Sheets"><Table>' + rows + '</Table></Worksheet></Workbook>';
     return new File([workbook], 'RECORD-Sheets-' + indiaDate() + '.xls', { type: 'application/vnd.ms-excel' });
@@ -409,7 +412,7 @@ export default function SheetsPage() {
     <form className="panel sheets-entry-form" onSubmit={saveEntry}>
       <div className="panel-head"><div><h2>{editingId ? 'Update stock' : 'Add a stock'}</h2><p>Prices are loaded from the nearest futures contract by default. Choose from up to three available expiries and edit every level.</p><small>Choose whole-share quantity or enter a budget. Budget sizing rounds down using your entry price.</small></div>{editingId && <button className="icon-btn" type="button" onClick={() => { setEditingId(''); setForm(emptyForm()); }} aria-label="Cancel edit"><X size={17}/></button>}</div>
       <div className="sheets-form-grid">
-        <label>Stock name / symbol<StockAutocomplete required maxLength="30" value={form.symbol} onChange={event => updateForm('symbol', event.target.value)} onSelect={async stock => { const changedSymbol = form.symbol && form.symbol.toUpperCase() !== stock.symbol.toUpperCase(); selectedSymbol.current = stock.symbol; const date = form.date; setForm(current => ({ ...current, symbol: stock.symbol, entry: changedSymbol ? '' : current.entry, dayHigh: changedSymbol ? '' : current.dayHigh, dayLow: changedSymbol ? '' : current.dayLow, dayClose: changedSymbol ? '' : current.dayClose, dayInstrument: '', dayContractSymbol: '', tp: changedSymbol ? '' : current.tp, sl: changedSymbol ? '' : current.sl, quantity: stock.lotSize ? String(stock.lotSize) : current.quantity, quantityMode: stock.lotSize ? 'quantity' : current.quantityMode, investmentAmount: stock.lotSize ? '' : current.investmentAmount })); const contracts = await fetchAvailableFutures(stock.symbol); if (contracts[0]) { setForm(current => ({ ...current, dayContractSymbol: contracts[0].symbol, dayInstrument: 'Futures' })); fetchDailyPrices(stock.symbol, date, contracts[0].symbol); } }} placeholder="Type a company name or symbol" autoComplete="off"/></label>
+        <div className="sheets-symbol-field"><label>Stock name / symbol<StockAutocomplete required maxLength="30" value={form.symbol} onChange={event => updateForm('symbol', event.target.value)} onSelect={async stock => { const changedSymbol = form.symbol && form.symbol.toUpperCase() !== stock.symbol.toUpperCase(); selectedSymbol.current = stock.symbol; const date = form.date; setForm(current => ({ ...current, symbol: stock.symbol, entry: changedSymbol ? '' : current.entry, dayHigh: changedSymbol ? '' : current.dayHigh, dayLow: changedSymbol ? '' : current.dayLow, dayClose: changedSymbol ? '' : current.dayClose, dayInstrument: '', dayContractSymbol: '', tp: changedSymbol ? '' : current.tp, sl: changedSymbol ? '' : current.sl, quantity: '', quantityMode: current.quantityMode, investmentAmount: current.investmentAmount || '100000' })); const contracts = await fetchAvailableFutures(stock.symbol); if (contracts[0]) { setForm(current => ({ ...current, dayContractSymbol: contracts[0].symbol, dayInstrument: 'Futures' })); fetchDailyPrices(stock.symbol, date, contracts[0].symbol); } }} placeholder="Type a company name or symbol" autoComplete="off"/></label>{!editingId && <label className="sheets-multi-add-toggle"><input type="checkbox" checked={multiAddEnabled} onChange={event => setMultiAddEnabled(event.target.checked)}/> Add multiple stocks for this date</label>}</div>
         <label>Trading date<input type="date" required value={form.date} onChange={event => { const date = event.target.value; updateForm('date', date); if (form.symbol) fetchDailyPrices(form.symbol, date, form.dayContractSymbol); }}/></label>
         <label>Futures expiry<select value={form.dayContractSymbol} disabled={futuresLoading || !futuresContracts.length} onChange={event => { const contractSymbol = event.target.value; setForm(current => ({ ...current, dayContractSymbol: contractSymbol, dayInstrument: 'Futures' })); fetchDailyPrices(form.symbol, form.date, contractSymbol); }}><option value="">{futuresLoading ? 'Loading futures…' : futuresContracts.length ? 'Select futures contract' : 'Choose a stock first'}</option>{futuresContracts.map((contract, index) => <option key={contract.symbol} value={contract.symbol}>{index === 0 ? 'Nearest · ' : ''}{contract.expiryDate} · {contract.symbol}</option>)}</select></label>
         <label>Closing price · entry<input type="number" required min="0.01" step="any" value={form.entry} onChange={event => updateForm('entry', event.target.value)} placeholder="Fetched from FYERS"/></label>

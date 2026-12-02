@@ -7,14 +7,14 @@ import WatchlistCard from './components/WatchlistCard.jsx';
 import OutcomeEntryForm from './components/OutcomeEntryForm.jsx';
 import FuturesMarginEstimate from './components/FuturesMarginEstimate.jsx';
 import WatchlistFilters from './components/WatchlistFilters.jsx';
-import { dayForDate, displayCreatedDate, displayDate, localDate, STOCK_STATUSES, TRADING_TYPES } from './constants.js';
+import { dayForDate, displayCreatedDate, displayDate, localDate, TRADING_TYPES } from './constants.js';
 import { calculateRecordedStockPnl } from '../../utils/calendarPerformance.js';
 import { indiaDate, indiaTime, nextTradingDate } from '../../utils/trading.js';
 import useLiveQuotes from '../../hooks/useLiveQuotes.js';
 import LivePrice from '../../components/LivePrice.jsx';
 import './watchlist.css';
 
-const emptyFilters = { search: '', type: '', date: '', from: '', to: '', marker: '', status: '', sort: 'date-desc' };
+const emptyFilters = { search: '', date: '', from: '', to: '', sort: 'date-desc' };
 const errorText = error => error instanceof Error ? error.message : 'Something went wrong.';
 const outcomeLabel = outcome => outcome === 'Traded' || !outcome ? 'Pending' : outcome;
 const csvCell = value => `"${String(value ?? '').replaceAll('"', '""')}"`;
@@ -175,12 +175,9 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
   const filteredWatchlists = useMemo(() => {
     const search = filters.search.trim().toLowerCase();
     const result = watchlists.filter(list => {
-      if (filters.type && list.tradingType !== filters.type) return false;
       if (!pro && filters.date && list.tradingDate !== filters.date) return false;
       if (pro && filters.from && list.tradingDate < filters.from) return false;
       if (pro && filters.to && list.tradingDate > filters.to) return false;
-      if (pro && filters.marker && !list.markers?.includes(filters.marker)) return false;
-      if (pro && filters.status && list.status !== filters.status) return false;
       if (search && ![list.name, list.tradingDate, ...(list.symbols || [])].some(value => String(value).toLowerCase().includes(search))) return false;
       return true;
     });
@@ -377,7 +374,12 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
   }
 
   function requestOutcome(item, outcome) {
-    if (outcome === outcomeLabel(item.outcome)) return;
+    const currentOutcome = outcomeLabel(item.outcome);
+    if (outcome === currentOutcome && ['Pending', 'No Trade'].includes(outcome)) return;
+    if (outcome === 'Pending' && currentOutcome !== 'Pending') {
+      editPendingTrade(item);
+      return;
+    }
     if (['Pending', 'No Trade'].includes(outcome)) {
       setOutcomeEntry(null);
       saveOutcome(item, outcome);
@@ -686,7 +688,7 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
           const resultItem = { ...item, watchlistId: workspace._id };
           const partialPnl = item.actualExitFills?.length ? calculateRecordedStockPnl(item) : null;
           return <React.Fragment key={item._id}>
-            <div className="daily-result-row"><div><b>{item.symbol}</b><small>{item.stockName || workspace.name} · {workspace.tradingType}</small>{item.actualExitFills?.length > 0 && <small>Exited {item.actualQuantity - item.actualRemainingQuantity} of {item.actualQuantity} shares · average {formatRupees(item.actualAverageExitPrice)} · realized {partialPnl === null ? '—' : formatRupees(partialPnl)}</small>}{outcomeLabel(item.outcome)==='Pending'&&<LivePrice compact quote={todayQuotes[String(item.symbol||'').toUpperCase()]}/>}</div><div className="result-actions">{outcomeLabel(item.outcome)==='Pending' ? <>{['Pending','Win','Loss','No Trade'].map(outcome => <button key={outcome} type="button" disabled={outcomeSaving} className={`result-btn ${outcome.toLowerCase().replaceAll(' ','-')} ${outcomeLabel(item.outcome)===outcome?'selected':''}`} onClick={() => requestOutcome(resultItem, outcome)}>{outcome}</button>)}<button type="button" className="btn subtle" disabled={outcomeSaving} onClick={() => editPendingTrade(resultItem)}>Edit trade / partial exit</button></> : <span className={`result-badge ${item.outcome.toLowerCase().replaceAll(' ','-')}`}>{outcomeLabel(item.outcome)} · Locked</span>}</div></div>
+            <div className="daily-result-row"><div><b>{item.symbol}</b><small>{item.stockName || workspace.name} · {workspace.tradingType}</small>{item.actualExitFills?.length > 0 && <small>Exited {item.actualQuantity - item.actualRemainingQuantity} of {item.actualQuantity} shares · average {formatRupees(item.actualAverageExitPrice)} · realized {partialPnl === null ? '—' : formatRupees(partialPnl)}</small>}{outcomeLabel(item.outcome)==='Pending'&&<LivePrice compact quote={todayQuotes[String(item.symbol||'').toUpperCase()]}/>}</div><div className="result-actions">{['Pending','Win','Loss','No Trade'].map(outcome => <button key={outcome} type="button" disabled={outcomeSaving} className={`result-btn ${outcome.toLowerCase().replaceAll(' ','-')} ${outcomeLabel(item.outcome)===outcome?'selected':''}`} onClick={() => requestOutcome(resultItem, outcome)}>{outcome}</button>)}{outcomeLabel(item.outcome)==='Pending' ? <button type="button" className="btn subtle" disabled={outcomeSaving} onClick={() => editPendingTrade(resultItem)}>Edit trade / partial exit</button> : <button type="button" className="btn subtle" disabled={outcomeSaving} onClick={() => requestOutcome(resultItem, item.outcome)}>Edit result details</button>}</div></div>
             {outcomeEntry?.item._id === item._id && <OutcomeEntryForm entry={outcomeEntry} saving={outcomeSaving} onChange={updateOutcomeEntry} onCancel={() => setOutcomeEntry(null)} onSubmit={submitOutcomeEntry}/>}
           </React.Fragment>;
         }) : <p className="muted">No stocks were planned for this date.</p>}</section>}
@@ -703,9 +705,6 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
     );
   }
 
-  const totalStocks = watchlists.reduce((total, list) => total + (list.stockCount || 0), 0);
-  const totalActual = trades.filter(trade => trade.watchlistId).length;
-  const statusCounts = STOCK_STATUSES.map(status => ({ status, count: watchlists.reduce((total, list) => total + (list.statuses || []).filter(value => value === status).length, 0) }));
   const holidayDates = marketDays.filter(day => day.isHoliday).map(day => day.date);
   const nextSessionDate = nextTradingDate(liveDate, holidayDates);
   const nextSessionDaysLeft = calendarDaysBetween(liveDate, nextSessionDate);
@@ -718,7 +717,7 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
         <div className="panel-head"><div><div className="eyebrow">LIVE DATE SYNC · {dayForDate(liveDate).toUpperCase()}</div><h3>Today's Stocks</h3><p>Stocks planned for today appear here automatically when the date changes.</p></div><button className="btn subtle" type="button" onClick={exportDailyResults}><Download size={15}/> Export all results</button></div>
         {todayItems.length > 0 && <div className="today-result-counts"><span><b>{todayItems.filter(item => item.outcome === 'Win').length}</b> Wins</span><span><b>{todayItems.filter(item => item.outcome === 'Loss').length}</b> Losses</span><span><b>{todayItems.filter(item => item.outcome === 'No Trade').length}</b> No Trade</span><span><b>{todayItems.filter(item => outcomeLabel(item.outcome) === 'Pending').length}</b> Pending</span></div>}
         {todayLoading ? <p className="muted">Loading today's stocks…</p> : todayItems.length ? <div className="today-stock-chips">{todayItems.map(item => <div className="today-stock-entry-wrap" key={item._id}>
-          <div className="today-stock-chip"><b>{item.symbol}</b>{outcomeLabel(item.outcome)==='Pending'&&<LivePrice compact quote={todayQuotes[String(item.symbol||'').toUpperCase()]}/>}<span>{item.tradingType}</span>{outcomeLabel(item.outcome)==='Pending' ? <><span className="result-badge pending">Pending</span><div className="result-actions compact">{['Pending','Win','Loss','No Trade'].map(outcome => <button key={outcome} className={`result-btn ${outcome.toLowerCase().replaceAll(' ','-')} ${outcomeLabel(item.outcome)===outcome?'selected':''}`} type="button" disabled={outcomeSaving} onClick={() => requestOutcome(item, outcome)}>{outcome}</button>)}</div></> : <span className={`result-badge ${item.outcome.toLowerCase().replaceAll(' ','-')}`}>{outcomeLabel(item.outcome)} · Locked</span>}</div>
+          <div className="today-stock-chip"><b>{item.symbol}</b>{outcomeLabel(item.outcome)==='Pending'&&<LivePrice compact quote={todayQuotes[String(item.symbol||'').toUpperCase()]}/>}<span>{item.tradingType}</span><span className={`result-badge ${outcomeLabel(item.outcome).toLowerCase().replaceAll(' ','-')}`}>{outcomeLabel(item.outcome)}</span><div className="result-actions compact">{['Pending','Win','Loss','No Trade'].map(outcome => <button key={outcome} className={`result-btn ${outcome.toLowerCase().replaceAll(' ','-')} ${outcomeLabel(item.outcome)===outcome?'selected':''}`} type="button" disabled={outcomeSaving} onClick={() => requestOutcome(item, outcome)}>{outcome}</button>)}{outcomeLabel(item.outcome)==='Pending'&&<button type="button" className="btn subtle" disabled={outcomeSaving} onClick={() => editPendingTrade(item)}>Edit trade</button>}</div></div>
           <FuturesMarginEstimate symbol={item.symbol}/>
           {outcomeEntry?.item._id === item._id && <OutcomeEntryForm entry={outcomeEntry} saving={outcomeSaving} onChange={updateOutcomeEntry} onCancel={() => setOutcomeEntry(null)} onSubmit={submitOutcomeEntry}/>}
         </div>)}</div> : <div className="today-empty"><span>No planned stocks for today yet.</span><small>Use “Add Stock for Tomorrow” today. The list will move here automatically tomorrow.</small></div>}
@@ -736,7 +735,7 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
         <div className="watchlist-create-actions"><span>{form.tradingDate ? `${dayForDate(form.tradingDate)} · ${form.tradingType}` : 'Choose a trading date'}</span><button className="btn primary" disabled={saving || !form.name.trim() || !form.tradingDate}><Check size={16}/>{saving ? 'Creating…' : 'Create Watchlist'}</button></div>
       </form>}
       {error && <div className="watchlist-error" role="alert">{error}<button type="button" onClick={() => setError('')} aria-label="Dismiss error"><X size={15}/></button></div>}
-      {pro && <div className="watchlist-pro-summary"><section className="panel"><span>Total workspaces</span><b>{watchlists.length}</b></section><section className="panel"><span>Planned stocks</span><b>{totalStocks}</b></section><section className="panel"><span>Linked actual trades</span><b>{totalActual}</b></section><section className="panel"><span>Trade-taken ideas</span><b>{statusCounts.find(value => value.status === 'Trade Taken')?.count || 0}</b></section></div>}
+      {pro && <div className="watchlist-pro-summary"><section className="panel"><span>Total workspaces</span><b>{watchlists.length}</b></section></div>}
       <WatchlistFilters filters={filters} onChange={setFilters} pro={pro} onReset={() => setFilters(emptyFilters)}/>
       <div className="watchlist-results-heading"><div><h2>Watchlist history</h2><span>{filteredWatchlists.length} of {watchlists.length} workspaces · records remain available until deleted</span></div><button className="text-btn" type="button" onClick={loadWatchlists}><RefreshCw size={14}/> Refresh</button></div>
       {loading ? <section className="panel watchlist-loading"><RefreshCw className="spin" size={20}/> Loading your watchlists…</section>
