@@ -62,7 +62,12 @@ const optionEntrySchema = new mongoose.Schema({
   exitTime: { type: String, default: '', validate: value => !value || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) },
   result: { type: String, enum: ['Pending', 'TP Hit', 'SL Hit', 'Win', 'Loss', 'No Trade'], default: 'Pending' },
   charges: { type: Number, min: 0, default: 0 },
-  chargesSynced: { type: Boolean, default: false }
+  chargesSynced: { type: Boolean, default: false },
+  chargeBreakdown: {
+    brokerage: { type: Number, min: 0 }, stt: { type: Number, min: 0 }, exchange: { type: Number, min: 0 },
+    gst: { type: Number, min: 0 }, sebi: { type: Number, min: 0 }, stampDuty: { type: Number, min: 0 }, other: { type: Number, min: 0 }
+  },
+  marginReleased: { type: Number, min: 0 }
 }, { timestamps: true });
 
 optionEntrySchema.index({ userId: 1, date: -1, createdAt: -1 });
