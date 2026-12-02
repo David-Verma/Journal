@@ -486,6 +486,41 @@ router.post('/margin-estimate', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+// Estimate the live broker margin for exactly one current stock-futures lot.
+// This is a read-only FYERS calculator request; it never places an order.
+router.post('/futures-margin-estimate', async (req, res, next) => {
+  try {
+    if (!configured()) return res.status(503).json({ error: 'FYERS is not configured on the server.' });
+    const credentials = await sessionFor(req.user._id);
+    if (!credentials) return res.status(401).json({ error: 'Connect FYERS to estimate futures margin.' });
+    const requested = String(req.body?.symbol || '').trim().toUpperCase();
+    const sideName = req.body?.side === 'Sell' ? 'Sell' : req.body?.side === 'Buy' ? 'Buy' : '';
+    if (!fyersSymbol(requested)) return res.status(400).json({ error: 'Enter a valid NSE stock symbol.' });
+    if (!sideName) return res.status(400).json({ error: 'Choose Buy or Sell.' });
+    const futures = await nearestFuturesContracts([]);
+    const underlying = normalizedUnderlying(requested === 'SOLARIND' ? 'SOLARINDS' : requested);
+    const contract = futures.get(underlying);
+    if (!contract?.lotSize) return res.status(404).json({ error: `No current futures lot is available for ${requested}.` });
+    const [quote] = await fetchFyersQuotes([contract.symbol], credentials.accessToken);
+    const price = Number(quote?.[1]?.lp);
+    if (!(price > 0)) return res.status(502).json({ error: `FYERS did not return a live price for ${contract.symbol}.` });
+    const side = sideName === 'Sell' ? -1 : 1;
+    const response = await fetch(`${fyersApiBase}/api/v3/multiorder/margin`, {
+      method: 'POST',
+      headers: { Authorization: `${process.env.FYERS_APP_ID}:${credentials.accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: [{ symbol: contract.symbol, qty: contract.lotSize, side, type: 1, productType: 'MARGIN', limitPrice: price }] }),
+      signal: AbortSignal.timeout(12000)
+    });
+    const body = await response.json().catch(() => ({}));
+    const data = body.data || body;
+    const margin = Number(data.margin_new_order ?? data.margin_total);
+    if (!response.ok || body.s === 'error' || data.s === 'error' || !Number.isFinite(margin) || margin < 0) {
+      return res.status(response.status === 401 ? 401 : 502).json({ error: body.message || data.message || `FYERS could not estimate margin for ${contract.symbol}.` });
+    }
+    res.json({ symbol: requested, contractSymbol: contract.symbol, expiry: istDateKey(contract.expiry), lotSize: contract.lotSize, futurePrice: price, side: sideName, marginPerLot: margin, availableMargin: Number.isFinite(Number(data.margin_avail)) ? Number(data.margin_avail) : null, source: 'FYERS margin calculator', asOf: new Date().toISOString() });
+  } catch (error) { next(error); }
+});
+
 router.get('/option-history', async (req, res, next) => {
   try {
     if (!configured()) return res.status(503).json({ error: 'FYERS is not configured on the server.' });

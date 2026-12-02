@@ -39,7 +39,8 @@ function optionFields(body = {}) {
   const lots = Number(body.lots);
   const lotSize = Number(body.lotSize);
   const quantity = lots * lotSize;
-  const result = String(body.result || 'Pending');
+  const requestedResult = String(body.result || 'Pending');
+  const result = requestedResult === 'TP Hit' ? 'Win' : requestedResult === 'SL Hit' ? 'Loss' : requestedResult;
   let exit = optionalNumber(body.exit, 'Exit price');
   const target = optionalNumber(body.target, 'Target');
   const stopLoss = optionalNumber(body.stopLoss, 'Stop loss');
@@ -51,8 +52,8 @@ function optionFields(body = {}) {
   const marginReleased = optionalNumber(body.marginReleased, 'Margin released');
   const marginRequired = optionalNumber(body.marginRequired, 'Required margin');
   const availableMargin = optionalNumber(body.availableMargin, 'Available margin');
-  if (result === 'TP Hit' && !(exit > 0) && target > 0) exit = target;
-  if (result === 'SL Hit' && !(exit > 0) && stopLoss > 0) exit = stopLoss;
+  if (requestedResult === 'TP Hit' && !(exit > 0) && target > 0) exit = target;
+  if (requestedResult === 'SL Hit' && !(exit > 0) && stopLoss > 0) exit = stopLoss;
   if (!symbol || symbol.length > 30) throw new Error('Enter a valid stock or index symbol.');
   if (!validDate(date) || !date) throw new Error('Choose a valid trade date.');
   if (entryTime && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(entryTime)) throw new Error('Enter a valid entry time.');
@@ -65,7 +66,7 @@ function optionFields(body = {}) {
   if (underlyingTarget !== null && underlyingTarget <= 0) throw new Error('Underlying target must be greater than zero.');
   if (underlyingStopLoss !== null && underlyingStopLoss <= 0) throw new Error('Underlying stop loss must be greater than zero.');
   if (!Number.isInteger(lots) || lots < 1 || !Number.isInteger(lotSize) || lotSize < 1 || !Number.isSafeInteger(quantity)) throw new Error('Enter valid whole lots and lot size.');
-  if (!['Pending', 'TP Hit', 'SL Hit', 'Win', 'Loss', 'No Trade'].includes(result)) throw new Error('Choose a valid result.');
+  if (!['Pending', 'Win', 'Loss', 'No Trade'].includes(result)) throw new Error('Choose Pending, Win, Loss, or No Trade.');
   // TP/SL premium targets are optional. A trigger can be recorded before its
   // exact option premium is available; its P&L remains unset until an exit is entered.
   if (['Win', 'Loss'].includes(result) && !(exit > 0)) throw new Error('Enter the exit premium before recording a manual Win or Loss.');
@@ -76,45 +77,7 @@ router.get('/options', async (req, res, next) => {
   try {
     const userId = userIdFor(req);
     const entries = await OptionEntry.find({ userId }).sort({ date: -1, createdAt: -1 }).lean();
-    const linkable = entries.filter(entry => !entry.linkedStock?.itemId && entry.result !== 'No Trade');
-    const symbols = [...new Set(linkable.map(entry => entry.symbol).filter(Boolean))];
-    const dates = [...new Set(linkable.map(entry => entry.date).filter(Boolean))];
-    let linkCandidates = [];
-    if (symbols.length && dates.length) {
-      const sessions = await Watchlist.find({ userId, tradingDate: { $in: dates } }).select('_id tradingDate').lean();
-      const sessionDates = new Map(sessions.map(session => [String(session._id), session.tradingDate]));
-      const items = sessions.length ? await WatchlistItem.find({
-        userId, watchlistId: { $in: sessions.map(session => session._id) }, symbol: { $in: symbols }, outcome: { $in: ['Win', 'Loss'] },
-        actualEntry: { $gt: 0 }, actualExit: { $gt: 0 }, actualQuantity: { $gt: 0 }
-      }).lean() : [];
-      const optionByKey = new Map();
-      for (const entry of linkable) {
-        const key = `${entry.symbol}|${entry.date}`;
-        optionByKey.set(key, [...(optionByKey.get(key) || []), entry]);
-      }
-      linkCandidates = items.flatMap(item => {
-        const date = sessionDates.get(String(item.watchlistId));
-        const matchingOptions = optionByKey.get(`${item.symbol}|${date}`) || [];
-        if (!matchingOptions.length) return [];
-        const direction = item.actualDirection || 'Buy';
-        const quantity = Number(item.actualQuantity);
-        const entry = Number(item.actualEntry);
-        const exit = Number(item.actualExit);
-        const charges = Number(item.actualCharges) || 0;
-        return matchingOptions.map(option => ({
-          optionId: String(option._id),
-          stock: {
-            itemId: String(item._id), symbol: item.symbol, stockName: item.stockName || item.symbol, date,
-            outcome: item.outcome, direction, entry, exit, quantity, charges,
-            target: Number(item.target) || null, stopLoss: Number(item.stopLoss) || null,
-            entryTime: item.actualEntryTime || '', exitTime: item.actualExitTime || '',
-            pnl: (direction === 'Sell' ? entry - exit : exit - entry) * quantity - charges,
-            notional: entry * quantity
-          }
-        }));
-      });
-    }
-    res.json({ entries, linkCandidates });
+    res.json({ entries });
   } catch (error) { next(error); }
 });
 
@@ -167,6 +130,7 @@ router.put('/options/:id', async (req, res, next) => {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid option record.' });
     const current = await OptionEntry.findOne({ _id: req.params.id, userId: userIdFor(req) });
     if (!current) return res.status(404).json({ error: 'Option record not found.' });
+    if (current.result !== 'Pending') return res.status(409).json({ error: 'This option record is finalized and locked. Only Pending trades can be edited.' });
     const fields = optionFields(req.body);
     const update = { $set: fields };
     if (current.linkedStock?.itemId && (current.linkedStock.symbol !== fields.symbol || current.linkedStock.date !== fields.date)) update.$unset = { linkedStock: 1 };
@@ -182,6 +146,9 @@ router.put('/options/:id', async (req, res, next) => {
 router.delete('/options/:id', async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid option record.' });
+    const existing = await OptionEntry.findOne({ _id: req.params.id, userId: userIdFor(req) }).select('result');
+    if (!existing) return res.status(404).json({ error: 'Option record not found.' });
+    if (existing.result !== 'Pending') return res.status(409).json({ error: 'This option record is finalized and locked.' });
     const result = await OptionEntry.deleteOne({ _id: req.params.id, userId: userIdFor(req) });
     if (!result.deletedCount) return res.status(404).json({ error: 'Option record not found.' });
     res.json({ ok: true });

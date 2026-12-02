@@ -72,6 +72,7 @@ const greekSummary = greeks => ['delta','gamma','theta','vega','iv'].map(key => 
   return value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) ? `${key[0].toUpperCase()} ${Number(value).toFixed(2)}` : null;
 }).filter(Boolean).join(' · ');
 const displayDate = value => value ? new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${value}T12:00:00+05:30`)) : '—';
+const resultLabel = value => value === 'TP Hit' ? 'Win' : value === 'SL Hit' ? 'Loss' : value;
 
 const friendlyError = (error, fallback) => error instanceof TypeError && error.message === 'Failed to fetch'
   ? 'Could not reach the RECORD server. Check your connection and retry.'
@@ -168,7 +169,6 @@ export default function OptionsPage() {
   const [todayStocks, setTodayStocks] = useState([]);
   const [todayStocksLoading, setTodayStocksLoading] = useState(false);
   const [todayStocksError, setTodayStocksError] = useState('');
-  const [linkCandidates, setLinkCandidates] = useState([]);
 
   useEffect(() => {
     if (!selectedSummary) return undefined;
@@ -182,7 +182,6 @@ export default function OptionsPage() {
     try {
       const result = await api('/options');
       setEntries(result.entries || []);
-      setLinkCandidates(result.linkCandidates || []);
     } catch (loadError) {
       setError(friendlyError(loadError, 'Could not load option records.'));
     } finally { setLoading(false); }
@@ -295,7 +294,7 @@ export default function OptionsPage() {
   const draftInvestment = (Number(form.entry) || 0) * draftQuantity;
   const visible = useMemo(() => entries.filter(item => {
     const matchesText = `${item.symbol} ${item.stockName} ${item.optionType} ${item.strike}`.toLowerCase().includes(search.trim().toLowerCase());
-    return matchesText && (resultFilter === 'All' || item.result === resultFilter);
+    return matchesText && (resultFilter === 'All' || resultLabel(item.result) === resultFilter);
   }), [entries, search, resultFilter]);
   const dateRangeEntries = useMemo(() => visible.filter(item => {
     const tradeDate = item.date;
@@ -718,21 +717,6 @@ export default function OptionsPage() {
     finally { setSaving(false); }
   }
 
-  async function linkStockToOption(optionId, itemId) {
-    try {
-      const result = await api(`/options/${optionId}/link-stock`, {
-        method: 'PUT',
-        body: JSON.stringify({ itemId })
-      });
-      setEntries(current => current.map(item => item._id === optionId ? result.entry : item));
-      setLinkCandidates(current => current.filter(candidate => candidate.optionId !== optionId));
-      setNotice('Stock trade details linked to this option record.');
-      setError('');
-    } catch (linkError) {
-      setError(friendlyError(linkError, 'Could not link the matching stock trade.'));
-    }
-  }
-
   async function deleteEntry(item) {
     if (!window.confirm(`Delete ${item.symbol} ${item.strike} ${item.optionType} from Options?`)) return;
     try {
@@ -744,16 +728,14 @@ export default function OptionsPage() {
   }
 
   async function markResult(item, result) {
-    if (result === item.result) return;
-    const description = result === 'Pending' ? 'reopen' : result === 'No Trade' ? 'mark as No Trade' : `close as ${result}`;
-    if (!window.confirm(`${description} ${item.symbol} ${item.strike} ${item.optionType}? You can edit the result later.`)) return;
-    const exit = result === 'TP Hit' ? Number(item.target) || Number(item.exit) : result === 'SL Hit' ? Number(item.stopLoss) || Number(item.exit) : result === 'No Trade' || result === 'Pending' ? null : Number(item.exit) || null;
-    if (['Win', 'Loss'].includes(result) && !(exit > 0)) { setError('Edit this trade and enter its exit premium before recording a manual Win or Loss.'); return; }
+    if (item.result !== 'Pending' || result === item.result) return;
+    const description = result === 'No Trade' ? 'finalize as No Trade' : `finalize as ${result}`;
+    if (!window.confirm(`${description} ${item.symbol} ${item.strike} ${item.optionType}? Finalized option records are locked.`)) return;
+    const exit = result === 'No Trade' ? null : Number(item.exit) || null;
+    if (['Win', 'Loss'].includes(result) && !(exit > 0)) { setError('Edit this pending trade and enter its exit premium before finalizing it as Win or Loss.'); return; }
     setError(''); setNotice('');
     try {
-      const triggerDate = result === 'TP Hit' ? item.targetHitDate : result === 'SL Hit' ? item.stopLossHitDate : '';
-      const triggerTime = result === 'TP Hit' ? item.targetHitTime : result === 'SL Hit' ? item.stopLossHitTime : '';
-      const resultValue = await api(`/options/${item._id}`, { method: 'PUT', body: JSON.stringify({ ...item, result, exit, exitDate: result === 'Pending' ? '' : triggerDate || item.exitDate || indiaDate(), exitTime: result === 'Pending' ? '' : triggerTime || item.exitTime || indiaTime() }) });
+      const resultValue = await api(`/options/${item._id}`, { method: 'PUT', body: JSON.stringify({ ...item, result, exit, exitDate: indiaDate(), exitTime: indiaTime() }) });
       setEntries(current => current.map(value => value._id === item._id ? resultValue.entry : value));
     } catch (updateError) { setError(updateError instanceof Error ? updateError.message : 'Could not update this option result.'); }
   }
@@ -766,7 +748,7 @@ export default function OptionsPage() {
 
   return <div className="options-page">
     <header className="page-head"><div><div className="eyebrow">METHOD C · OPTIONS</div><h1>Method C = Options</h1><p>Record CE and PE trades, distinguish premium paid from premium received, and review P&amp;L.</p></div></header>
-    <section className="options-daily-summary panel" aria-label="Today's executed options totals"><div className="options-daily-summary-heading"><div><span className="eyebrow">TODAY · {displayDate(indiaDate())}</span><h2>Daily trading summary</h2></div><span>{todayExecuted.length} executed {todayExecuted.length === 1 ? 'trade' : 'trades'}</span></div><div className="options-daily-summary-grid">
+    {todayExecuted.length > 0 && <section className="options-daily-summary panel" aria-label="Today's executed options totals"><div className="options-daily-summary-heading"><div><span className="eyebrow">TODAY · {displayDate(indiaDate())}</span><h2>Daily trading summary</h2></div><span>{todayExecuted.length} executed {todayExecuted.length === 1 ? 'trade' : 'trades'}</span></div><div className="options-daily-summary-grid">
       <div><small>Total trades</small><b>{todayExecuted.length}</b></div>
       <div><small>Winning trades</small><b className="positive">{todayExecuted.filter(item => ['Win','TP Hit'].includes(item.result)).length}</b></div>
       <div><small>Losing trades</small><b className="negative">{todayExecuted.filter(item => ['Loss','SL Hit'].includes(item.result)).length}</b></div>
@@ -777,7 +759,7 @@ export default function OptionsPage() {
       <div><small>Net realized P&amp;L</small><b className={todayNet > 0 ? 'positive' : todayNet < 0 ? 'negative' : ''}>{!todayExecuted.length ? 'No closed trades today' : todayNet === null ? 'Charges not synced' : money(todayNet)}</b></div>
       <div><small>Total margin used</small><b>{todayMarginKnown ? money(todayMargin) : 'Not available'}</b></div>
       <div><small>Return on total margin</small><b>{!todayExecuted.length ? 'No closed trades today' : todayNet === null || !todayMarginKnown || !(todayMargin > 0) ? 'Not available' : `${(todayNet / todayMargin * 100).toFixed(2)}%`}</b></div>
-    </div><p>Closed option trades dated today are counted once. Empty days show “No closed trades today”; net P&amp;L and return stay unavailable until actual charges and required short-trade margin are recorded.</p></section>
+    </div><p>Closed option trades dated today are counted once. Net P&amp;L and return stay unavailable until actual charges and required short-trade margin are recorded.</p></section>}
     <section className="options-overview" aria-label="Options totals">{summaryCards.map(card => <button type="button" key={card.id} className={`options-overview-card ${card.id}${card.id === 'unrealized' && metrics.unrealized !== 0 ? metrics.unrealized > 0 ? ' positive' : ' negative' : ''}`} onClick={() => setSelectedSummary(card.id)} aria-label={`${card.label}: ${card.value}. Open details`}><small>{card.label}</small><b>{card.value}</b><small>{card.detail}</small><span className="options-overview-more">View details <ChevronRight size={13}/></span></button>)}</section>
     <section className="panel options-today-fetch" aria-label="Fetch today's watchlist stocks">
       <div className="options-today-fetch-head">
@@ -841,11 +823,11 @@ export default function OptionsPage() {
         <label>Lot size · editable<input type="number" min="1" step="1" required value={form.lotSize} onChange={event => update('lotSize', event.target.value)} placeholder="Filled from contract data"/></label>
         <label className="option-entry-field">Entry premium · editable<input type="number" min="0.01" step="any" required value={form.entry} onChange={event => update('entry', event.target.value)} placeholder={form.date === indiaDate() ? (form.action === 'Buy' ? 'Ask premium' : 'Bid premium') : 'Fetch from selected date & time'}/>{form.date === indiaDate() && currentOptionQuote && <LivePrice compact quote={currentOptionQuote}/>}<button type="button" className={`option-fetch-premium${isWeekend(form.date) ? ' market-closed' : ''}`} disabled={historyPriceLoading || !form.contractSymbol || !form.entryTime || isWeekend(form.date)} onClick={() => fetchHistoricalPremium({ closing: form.date < indiaDate() || (form.date === indiaDate() && indiaTime() >= '15:30') })}>{historyPriceLoading ? <><RefreshCw size={13} className="spin"/> Looking up candle…</> : isWeekend(form.date) ? <>Market closed · no candle</> : <><CalendarDays size={13}/> {form.date < indiaDate() || (form.date === indiaDate() && indiaTime() >= '15:30') ? 'Fetch latest closing premium' : `Fetch premium at ${form.entryTime || 'entry time'} IST`}</>}</button></label>
         <div className="options-section-label"><span>04</span><div><b>Exit &amp; result</b><small>Leave pending until the position is closed.</small></div></div>
-        <label>Result<select value={form.result} onChange={event => updateResult(event.target.value)}><option>Pending</option><option>TP Hit</option><option>SL Hit</option><option>Win</option><option>Loss</option><option>No Trade</option></select></label>
-        <label>Exit premium · needed for P&amp;L<input type="number" min="0" step="any" value={form.exit} onChange={event => update('exit', event.target.value)} placeholder={form.result === 'TP Hit' ? 'Optional if TP premium is blank' : form.result === 'SL Hit' ? 'Optional if SL premium is blank' : 'Set when closing'}/><small className="options-field-hint">TP and SL can be saved blank and edited later. P&amp;L appears once an exit premium is available.</small></label>
+        <label>Result<select value={resultLabel(form.result)} onChange={event => updateResult(event.target.value)}><option>Pending</option><option>Win</option><option>Loss</option><option>No Trade</option></select></label>
+        <label>Exit premium · needed for P&amp;L<input type="number" min="0" step="any" value={form.exit} onChange={event => update('exit', event.target.value)} placeholder="Enter actual exit premium"/><small className="options-field-hint">Enter the actual exit premium before finalizing a Win or Loss. Pending trades remain editable.</small></label>
         {form.result !== 'Pending' && <>
            <label>Exit date<TradingDateField value={form.exitDate} holidays={holidayDates} onChange={date => update('exitDate', date)}/><small className="options-field-hint">Select the NSE session when you closed this position.</small></label>
-          <label>Exit time · IST<TradingTimeField value={form.exitTime} onChange={value => update('exitTime', value)} required={['TP Hit', 'SL Hit', 'Win', 'Loss'].includes(form.result)}/></label>
+          <label>Exit time · IST<TradingTimeField value={form.exitTime} onChange={value => update('exitTime', value)} required={['Win', 'Loss'].includes(form.result)}/></label>
         </>}
         <label>Total charges<input type="number" min="0" step="any" value={form.charges} onChange={event => update('charges', event.target.value)} placeholder="Enter actual charges if known"/></label>
         <div className="options-charge-inputs"><span>Charge breakdown (enter only verified amounts)</span><div>{[['brokerage','Brokerage'],['stt','STT'],['exchange','Exchange'],['gst','GST'],['sebi','SEBI'],['stampDuty','Stamp duty'],['other','Other']].map(([key,label])=><label key={key}>{label}<input type="number" min="0" step="any" value={form.chargeBreakdown?.[key] ?? ''} onChange={event => setForm(current => ({ ...current, chargeBreakdown: { ...(current.chargeBreakdown || {}), [key]: event.target.value } }))} placeholder="Not available"/></label>)}</div><small className="options-field-hint">These values are manual; FYERS has not supplied a synced contract note.</small></div>
@@ -870,27 +852,10 @@ export default function OptionsPage() {
       {error && <p className="options-message error" role="alert">{error}</p>}{notice && <p className="options-message success" role="status">{notice}</p>}
       <div className="options-form-actions"><small>Strike fills from the selected contract. TP and SL are optional and only saved when enabled.</small><button className="btn primary" type="submit" disabled={saving || !form.symbol || !form.date || !(Number(form.entry) > 0) || !form.contractSymbol || !(Number(currentContract?.strike) > 0 || Number(form.strike) > 0) || !form.lotSize}>{saving ? 'Saving…' : <><Check size={16}/>{editingId ? 'Save changes' : 'Save option trade'}</>}</button></div>
     </form>
-    {linkCandidates.length > 0 && <section className="panel options-link-candidates" aria-label="Available stock trade details">
-      <div className="options-link-candidates-head"><div><span className="eyebrow">MATCHED STOCK DETAILS</span><h2>Complete trade details found</h2><p>Matching Win/Loss stock executions from the same symbol and date.</p></div><span>{linkCandidates.length} match{linkCandidates.length === 1 ? '' : 'es'}</span></div>
-      <div className="options-link-candidate-list">
-        {linkCandidates.map(candidate => {
-          const option = entries.find(item => item._id === candidate.optionId);
-          const stock = candidate.stock;
-          return <article key={`${candidate.optionId}-${stock.itemId}`}>
-            <div><b>{stock.stockName || stock.symbol}</b><small>{stock.symbol} · {displayDate(stock.date)} · {stock.direction}</small><small>Entry {stock.entryTime || 'Not available'} IST · Exit {stock.exitTime || 'Not available'} IST</small></div>
-            <div><small>Entry / Exit</small><b>{stock.entry ? money(stock.entry) : 'Not available'} / {stock.exit ? money(stock.exit) : 'Not available'}</b></div>
-            <div><small>Quantity</small><b>{stock.quantity ? stock.quantity.toLocaleString('en-IN') : 'Not available'}</b></div>
-            <div><small>Target / stop loss</small><b>{stock.target ? money(stock.target) : 'Not available'} / {stock.stopLoss ? money(stock.stopLoss) : 'Not available'}</b></div>
-            <div><small>Stock P&amp;L</small><b className={stock.pnl > 0 ? 'positive' : stock.pnl < 0 ? 'negative' : ''}>{Number.isFinite(stock.pnl) ? money(stock.pnl) : 'Not available'}</b></div>
-            <button type="button" className="btn subtle" onClick={() => linkStockToOption(candidate.optionId, stock.itemId)} disabled={!option}>Link details</button>
-          </article>;
-        })}
-      </div>
-    </section>}
     <section className="options-records"><div className="options-records-heading"><div><span className="eyebrow">YOUR OPTIONS JOURNAL</span><h2>Recorded option trades</h2><p>{dateFiltered.length} shown · {entries.length} saved</p></div><button type="button" className="text-btn" onClick={loadEntries} disabled={loading}><RefreshCw size={15}/> Refresh</button></div>
       <div className="options-filters">
         <label><Search size={16}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search symbol or strike"/></label>
-        <select value={resultFilter} onChange={event => setResultFilter(event.target.value)} aria-label="Filter option results">{['All', 'Pending', 'TP Hit', 'SL Hit', 'Win', 'Loss', 'No Trade'].map(value => <option key={value}>{value}</option>)}</select>
+        <select value={resultFilter} onChange={event => setResultFilter(event.target.value)} aria-label="Filter option results">{['All', 'Pending', 'Win', 'Loss', 'No Trade'].map(value => <option key={value}>{value}</option>)}</select>
         <label className="options-range-filter"><span>From</span><input type="date" value={historyFrom} max={historyTo || undefined} onChange={event => { setHistoryFrom(event.target.value); setAllDates(true); }}/></label>
         <label className="options-range-filter"><span>To</span><input type="date" value={historyTo} min={historyFrom || undefined} onChange={event => { setHistoryTo(event.target.value); setAllDates(true); }}/></label>
         <button type="button" className={`options-all-dates ${allDates ? 'active' : ''}`} onClick={() => { setHistoryFrom(''); setHistoryTo(''); setAllDates(true); }}>{allDates && !historyFrom && !historyTo ? 'All dates' : 'Clear dates'}</button>
@@ -907,8 +872,10 @@ export default function OptionsPage() {
             const pnl = pnlFor(item);
             const quantity = Number(item.quantity) || quantityFor(item);
             const KindIcon = pnl > 0 ? ArrowUpRight : pnl < 0 ? ArrowDownRight : CalendarDays;
+            const finalized = item.result !== 'Pending';
+            const visibleResult = resultLabel(item.result);
             return <article className="panel options-record" key={item._id}>
-              <div className="options-record-top"><div className="options-contract-icon">{item.optionType}</div><div className="options-contract-name"><h3>{item.symbol} <span>{item.strike} {item.optionType}</span></h3><p>{item.contractSymbol || item.stockName || 'Option contract'} · {item.action} · Entry {displayDate(item.date)}{item.entryTime ? ` ${item.entryTime} IST` : ''}{item.exitDate ? ` · Exit ${displayDate(item.exitDate)}${item.exitTime ? ` ${item.exitTime} IST` : ''}` : ''} · {item.expiry ? `Exp ${displayDate(item.expiry)}` : 'Expiry not set'}</p>{(item.targetHitDate || item.stopLossHitDate) && <small className="option-level-sub">{item.targetHitDate && `TP reached ${displayDate(item.targetHitDate)}${item.targetHitTime ? ` ${item.targetHitTime} IST` : ''}`}{item.targetHitDate && item.stopLossHitDate ? ' · ' : ''}{item.stopLossHitDate && `SL reached ${displayDate(item.stopLossHitDate)}${item.stopLossHitTime ? ` ${item.stopLossHitTime} IST` : ''}`}</small>}{item.result === 'Pending' && optionQuotes[item.contractSymbol] && <LivePrice compact quote={optionQuotes[item.contractSymbol]}/>}</div><span className={`options-action-badge ${item.action.toLowerCase()}`}>{item.action}</span><label className="options-result-control"><span className={`options-result-badge ${item.result.toLowerCase().replaceAll(' ', '-')}`}>{item.result}</span><select value={item.result} onChange={event => { const nextResult = event.target.value; event.target.value = item.result; markResult(item, nextResult); }} aria-label={`Update result for ${item.symbol}`}>{['Pending', 'TP Hit', 'SL Hit', 'Win', 'Loss', 'No Trade'].map(value => <option key={value}>{value}</option>)}</select></label><div className="options-record-actions"><button type="button" className="icon-btn" onClick={() => editEntry(item)} aria-label={`Edit ${item.symbol} option`}><Pencil size={15}/></button><button type="button" className="icon-btn danger" onClick={() => deleteEntry(item)} aria-label={`Delete ${item.symbol} option`}><Trash2 size={15}/></button></div></div>
+              <div className="options-record-top"><div className="options-contract-icon">{item.optionType}</div><div className="options-contract-name"><h3>{item.symbol} <span>{item.strike} {item.optionType}</span></h3><p>{item.contractSymbol || item.stockName || 'Option contract'} · {item.action} · Entry {displayDate(item.date)}{item.entryTime ? ` ${item.entryTime} IST` : ''}{item.exitDate ? ` · Exit ${displayDate(item.exitDate)}${item.exitTime ? ` ${item.exitTime} IST` : ''}` : ''} · {item.expiry ? `Exp ${displayDate(item.expiry)}` : 'Expiry not set'}</p>{(item.targetHitDate || item.stopLossHitDate) && <small className="option-level-sub">{item.targetHitDate && `TP reached ${displayDate(item.targetHitDate)}${item.targetHitTime ? ` ${item.targetHitTime} IST` : ''}`}{item.targetHitDate && item.stopLossHitDate ? ' · ' : ''}{item.stopLossHitDate && `SL reached ${displayDate(item.stopLossHitDate)}${item.stopLossHitTime ? ` ${item.stopLossHitTime} IST` : ''}`}</small>}{item.result === 'Pending' && optionQuotes[item.contractSymbol] && <LivePrice compact quote={optionQuotes[item.contractSymbol]}/>}</div><span className={`options-action-badge ${item.action.toLowerCase()}`}>{item.action}</span>{finalized ? <span className={`options-result-badge ${visibleResult.toLowerCase().replaceAll(' ', '-')}`}>{visibleResult} · Locked</span> : <label className="options-result-control"><span className="options-result-badge pending">Pending</span><select value="Pending" onChange={event => { const nextResult = event.target.value; event.target.value = 'Pending'; markResult(item, nextResult); }} aria-label={`Finalize ${item.symbol} option result`}><option>Pending</option><option>Win</option><option>Loss</option><option>No Trade</option></select></label>}<div className="options-record-actions"><button type="button" className="icon-btn" disabled={finalized} onClick={() => editEntry(item)} aria-label={finalized ? `${item.symbol} option is locked` : `Edit ${item.symbol} option`}><Pencil size={15}/></button><button type="button" className="icon-btn danger" disabled={finalized} onClick={() => deleteEntry(item)} aria-label={finalized ? `${item.symbol} option is locked` : `Delete ${item.symbol} option`}><Trash2 size={15}/></button></div></div>
                {(() => {
                  const mark = latestEodMark(item);
                  const liveMarkPnl = item.result === 'Pending' && optionQuotes[item.contractSymbol]?.price

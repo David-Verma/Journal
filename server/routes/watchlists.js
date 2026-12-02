@@ -25,7 +25,7 @@ const todayInIndia = () => {
 const ensureFutureEditable = watchlist => {
   if (watchlist.tradingDate <= todayInIndia()) {
     const error = new Error(watchlist.tradingDate === todayInIndia()
-      ? 'Today is result-only. You can mark Pending, Traded, Win, Loss or No Trade.'
+      ? 'Today is result-only. You can keep a stock Pending or finalize it as Win, Loss or No Trade.'
       : 'This date is locked. Past watchlists are read-only.');
     error.status = 423;
     error.statusCode = 423;
@@ -357,16 +357,17 @@ router.put('/watchlists/:watchlistId/items/:itemId/outcome', async (req, res, ne
     const userId = userIdFor(req);
     const watchlist = await Watchlist.findOne({ _id: req.params.watchlistId, userId }).select('_id tradingDate');
     if (!watchlist) return res.status(404).json({ error: 'Watchlist not found.' });
-    const outcome = String(req.body.outcome || '');
-    if (!['Pending', 'Traded', 'Win', 'Loss', 'No Trade'].includes(outcome)) {
-      return res.status(400).json({ error: 'Choose Pending, Traded, Win, Loss or No Trade.' });
+    const requestedOutcome = String(req.body.outcome || '');
+    const outcome = requestedOutcome === 'Traded' ? 'Pending' : requestedOutcome;
+    if (!['Pending', 'Win', 'Loss', 'No Trade'].includes(outcome)) {
+      return res.status(400).json({ error: 'Choose Pending, Win, Loss or No Trade.' });
     }
     const existingItem = await WatchlistItem.findOne({ _id: req.params.itemId, watchlistId: watchlist._id, userId });
     if (!existingItem) return res.status(404).json({ error: 'Stock not found in this watchlist.' });
-    if (watchlist.tradingDate !== todayInIndia() && existingItem.outcome !== 'Pending') {
-      return res.status(423).json({ error: 'Only Pending watchlist stocks can still be edited. Final results remain locked.' });
+    if (['Win', 'Loss', 'No Trade'].includes(existingItem.outcome)) {
+      return res.status(423).json({ error: 'This stock result is finalized and locked. Only Pending stocks can be edited.' });
     }
-    if (Array.isArray(existingItem.actualExitFills) && existingItem.actualExitFills.length && ['Traded', 'No Trade'].includes(outcome)) {
+    if (Array.isArray(existingItem.actualExitFills) && existingItem.actualExitFills.length && outcome === 'No Trade') {
       return res.status(409).json({ error: 'This stock already has recorded exits. Keep it Pending or close the remaining shares as Win or Loss.' });
     }
     const update = { $set: { outcome, outcomeUpdatedAt: new Date() } };
@@ -641,7 +642,7 @@ router.post('/watchlist-backup/restore', async (req, res, next) => {
       if (sourceItems.length > 5000) return res.status(400).json({ error: 'A watchlist backup may include up to 5000 stocks.' });
       for (const sourceItem of sourceItems) {
         const itemFields = stockFields(sourceItem, { creating: true });
-        const outcome = ['Pending', 'Traded', 'Win', 'Loss', 'No Trade'].includes(sourceItem.outcome)
+        const outcome = ['Win', 'Loss', 'No Trade'].includes(sourceItem.outcome)
           ? sourceItem.outcome
           : 'Pending';
         const outcomeFields = { outcome };

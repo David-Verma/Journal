@@ -17,6 +17,7 @@ export async function api(path, options = {}) {
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)
     && !cleanPath.startsWith('/auth/')
     && cleanPath !== '/fyers/margin-estimate'
+    && cleanPath !== '/fyers/futures-margin-estimate'
     && cleanPath !== '/me/password'
     && cleanPath !== '/lot-sizes/parse-pdf') {
     const message = cleanPath.startsWith('/sheets') ? 'A Sheets change was saved to your account.'
