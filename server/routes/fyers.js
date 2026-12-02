@@ -8,7 +8,7 @@ import { MarketDay } from '../models/marketDay.js';
 const router = express.Router();
 const fyersApiBase = 'https://api-t1.fyers.in';
 const fyersFoMasterUrl = 'https://public.fyers.in/sym_details/NSE_FO_sym_master.json';
-let futuresMasterCache = { expiresAt: 0, contracts: new Map(), optionLots: new Map() };
+let futuresMasterCache = { expiresAt: 0, contracts: new Map(), allContracts: new Map(), optionLots: new Map() };
 const indexSymbols = { NIFTY50: 'NSE:NIFTY50-INDEX', BANKNIFTY: 'NSE:NIFTYBANK-INDEX' };
 const indexHistoryCache = new Map();
 
@@ -102,7 +102,7 @@ async function nearestFuturesContracts(symbols) {
     if (!response.ok) throw new Error(`FYERS symbol master returned ${response.status}`);
     const master = await response.json();
     const now = Date.now();
-    const contracts = new Map();
+    const groupedContracts = new Map();
     const optionLots = new Map();
     for (const [ticker, details] of Object.entries(master || {})) {
       const symbol = String(details?.symTicker || ticker).toUpperCase();
@@ -116,18 +116,27 @@ async function nearestFuturesContracts(symbols) {
       if (!expiry || istDateKey(expiry) < istDateKey(now)) continue;
       const underlying = normalizedUnderlying(details?.underSym || details?.exSymName);
       if (!underlying) continue;
-      const current = contracts.get(underlying);
-      if (!current || expiry < current.expiry) contracts.set(underlying, {
+      const contract = {
         symbol,
         expiry,
         lotSize: Number.isInteger(lotSize) && lotSize > 0 ? lotSize : null,
         underlyingSymbol: String(details?.underSym || details?.exSymName || '').replace(/^NSE:/i, '').replace(/-EQ$/i, '').trim().toUpperCase()
-      });
+      };
+      const list = groupedContracts.get(underlying) || [];
+      list.push(contract);
+      groupedContracts.set(underlying, list);
     }
-    futuresMasterCache = { expiresAt: now + 6 * 60 * 60 * 1000, contracts, optionLots };
+    const allContracts = new Map();
+    const contracts = new Map();
+    for (const [underlying, list] of groupedContracts) {
+      const unique = [...new Map(list.sort((a, b) => a.expiry - b.expiry).map(item => [item.symbol, item])).values()];
+      allContracts.set(underlying, unique);
+      if (unique.length) contracts.set(underlying, unique[0]);
+    }
+    futuresMasterCache = { expiresAt: now + 6 * 60 * 60 * 1000, contracts, allContracts, optionLots };
   } catch (error) {
     // A missing/stale public symbol master must not interrupt equity quote fallback.
-    futuresMasterCache = { expiresAt: Date.now() + 60 * 1000, contracts: new Map(), optionLots: new Map() };
+    futuresMasterCache = { expiresAt: Date.now() + 60 * 1000, contracts: new Map(), allContracts: new Map(), optionLots: new Map() };
   }
   return futuresMasterCache.contracts;
 }
@@ -308,6 +317,18 @@ router.get('/quote', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.get('/futures-contracts', async (req, res, next) => {
+  try {
+    const symbol = String(req.query.symbol || '').trim().toUpperCase();
+    if (!fyersSymbol(symbol)) return res.status(400).json({ error: 'Enter a valid NSE stock symbol.' });
+    const contracts = await nearestFuturesContracts([]);
+    const underlying = normalizedUnderlying(symbol === 'SOLARIND' ? 'SOLARINDS' : symbol);
+    const available = (futuresMasterCache.allContracts.get(underlying) || []).slice(0, 3);
+    res.set('Cache-Control', 'private, max-age=300');
+    res.json({ symbol: underlying, contracts: available.map(item => ({ ...item, expiryDate: istDateKey(item.expiry) })) });
+  } catch (error) { next(error); }
+});
+
 router.get('/daily-candle', async (req, res, next) => {
   try {
     if (!configured()) return res.status(503).json({ error: 'FYERS is not configured on the server.' });
@@ -322,9 +343,18 @@ router.get('/daily-candle', async (req, res, next) => {
     if (!credentials) return res.status(401).json({ error: 'Connect FYERS to load historical daily prices.' });
     const futures = await nearestFuturesContracts([]);
     const normalizedSymbol = underlying === 'SOLARIND' ? 'SOLARINDS' : underlying;
-    const future = futures.get(normalizedUnderlying(normalizedSymbol));
-    const instrumentSymbol = future?.symbol || fyersSymbol(normalizedSymbol);
-    const instrumentType = future ? 'Futures' : 'Equity';
+    const underlyingKey = normalizedUnderlying(normalizedSymbol);
+    const future = futures.get(underlyingKey);
+    const requestedContract = String(req.query.contractSymbol || '').trim().toUpperCase();
+    const allowedContracts = (futuresMasterCache.allContracts.get(underlyingKey) || []).slice(0, 3);
+    const selectedFuture = requestedContract
+      ? allowedContracts.find(item => item.symbol === requestedContract)
+      : future;
+    if (!selectedFuture) return res.status(404).json({ error: requestedContract
+      ? 'That futures contract is no longer among the three available expiries. Refresh contracts and choose again.'
+      : `No active futures contract is available for ${underlying}.` });
+    const instrumentSymbol = selectedFuture.symbol;
+    const instrumentType = 'Futures';
     const url = new URL(`${fyersApiBase}/data/history`);
     url.searchParams.set('symbol', instrumentSymbol);
     url.searchParams.set('resolution', 'D');
@@ -347,7 +377,7 @@ router.get('/daily-candle', async (req, res, next) => {
     const high = Number(candle[2]), low = Number(candle[3]), close = Number(candle[4]);
     if (high < low || close <= 0) return res.status(502).json({ error: 'FYERS returned invalid daily OHLC values. No prices were filled.' });
     res.set('Cache-Control', 'private, max-age=60');
-    res.json({ symbol: underlying, date, open: Number(candle[1]), high, low, close, volume: Number(candle[5]) || 0, source: 'FYERS daily candle', instrumentType, contractSymbol: future?.symbol || '', asOf: new Date().toISOString() });
+    res.json({ symbol: underlying, date, open: Number(candle[1]), high, low, close, volume: Number(candle[5]) || 0, source: 'FYERS daily candle', instrumentType, contractSymbol: selectedFuture.symbol, expiry: selectedFuture.expiry, lotSize: selectedFuture.lotSize, asOf: new Date().toISOString() });
   } catch (error) { next(error); }
 });
 

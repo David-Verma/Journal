@@ -77,6 +77,8 @@ export default function SheetsPage() {
   const [notice, setNotice] = useState('');
   const [dailyPriceLoading, setDailyPriceLoading] = useState(false);
   const [dailyPriceMessage, setDailyPriceMessage] = useState('');
+  const [futuresContracts, setFuturesContracts] = useState([]);
+  const [futuresLoading, setFuturesLoading] = useState(false);
   const [selectedSheetDate, setSelectedSheetDate] = useState('');
   const [sheetStatusFilter, setSheetStatusFilter] = useState('All');
   const [showUnrealizedDetails, setShowUnrealizedDetails] = useState(false);
@@ -156,13 +158,30 @@ export default function SheetsPage() {
     });
   }
 
-  async function fetchDailyPrices(symbol, date) {
+  async function fetchAvailableFutures(symbol) {
+    if (!symbol) return [];
+    setFuturesLoading(true);
+    try {
+      const result = await api(`/fyers/futures-contracts?symbol=${encodeURIComponent(symbol)}`);
+      const contracts = Array.isArray(result.contracts) ? result.contracts : [];
+      setFuturesContracts(contracts);
+      if (!contracts.length) setDailyPriceMessage(`FYERS has no active futures contract for ${symbol}. Sheets uses futures only; enter the prices manually.`);
+      return contracts;
+    } catch (lookupError) {
+      setFuturesContracts([]);
+      setDailyPriceMessage(lookupError.message || 'Could not load futures contracts. Enter prices manually.');
+      return [];
+    } finally { setFuturesLoading(false); }
+  }
+
+  async function fetchDailyPrices(symbol, date, contractSymbol = '') {
     if (!symbol || !date) return;
     const requestId = ++dailyPriceRequest.current;
     setDailyPriceLoading(true);
     setDailyPriceMessage('Loading that session’s daily prices…');
     try {
       const query = new URLSearchParams({ symbol, date });
+      if (contractSymbol) query.set('contractSymbol', contractSymbol);
       const data = await api(`/fyers/daily-candle?${query}`);
       if (requestId !== dailyPriceRequest.current) return;
       const high = Number(data.high), low = Number(data.low), close = Number(data.close);
@@ -172,10 +191,9 @@ export default function SheetsPage() {
         ? { ...current, dayHigh: String(high), dayLow: String(low), dayClose: String(close), entry: String(close), sl: String(low), tp: String(target) }
         : current);
       setForm(current => current.symbol.toUpperCase() === symbol.toUpperCase() && current.date === date
-        ? { ...current, dayInstrument: data.instrumentType || 'Equity', dayContractSymbol: data.contractSymbol || '' }
+        ? { ...current, dayInstrument: 'Futures', dayContractSymbol: data.contractSymbol || contractSymbol }
         : current);
-      const instrumentLabel = data.instrumentType === 'Futures' ? `FUT ${data.contractSymbol}` : 'EQ cash';
-      setDailyPriceMessage(`Loaded ${date} OHLC from ${instrumentLabel} · H ${money(high)} · L ${money(low)} · C ${money(close)}. You can edit any value.`);
+      setDailyPriceMessage(`Loaded ${date} prices from FUT ${data.contractSymbol}. Entry, target and stop loss are editable.`);
     } catch (lookupError) {
       if (requestId === dailyPriceRequest.current) setDailyPriceMessage(lookupError.message || 'Could not load daily prices. Enter values manually.');
     } finally {
@@ -216,7 +234,8 @@ export default function SheetsPage() {
       quantity: Number(form.quantity),
       investmentAmount: form.quantityMode === 'investment' ? Number(form.investmentAmount) : null,
       exitPrice: form.result === 'Exit' ? Number(form.exitPrice) : null,
-      enforceTightLevels: form.dayHigh > 0 && form.dayLow > 0,
+      // The fetched formula provides defaults; the user may adjust TP and SL before saving.
+      enforceTightLevels: false,
       exitFill: form.result === 'Exit' ? { quantity: exitQuantity, price: Number(form.exitPrice), date: form.exitDate || indiaDate() } : null
     };
     try {
@@ -242,6 +261,7 @@ export default function SheetsPage() {
     setEditingId(entry._id);
     const exited = Array.isArray(entry.exitFills) ? entry.exitFills.reduce((sum, fill) => sum + Number(fill.quantity), 0) : 0;
     setForm({ symbol: entry.symbol, date: entry.date, entry: entry.entry ? String(entry.entry) : '', dayHigh: entry.dayHigh ? String(entry.dayHigh) : '', dayLow: entry.dayLow ? String(entry.dayLow) : '', dayClose: entry.dayClose ? String(entry.dayClose) : '', dayInstrument: entry.dayInstrument || '', dayContractSymbol: entry.dayContractSymbol || '', tp: String(entry.tp), sl: String(entry.sl), quantity: entry.quantity ? String(entry.quantity) : '', quantityMode: entry.investmentAmount ? 'investment' : 'quantity', investmentAmount: entry.investmentAmount ? String(entry.investmentAmount) : '', result: entry.result || 'Pending', exitPrice: entry.averageExitPrice ? String(entry.averageExitPrice) : entry.exitPrice ? String(entry.exitPrice) : '', exitQuantity: exited > 0 ? '' : String(Math.max(0, Number(entry.quantity) - exited)), exitDate: entry.exitDate || indiaDate() });
+    fetchAvailableFutures(entry.symbol);
     setDailyPriceMessage('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -362,7 +382,7 @@ export default function SheetsPage() {
 
   return <div className="sheets-page">
     <header className="page-head sheets-heading">
-      <div><div className="eyebrow">YOUR STOCK PLAN</div><h1>Sheets</h1><p>Save entry, target, stop loss, and quantity. Mark TP Hit or SL Hit to calculate profit or loss automatically.</p><small className="sheets-auto-result-note">Pending long setups check the latest quote about every 10 seconds and mark TP/SL when reached. You can edit the result anytime.</small></div>
+      <div><div className="eyebrow">METHOD B · SHEET</div><h1>Method B = See Today, Trade Today, Exit Tomorrow</h1><p>Save entry, target, stop loss, and quantity. Mark TP Hit or SL Hit to calculate profit or loss automatically.</p><small className="sheets-auto-result-note">Pending long setups check the latest quote about every 10 seconds and mark TP/SL when reached. You can edit the result anytime.</small></div>
       <div className="sheets-export-actions"><button className="btn primary" type="button" onClick={shareExcel} disabled={!entries.length || sharing}><Share2 size={16}/>{sharing ? 'Preparing file…' : 'Share Excel'}</button><button className="btn subtle" type="button" onClick={downloadExcel} disabled={!entries.length}><Download size={16}/> Download Excel</button></div>
     </header>
 
@@ -388,10 +408,11 @@ export default function SheetsPage() {
     </div>}
 
     <form className="panel sheets-entry-form" onSubmit={saveEntry}>
-      <div className="panel-head"><div><h2>{editingId ? 'Update stock' : 'Add a stock'}</h2><p>FYERS uses the same nearest futures contract as live prices when available, otherwise cash equity. You can edit every fetched value.</p><small>Choose whole-share quantity or enter a budget. Budget sizing rounds down using your entry price.</small></div>{editingId && <button className="icon-btn" type="button" onClick={() => { setEditingId(''); setForm(emptyForm()); }} aria-label="Cancel edit"><X size={17}/></button>}</div>
+      <div className="panel-head"><div><h2>{editingId ? 'Update stock' : 'Add a stock'}</h2><p>Prices are loaded from the nearest futures contract by default. Choose from up to three available expiries and edit every level.</p><small>Choose whole-share quantity or enter a budget. Budget sizing rounds down using your entry price.</small></div>{editingId && <button className="icon-btn" type="button" onClick={() => { setEditingId(''); setForm(emptyForm()); }} aria-label="Cancel edit"><X size={17}/></button>}</div>
       <div className="sheets-form-grid">
-        <label>Stock name / symbol<StockAutocomplete required maxLength="30" value={form.symbol} onChange={event => updateForm('symbol', event.target.value)} onSelect={stock => { const changedSymbol = form.symbol && form.symbol.toUpperCase() !== stock.symbol.toUpperCase(); selectedSymbol.current = stock.symbol; const date = form.date; setForm(current => ({ ...current, symbol: stock.symbol, entry: changedSymbol ? '' : current.entry, dayHigh: changedSymbol ? '' : current.dayHigh, dayLow: changedSymbol ? '' : current.dayLow, dayClose: changedSymbol ? '' : current.dayClose, tp: changedSymbol ? '' : current.tp, sl: changedSymbol ? '' : current.sl, quantity: stock.lotSize ? String(stock.lotSize) : current.quantity, quantityMode: stock.lotSize ? 'quantity' : current.quantityMode, investmentAmount: stock.lotSize ? '' : current.investmentAmount })); fetchDailyPrices(stock.symbol, date); }} placeholder="Type a company name or symbol" autoComplete="off"/></label>
-        <label>Trading date<input type="date" required value={form.date} onChange={event => { const date = event.target.value; updateForm('date', date); if (form.symbol) fetchDailyPrices(form.symbol, date); }}/></label>
+        <label>Stock name / symbol<StockAutocomplete required maxLength="30" value={form.symbol} onChange={event => updateForm('symbol', event.target.value)} onSelect={async stock => { const changedSymbol = form.symbol && form.symbol.toUpperCase() !== stock.symbol.toUpperCase(); selectedSymbol.current = stock.symbol; const date = form.date; setForm(current => ({ ...current, symbol: stock.symbol, entry: changedSymbol ? '' : current.entry, dayHigh: changedSymbol ? '' : current.dayHigh, dayLow: changedSymbol ? '' : current.dayLow, dayClose: changedSymbol ? '' : current.dayClose, dayInstrument: '', dayContractSymbol: '', tp: changedSymbol ? '' : current.tp, sl: changedSymbol ? '' : current.sl, quantity: stock.lotSize ? String(stock.lotSize) : current.quantity, quantityMode: stock.lotSize ? 'quantity' : current.quantityMode, investmentAmount: stock.lotSize ? '' : current.investmentAmount })); const contracts = await fetchAvailableFutures(stock.symbol); if (contracts[0]) { setForm(current => ({ ...current, dayContractSymbol: contracts[0].symbol, dayInstrument: 'Futures' })); fetchDailyPrices(stock.symbol, date, contracts[0].symbol); } }} placeholder="Type a company name or symbol" autoComplete="off"/></label>
+        <label>Trading date<input type="date" required value={form.date} onChange={event => { const date = event.target.value; updateForm('date', date); if (form.symbol) fetchDailyPrices(form.symbol, date, form.dayContractSymbol); }}/></label>
+        <label>Futures expiry<select value={form.dayContractSymbol} disabled={futuresLoading || !futuresContracts.length} onChange={event => { const contractSymbol = event.target.value; setForm(current => ({ ...current, dayContractSymbol: contractSymbol, dayInstrument: 'Futures' })); fetchDailyPrices(form.symbol, form.date, contractSymbol); }}><option value="">{futuresLoading ? 'Loading futures…' : futuresContracts.length ? 'Select futures contract' : 'Choose a stock first'}</option>{futuresContracts.map((contract, index) => <option key={contract.symbol} value={contract.symbol}>{index === 0 ? 'Nearest · ' : ''}{contract.expiryDate} · {contract.symbol}</option>)}</select></label>
         <label>Closing price · entry<input type="number" required min="0.01" step="any" value={form.entry} onChange={event => updateForm('entry', event.target.value)} placeholder="Fetched from FYERS"/></label>
         <label>Target price (TP)<input type="number" required min="0.01" step="any" value={form.tp} onChange={event => updateForm('tp', event.target.value)} placeholder="0.00"/></label>
         <label>Stop loss (SL)<input type="number" required min="0.01" step="any" value={form.sl} onChange={event => updateForm('sl', event.target.value)} placeholder="0.00"/></label>
@@ -402,11 +423,11 @@ export default function SheetsPage() {
         {form.result === 'Exit' && <label>Exit date<input type="date" required value={form.exitDate} onChange={event => updateForm('exitDate', event.target.value)}/></label>}
       </div>
       {dailyPriceMessage && <p className={`sheets-message ${dailyPriceLoading ? '' : /loaded/i.test(dailyPriceMessage) ? 'success' : 'error'}`} role="status">{dailyPriceLoading && <span className="loading-ring"/>}{dailyPriceMessage}</p>}
-      {form.symbol && form.date && <button className="text-btn" type="button" onClick={() => fetchDailyPrices(form.symbol, form.date)} disabled={dailyPriceLoading}><RefreshCw size={15}/>{dailyPriceLoading ? ' Fetching daily OHLC…' : ' Fetch OHLC for selected date'}</button>}
+      {form.symbol && form.date && <button className="text-btn" type="button" onClick={() => fetchDailyPrices(form.symbol, form.date, form.dayContractSymbol)} disabled={dailyPriceLoading}><RefreshCw size={15}/>{dailyPriceLoading ? ' Fetching futures prices…' : ' Fetch futures prices for selected date'}</button>}
       {tightLevels.tp !== null && tightLevels.sl !== null && <div className="sheets-tight-level-preview" aria-live="polite">
         <div><small>Tight target formula</small><b>{money(tightLevels.tp)}</b><span>Close + (High - Low) / 2</span></div>
         <div><small>Tight stop loss</small><b className="loss">{money(tightLevels.sl)}</b><span>Low of day</span></div>
-        <div><small>Target gain / loss · estimated return</small><b className="profit">{money((tightLevels.tp - Number(form.entry)) * Number(form.quantity || 0))} · {Number(form.entry) > 0 ? (((tightLevels.tp - Number(form.entry)) / Number(form.entry)) * 100).toFixed(2) : '0.00'}%</b><b className="loss">{money((tightLevels.sl - Number(form.entry)) * Number(form.quantity || 0))} · {Number(form.entry) > 0 ? (((tightLevels.sl - Number(form.entry)) / Number(form.entry)) * 100).toFixed(2) : '0.00'}%</b></div>
+        <div><small>Estimated target gain / stop loss · ROI on entry value</small><b className="profit">TP {money((tightLevels.tp - Number(form.entry)) * Number(form.quantity || 0))} · {Number(form.entry) > 0 ? (((tightLevels.tp - Number(form.entry)) / Number(form.entry)) * 100).toFixed(2) : '0.00'}%</b><b className="loss">SL {money((tightLevels.sl - Number(form.entry)) * Number(form.quantity || 0))} · {Number(form.entry) > 0 ? (((tightLevels.sl - Number(form.entry)) / Number(form.entry)) * 100).toFixed(2) : '0.00'}%</b></div>
       </div>}
       {form.result !== 'Pending' && <div className={`sheets-pnl-preview ${previewPnl === null ? 'unavailable' : previewPnl > 0 ? 'profit' : previewPnl < 0 ? 'loss' : 'flat'}`} aria-live="polite"><span>{previewPnl === null ? 'Enter entry, target, stop loss, and quantity to calculate P&L.' : previewPnl > 0 ? 'Calculated profit' : previewPnl < 0 ? 'Calculated loss' : 'Break-even'}</span>{previewPnl !== null && <b>{money(previewPnl)}</b>}</div>}
       {error && <p className="sheets-message error" role="alert">{error}</p>}
