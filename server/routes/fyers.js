@@ -11,6 +11,7 @@ const fyersFoMasterUrl = 'https://public.fyers.in/sym_details/NSE_FO_sym_master.
 let futuresMasterCache = { expiresAt: 0, contracts: new Map(), allContracts: new Map(), optionLots: new Map() };
 const indexSymbols = { NIFTY50: 'NSE:NIFTY50-INDEX', BANKNIFTY: 'NSE:NIFTYBANK-INDEX' };
 const indexHistoryCache = new Map();
+const chartHistoryCache = new Map();
 
 function configured() {
   const values = ['FYERS_APP_ID','FYERS_APP_SECRET','FYERS_REDIRECT_URI','FYERS_TOKEN_ENCRYPTION_KEY'].map(key => String(process.env[key] || '').trim());
@@ -743,6 +744,46 @@ router.get('/index-history', async (req, res, next) => {
     const data = { symbol: key, candles: Array.isArray(body.candles) ? body.candles : [], asOf: new Date().toISOString() };
     indexHistoryCache.set(key, { data, expiresAt: Date.now() + 5 * 60 * 1000 });
     res.set('Cache-Control', 'private, max-age=300');
+    res.json(data);
+  } catch (error) { next(error); }
+});
+
+router.get('/chart-history', async (req, res, next) => {
+  try {
+    if (!configured()) return res.status(503).json({ error: 'FYERS is not configured on the server.' });
+    const entered = String(req.query.symbol || '').trim().toUpperCase();
+    const resolution = String(req.query.resolution || '10').trim();
+    const expiry = String(req.query.expiry || '').trim();
+    if (!['10', 'D'].includes(resolution)) return res.status(400).json({ error: 'Choose a supported chart interval.' });
+    if (expiry && !/^\d{4}-\d{2}-\d{2}$/.test(expiry)) return res.status(400).json({ error: 'Choose a valid contract expiry for this chart.' });
+    const symbol = indexSymbols[entered] || fyersSymbol(entered);
+    if (!symbol) return res.status(400).json({ error: 'Choose a valid market symbol.' });
+    const expiredContract = Boolean(expiry && expiry < istDateKey(new Date()));
+    const cacheKey = `${symbol}:${resolution}:${expiry}`;
+    const cached = chartHistoryCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return res.json(cached.data);
+    const credentials = await sessionFor(req.user._id);
+    if (!credentials) return res.status(401).json({ error: 'Connect FYERS to load chart history.' });
+    const today = istDateKey(new Date());
+    const chartEnd = expiredContract ? expiry : today;
+    const fromDate = new Date(`${chartEnd}T00:00:00+05:30`);
+    fromDate.setUTCDate(fromDate.getUTCDate() - (resolution === 'D' ? 365 : 45));
+    const url = new URL(expiredContract ? `${fyersApiBase}/data/history/fno/expired/historical-data` : `${fyersApiBase}/data/history`);
+    url.searchParams.set('symbol', symbol);
+    url.searchParams.set('resolution', resolution);
+    url.searchParams.set('date_format', '1');
+    url.searchParams.set('range_from', istDateKey(fromDate));
+    url.searchParams.set('range_to', chartEnd);
+    if (symbol.includes('FUT') || symbol.endsWith('-INDEX')) url.searchParams.set('cont_flag', '1');
+    const response = await fetch(url, { headers: { Authorization: `${process.env.FYERS_APP_ID}:${credentials.accessToken}` }, signal: AbortSignal.timeout(15000) });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || body.s === 'error' || body.s === 'no_data') return res.status(response.status === 401 ? 401 : 502).json({ error: body.message || `FYERS could not load ${resolution === 'D' ? 'daily' : '10-minute'} candles for ${entered}.` });
+    const candles = (Array.isArray(body.candles) ? body.candles : []).filter(row => Array.isArray(row) && row.length >= 5 && Number(row[0]) > 0 && row.slice(1, 5).every(value => Number.isFinite(Number(value))) && Number(row[2]) >= Number(row[3])).sort((a, b) => Number(a[0]) - Number(b[0]));
+    if (!candles.length) return res.status(404).json({ error: `FYERS returned no chart candles for ${entered}.` });
+    const data = { symbol: entered, resolution, candles, asOf: new Date().toISOString() };
+    chartHistoryCache.set(cacheKey, { data, expiresAt: Date.now() + 60000 });
+    if (chartHistoryCache.size > 100) chartHistoryCache.delete(chartHistoryCache.keys().next().value);
+    res.set('Cache-Control', 'private, max-age=60');
     res.json(data);
   } catch (error) { next(error); }
 });

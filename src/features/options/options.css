@@ -8,6 +8,7 @@
 .options-overview .positive b,.options-record-metrics .positive b{color:var(--green)}
 .options-overview .negative b,.options-record-metrics .negative b{color:var(--red)}
 .options-form{padding:18px}
+.options-add-toggle{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 16px}.options-add-toggle>div{display:grid;gap:4px;min-width:0}.options-add-toggle .eyebrow{color:var(--green);font-size:9px;font-weight:800;letter-spacing:.08em}.options-add-toggle b{font:800 14px/1.25 Manrope,Inter,sans-serif}.options-add-toggle small{color:var(--muted);font-size:10px}.options-add-toggle .btn{flex:none}
 .options-form-heading,.options-form-heading>div:first-child{display:flex;align-items:center;gap:12px}
 .options-form-heading{justify-content:space-between;margin-bottom:16px}
 .options-form-icon,.options-contract-icon{display:grid;place-items:center;width:38px;height:38px;flex:none;border:1px solid color-mix(in srgb,var(--green) 30%,var(--border));border-radius:11px;background:color-mix(in srgb,var(--green) 10%,var(--panel));color:var(--green);font-size:12px;font-weight:800}

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowDownRight, ArrowUpRight, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Pencil, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { Activity, ArrowDownRight, ArrowUpRight, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import StockAutocomplete from '../../components/StockAutocomplete.jsx';
 import LivePrice from '../../components/LivePrice.jsx';
 import { api } from '../../services/api.js';
@@ -134,6 +134,7 @@ export default function OptionsPage() {
   const [entries, setEntries] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState('');
+  const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [marginEstimate, setMarginEstimate] = useState(null);
@@ -685,6 +686,7 @@ export default function OptionsPage() {
   function editEntry(item) {
     setMarginEstimate(null); setMarginError('');
     setEditingId(item._id);
+    setShowForm(true);
     setChain(null);
     setTargetPremiumTimes({ target: item.targetHitDate ? `${item.targetHitDate} ${item.targetHitTime || ''}`.trim() : '', stopLoss: item.stopLossHitDate ? `${item.stopLossHitDate} ${item.stopLossHitTime || ''}`.trim() : '' });
     setTargetWatchStatus({ target: '', stopLoss: '' });
@@ -712,7 +714,7 @@ export default function OptionsPage() {
       const result = await api(editingId ? `/options/${editingId}` : '/options', { method: editingId ? 'PUT' : 'POST', body: JSON.stringify(payload) });
       setEntries(current => (editingId ? current.map(item => item._id === editingId ? result.entry : item) : [result.entry, ...current]).sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt || '').localeCompare(String(a.createdAt || ''))));
       setHistoryFrom(''); setHistoryTo(''); setHistoryDate(result.entry.date); setAllDates(false);
-      setForm(emptyForm()); setEditingId(''); setMarginEstimate(null); setMarginError(''); setTargetPremiumTimes({ target: '', stopLoss: '' }); setTargetWatchStatus({ target: '', stopLoss: '' }); setError(''); setNotice(editingId ? 'Option record updated.' : 'Option trade recorded and shown below.');
+      setForm(emptyForm()); setEditingId(''); setShowForm(false); setMarginEstimate(null); setMarginError(''); setTargetPremiumTimes({ target: '', stopLoss: '' }); setTargetWatchStatus({ target: '', stopLoss: '' }); setError(''); setNotice(editingId ? 'Option record updated.' : 'Option trade recorded and shown below.');
     } catch (saveError) { setError(friendlyError(saveError, 'Could not save this option trade.')); }
     finally { setSaving(false); }
   }
@@ -722,7 +724,7 @@ export default function OptionsPage() {
     try {
       await api(`/options/${item._id}`, { method: 'DELETE' });
       setEntries(current => current.filter(value => value._id !== item._id));
-      if (editingId === item._id) { setEditingId(''); setForm(emptyForm()); }
+      if (editingId === item._id) { setEditingId(''); setForm(emptyForm()); setShowForm(false); }
       setNotice(`${item.symbol} option record deleted.`); setError('');
     } catch (deleteError) { setError(deleteError instanceof Error ? deleteError.message : 'Could not delete this record.'); }
   }
@@ -785,8 +787,9 @@ export default function OptionsPage() {
         <small>Only verified Win/Loss data is carried into the options form. Missing details remain blank.</small>
       </div>
     </section>
-    <form className="panel options-form" noValidate onSubmit={saveEntry}>
-      <div className="options-form-heading"><div><span className="options-form-icon"><Activity size={18}/></span><div><h2>{editingId ? 'Edit option trade' : 'Record an option trade'}</h2><p>Keep option records here, separate from your stock plans and trade history.</p></div></div>{editingId && <button type="button" className="icon-btn" onClick={() => { setEditingId(''); setForm(emptyForm()); setTargetWatchStatus({ target: '', stopLoss: '' }); }} aria-label="Cancel edit"><X size={17}/></button>}</div>
+    <section className="panel options-add-toggle"><div><span className="eyebrow">NEW OPTION RECORD</span><b>{editingId ? 'Update an option trade' : 'Record an option trade'}</b><small>{showForm ? 'Complete the contract details below.' : 'Open the compact form when you are ready to add a trade.'}</small></div><button type="button" className="btn primary" onClick={() => { setShowForm(value => !value); setError(''); }}><Plus size={16}/>{showForm ? 'Close form' : 'Add option'}</button></section>
+    {showForm && <form className="panel options-form" noValidate onSubmit={saveEntry}>
+      <div className="options-form-heading"><div><span className="options-form-icon"><Activity size={18}/></span><div><h2>{editingId ? 'Edit option trade' : 'Record an option trade'}</h2><p>Keep option records here, separate from your stock plans and trade history.</p></div></div>{editingId && <button type="button" className="icon-btn" onClick={() => { setEditingId(''); setForm(emptyForm()); setTargetWatchStatus({ target: '', stopLoss: '' }); setShowForm(false); }} aria-label="Cancel edit"><X size={17}/></button>}</div>
       <div className="options-fields">
         <div className="options-section-label"><span>01</span><div><b>Session &amp; instrument</b><small>Choose what you traded and when.</small></div></div>
         <label className="option-symbol-field">Stock / underlying<StockAutocomplete required maxLength="30" value={form.symbol} onChange={event => { chainRequest.current += 1; setChain(null); setChainError(''); setChainAsOf(''); setForm(current => ({ ...current, symbol: event.target.value.toUpperCase(), stockName: '', contractSymbol: '', strike: '', expiry: '', expiryTimestamp: '', entry: '', target: '', stopLoss: '', underlyingTarget: '', underlyingStopLoss: '', targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '', lotSize: '' })); }} onSelect={stock => { chainRequest.current += 1; setChain(null); setTargetPremiumTimes({ target: '', stopLoss: '' }); setTargetWatchStatus({ target: '', stopLoss: '' }); setForm(current => ({ ...current, symbol: stock.symbol, stockName: stock.name, contractSymbol: '', strike: '', expiry: '', expiryTimestamp: '', entry: '', target: '', stopLoss: '', underlyingTarget: '', underlyingStopLoss: '', targetHitDate: '', targetHitTime: '', stopLossHitDate: '', stopLossHitTime: '', lotSize: stock.lotSize ? String(stock.lotSize) : '' })); loadOptionChain(stock.symbol); }} placeholder="Search stock or index" autoComplete="off"/></label>
@@ -830,7 +833,6 @@ export default function OptionsPage() {
           <label>Exit time · IST<TradingTimeField value={form.exitTime} onChange={value => update('exitTime', value)} required={['Win', 'Loss'].includes(form.result)}/></label>
         </>}
         <label>Total charges<input type="number" min="0" step="any" value={form.charges} onChange={event => update('charges', event.target.value)} placeholder="Enter actual charges if known"/></label>
-        <div className="options-charge-inputs"><span>Charge breakdown (enter only verified amounts)</span><div>{[['brokerage','Brokerage'],['stt','STT'],['exchange','Exchange'],['gst','GST'],['sebi','SEBI'],['stampDuty','Stamp duty'],['other','Other']].map(([key,label])=><label key={key}>{label}<input type="number" min="0" step="any" value={form.chargeBreakdown?.[key] ?? ''} onChange={event => setForm(current => ({ ...current, chargeBreakdown: { ...(current.chargeBreakdown || {}), [key]: event.target.value } }))} placeholder="Not available"/></label>)}</div><small className="options-field-hint">These values are manual; FYERS has not supplied a synced contract note.</small></div>
         <label className="options-charges-confirm"><input type="checkbox" checked={form.chargesSynced} onChange={event => update('chargesSynced', event.target.checked)}/> Actual charges are available and verified</label>
         {form.action === 'Sell' && <label>Margin released after exit (optional)<input type="number" min="0" step="any" value={form.marginReleased} onChange={event => update('marginReleased', event.target.value)} placeholder="Enter broker-confirmed amount"/><small className="options-field-hint">Leave blank until your broker reports the released amount.</small></label>}
         <div className={`options-investment ${form.action === 'Sell' ? 'is-sell' : ''}`}>
@@ -851,7 +853,7 @@ export default function OptionsPage() {
       </section>
       {error && <p className="options-message error" role="alert">{error}</p>}{notice && <p className="options-message success" role="status">{notice}</p>}
       <div className="options-form-actions"><small>Strike fills from the selected contract. TP and SL are optional and only saved when enabled.</small><button className="btn primary" type="submit" disabled={saving || !form.symbol || !form.date || !(Number(form.entry) > 0) || !form.contractSymbol || !(Number(currentContract?.strike) > 0 || Number(form.strike) > 0) || !form.lotSize}>{saving ? 'Saving…' : <><Check size={16}/>{editingId ? 'Save changes' : 'Save option trade'}</>}</button></div>
-    </form>
+    </form>}
     <section className="options-records"><div className="options-records-heading"><div><span className="eyebrow">YOUR OPTIONS JOURNAL</span><h2>Recorded option trades</h2><p>{dateFiltered.length} shown · {entries.length} saved</p></div><button type="button" className="text-btn" onClick={loadEntries} disabled={loading}><RefreshCw size={15}/> Refresh</button></div>
       <div className="options-filters">
         <label><Search size={16}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search symbol or strike"/></label>

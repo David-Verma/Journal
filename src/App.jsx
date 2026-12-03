@@ -14,6 +14,7 @@ import FyersMarketDataSettings from './features/settings/FyersMarketDataSettings
 import useLiveQuotes from './hooks/useLiveQuotes.js';
 import LivePrice from './components/LivePrice.jsx';
 import DashboardMarketData from './components/DashboardMarketData.jsx';
+import MarketChartModal from './features/market/MarketChartModal.jsx';
 import { fetchFyersQuote } from './services/fyers.js';
 import { grossPnl, indiaDate, indiaTime, money, nextTradingDate as nextMarketDate, pnl } from './utils/trading.js';
 import { calculateDailyPerformance, calculateRecordedStockPnl, calculateSheetRealizedPnl, shiftCalendarMonth, summarizeMonth, summarizeWeek, weekStartForDate } from './utils/calendarPerformance.js';
@@ -149,7 +150,7 @@ const navGroups = [
 ];
 const mobileTabs = [['Sheets', FileSpreadsheet, 'Sheets'], ['Watchlists', ListPlus, 'Watchlists'], ['Dashboard', LayoutDashboard, 'Dashboard'], ['Live Market', Activity, 'Market'], ['Options', Target, 'Options']];
 function App(){
- const [db,setDb]=useState(seed), [page,setPage]=useState('Dashboard'), [query,setQuery]=useState(''), [theme,setTheme]=useState(()=>{const saved=localStorage.getItem('record-theme');return ['dark','light','black'].includes(saved)?saved:'dark';}), [mobile,setMobile]=useState(false), [modal,setModal]=useState(null), [editing,setEditing]=useState(null), [notice,setNotice]=useState(''), [exitPrompt,setExitPrompt]=useState(false), [watchlistAction,setWatchlistAction]=useState(null), [marketDate,setMarketDate]=useState(indiaDate()), [historyDate,setHistoryDate]=useState(indiaDate());
+ const [db,setDb]=useState(seed), [page,setPage]=useState('Dashboard'), [query,setQuery]=useState(''), [theme,setTheme]=useState(()=>{const saved=localStorage.getItem('record-theme');return ['dark','light','black'].includes(saved)?saved:'dark';}), [mobile,setMobile]=useState(false), [modal,setModal]=useState(null), [chartSelection,setChartSelection]=useState(null), [editing,setEditing]=useState(null), [notice,setNotice]=useState(''), [exitPrompt,setExitPrompt]=useState(false), [watchlistAction,setWatchlistAction]=useState(null), [marketDate,setMarketDate]=useState(indiaDate()), [historyDate,setHistoryDate]=useState(indiaDate());
  const [month,setMonth]=useState(today().slice(0,7));
  const [token,setToken]=useState(localStorage.getItem('record-token')||''),[authReady,setAuthReady]=useState(false),[user,setUser]=useState(null),[syncError,setSyncError]=useState('');
  const pwa=usePwa();
@@ -252,6 +253,7 @@ function App(){
   }
  function changeWatch(idv,patch){update('watchlists',db.watchlists.map(w=>w.id===idv?{...w,...patch}:w));}
  function openWatchlistAction(action){setWatchlistAction({action,requestId:id()});setPage('Watchlists');}
+ function openMarketChart(item){if(!item?.symbol)return;setChartSelection({symbol:item.symbol,name:item.name||item.symbol,expiry:item.expiry||''});setMobile(false);}
  function removeWatch(idv){if(confirm('Delete this planned stock?'))update('watchlists',db.watchlists.filter(w=>w.id!==idv));}
  function removeTrade(idv){if(confirm('Delete this trade permanently?'))update('trades',db.trades.filter(t=>t.id!==idv));}
  function execute(w){setEditing(null);setModal({type:'trade',prefill:{...w,watchlistId:w.id,status:'Open'}});}
@@ -280,11 +282,11 @@ function App(){
    {pwa.updateAvailable&&<div className="pwa-global-banner update" role="status"><span>A RECORD update is ready to install.</span><button className="btn subtle" type="button" onClick={pwa.applyUpdate}><RefreshCw size={14}/> Update now</button></div>}
    <div className="content">
     <React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading {page}…</div>}>
-    {page==='Dashboard'&&<Dashboard trades={db.trades} date={marketDate} onWatchlistAction={openWatchlistAction} onManageHolidays={()=>setPage('Holidays')} onOpenSettings={()=>setPage('Settings')}/>}
+    {page==='Dashboard'&&<Dashboard trades={db.trades} date={marketDate} onWatchlistAction={openWatchlistAction} onManageHolidays={()=>setPage('Holidays')} onOpenSettings={()=>setPage('Settings')} onOpenChart={openMarketChart}/>}
     {page==='Watchlists'&&<WatchlistDashboard pro={true} strategies={db.strategies||[]} trades={db.trades} onRecordTrade={executeWatchlistItem} onOpenLibrary={()=>setPage('Stock Library')} initialAction={watchlistAction} onActionHandled={()=>setWatchlistAction(null)}/>}
     {page==='Sheets'&&<SheetsPage/>}
     {page==='Options'&&<OptionsPage/>}
-    {page==='Live Market'&&<LiveMarketPage/>}
+    {page==='Live Market'&&<LiveMarketPage onOpenChart={openMarketChart}/>}
     {page==='Stock Library'&&<StockLibraryPage pro={true}/>}
     </React.Suspense>
     {page==='Open Trades'&&<OpenTradesPage date={marketDate}/>}
@@ -298,6 +300,7 @@ function App(){
   <nav className="mobile-bottom-nav" aria-label="Main navigation">{mobileTabs.map(([key,Icon,label])=><button key={key} type="button" className={page===key?'active':''} aria-current={page===key?'page':undefined} onClick={()=>{setPage(key);setMobile(false);}}><Icon size={21}/><span>{label}</span></button>)}</nav>
   {modal?.type==='watch'&&<WatchModal onClose={()=>setModal(null)} onSave={addWatch} strategies={db.strategies} initial={modal.prefill}/>}
   {modal?.type==='trade'&&<TradeModal onClose={()=>{setModal(null);setEditing(null)}} onSave={saveTrade} initial={editing||modal.prefill||null} strategies={db.strategies}/>}
+  {chartSelection&&<MarketChartModal item={chartSelection} onClose={()=>setChartSelection(null)}/>}
   {notice&&<div className="toast"><Check size={17}/>{notice}</div>}
   {exitPrompt&&<div className="mobile-exit-backdrop" role="presentation"><section className="mobile-exit-card" role="dialog" aria-modal="true" aria-labelledby="mobile-exit-title"><span className="mobile-exit-mark">R</span><h2 id="mobile-exit-title">Leave RECORD?</h2><p>Your journal is saved. Would you like to exit the app?</p><div><button className="btn subtle" type="button" onClick={()=>setExitPrompt(false)}>Stay in app</button><button className="btn primary" type="button" onClick={()=>{setExitPrompt(false);allowPwaExit.current=true;window.history.go(-2);window.setTimeout(()=>{if(document.visibilityState==='visible')window.close();},180);}}>Exit app</button></div></section></div>}
   <MobileDeviceLock pwa={pwa} onSignOut={signOut}/>
@@ -388,7 +391,7 @@ function AuthScreen({onAuthenticated}){
 }
 function Header({eyebrow,title,sub,action}){return <div className="page-head"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{sub}</p></div>{action}</div>}
 function Stat({label,value,sub,icon:Icon,tone='neutral',onClick}){const Tag=onClick?'button':'div';return <Tag className={`stat-card ${onClick?'interactive-stat':''}`} onClick={onClick} type={onClick?'button':undefined} aria-haspopup={onClick?'dialog':undefined}><div className="stat-top"><span>{label}</span><span className={'stat-icon '+tone}><Icon size={18}/></span></div><strong>{value}</strong><small>{sub}</small>{onClick&&<span className="stat-action-hint">View weekly & monthly results</span>}</Tag>}
-function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSettings}){
+function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSettings,onOpenChart}){
  const [todayCounts,setTodayCounts]=useState({planned:0,pending:0});
  const [nextSession,setNextSession]=useState('');
  const [plannedStocks,setPlannedStocks]=useState([]);
@@ -439,7 +442,7 @@ function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSetting
  },[date]);
  return <div className="record-dashboard">
   <Header eyebrow="YOUR TRADING WORKSPACE" title="Dashboard" sub="A clear view of your performance and plans for the trading day."/>
-  <DashboardMarketData onOpenSettings={onOpenSettings}/>
+  <DashboardMarketData onOpenSettings={onOpenSettings} onOpenChart={onOpenChart}/>
   <div className="stat-grid dashboard-stats"><Stat label="All-time net realized P&L" value={money(lifetime.net)} sub={historyError|| (historyLoading?'Loading complete account history…':`${lifetime.wins} wins · ${lifetime.losses} losses · trades, watchlists, Sheets & Options`)} icon={Wallet} tone={lifetime.net>=0?'green':'red'} onClick={()=>setShowPnlBreakdown(true)}/><Stat label="All-time win rate" value={lifetime.winRate.toFixed(1)+'%'} sub={historyError||`${lifetime.wins} wins · ${lifetime.losses} losses`} icon={Target} tone="blue"/><Stat label="Today realized P&L" value={money(todayPerformance.net)} sub={historyError|| (historyLoading?'Loading today’s results…':`${todayPerformance.totalTrades} completed · ${todayPerformance.noTrades} no trade`)} icon={CalendarDays} tone={todayPerformance.net>=0?'green':'red'} onClick={()=>setShowPnlBreakdown(true)}/></div>
    <section className="dashboard-focus-grid" aria-label="Trading day shortcuts">
    <article className="dashboard-action-card plan-card"><div className="dashboard-card-icon"><CalendarDays size={25}/></div><div className="dashboard-card-copy"><span className="eyebrow">PLAN AHEAD</span><h2>Add Stock for Next Trading Day</h2><p>Build your watchlist and get tomorrow’s ideas ready before the market opens.</p><span className="next-session-date"><CalendarDays size={14}/> Next session · {nextSession||displayIndiaDate(nextMarketDate(date))}</span></div><button className="btn primary dashboard-card-button" onClick={()=>onWatchlistAction('tomorrow')}>Add Stocks <ArrowUpRight size={18}/></button></article>

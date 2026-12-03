@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, Building2, ChartNoAxesCombined, Clock3 } from 'lucide-react';
-import Modal from './Modal.jsx';
+import { ArrowUpRight, Building2, ChartNoAxesCombined } from 'lucide-react';
 import useLiveQuotes from '../hooks/useLiveQuotes.js';
 import { api } from '../services/api.js';
 import './dashboard-market-data.css';
@@ -34,25 +33,10 @@ function Sparkline({ quote, candles, large = false }) {
   </svg>;
 }
 
-function IndexDetail({ item, quote, candles, onClose }) {
-  const positive = Number(quote?.change || 0) >= 0;
-  return <Modal title={item.title} subtitle="NSE index · Live market data from FYERS" onClose={onClose}>
-    <div className="market-detail">
-      <div className={`market-detail-price ${positive ? 'up' : 'down'}`}><strong>{quote ? number(quote.price) : '—'}</strong><span>{quote ? `${signed(quote.change)} (${signed(quote.changePercent)}%)` : 'Waiting for live quote'}</span></div>
-      <div className="market-detail-chart"><Sparkline quote={quote} candles={candles} large/></div>
-      <div className="market-detail-stats">
-        {[['Open', quote?.open], ['High', quote?.high], ['Low', quote?.low], ['Previous close', quote?.previousClose], ['Volume', quote?.volume ? Number(quote.volume).toLocaleString('en-IN') : null]].map(([label, value]) => <div key={label}><span>{label}</span><b>{value === null || value === undefined ? '—' : label === 'Volume' ? value : number(value)}</b></div>)}
-      </div>
-      {quote?.timestamp && <small className="market-detail-time"><Clock3 size={13}/> Latest quote {time(quote.timestamp)} IST · Chart uses five-minute candles</small>}
-    </div>
-  </Modal>;
-}
-
-export default function DashboardMarketData({ onOpenSettings }) {
+export default function DashboardMarketData({ onOpenSettings, onOpenChart }) {
   const symbols = useMemo(() => indexCards.map(item => item.symbol), []);
   const quotes = useLiveQuotes(symbols);
   const [history, setHistory] = useState({});
-  const [selected, setSelected] = useState(null);
   const feedConnected = Boolean(quotes.NIFTY50 || quotes.BANKNIFTY);
 
   useEffect(() => {
@@ -75,7 +59,7 @@ export default function DashboardMarketData({ onOpenSettings }) {
       const quote = quotes[item.symbol];
       const positive = Number(quote?.change || 0) >= 0;
       const Icon = item.icon;
-      return <button type="button" key={item.symbol} className={`dashboard-index-card ${quote ? (positive ? 'up' : 'down') : 'waiting'}`} onClick={() => setSelected(item)} aria-label={`More ${item.title} market details`}>
+      return <button type="button" key={item.symbol} className={`dashboard-index-card ${quote ? (positive ? 'up' : 'down') : 'waiting'}`} onClick={() => onOpenChart?.({ symbol: item.symbol, name: item.title })} aria-label={`Open full chart for ${item.title}`}>
         <div className="dashboard-index-top"><span className="dashboard-index-icon"><Icon size={18}/></span><span className="dashboard-index-title"><b>{item.title}</b><small>{item.subtitle}</small></span><span className="dashboard-index-change">{quote ? `${positive ? '▲' : '▼'} ${signed(quote.changePercent)}%` : '—'}</span></div>
         <div className="dashboard-index-middle"><strong>{quote ? number(quote.price) : '—'}</strong><Sparkline quote={quote} candles={history[item.symbol]}/></div>
         <div className="dashboard-index-bottom"><span>O <b>{quote?.open ? number(quote.open) : '—'}</b></span><span>H <b>{quote?.high ? number(quote.high) : '—'}</b></span><span>L <b>{quote?.low ? number(quote.low) : '—'}</b></span><small>{quote?.timestamp ? <><i/>Live · {time(quote.timestamp)} IST</> : 'Connect FYERS in Settings'}<ArrowUpRight size={13}/></small></div>
@@ -83,6 +67,5 @@ export default function DashboardMarketData({ onOpenSettings }) {
     })}</div>
 
     {!quotes.NIFTY50 && !quotes.BANKNIFTY && <p className="dashboard-feed-help">Live quotes need an active FYERS session. <button type="button" onClick={onOpenSettings}>Open Settings</button> to reconnect if needed.</p>}
-    {selected && <IndexDetail item={selected} quote={quotes[selected.symbol]} candles={history[selected.symbol]} onClose={() => setSelected(null)}/>}
   </section>;
 }

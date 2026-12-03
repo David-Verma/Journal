@@ -9,7 +9,7 @@ import './live-market.css';
 const formatPrice = value => Number(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const formatChange = value => `${Number(value) > 0 ? '+' : Number(value) < 0 ? '−' : ''}${formatPrice(Math.abs(Number(value) || 0))}`;
 
-export default function LiveMarketPage() {
+export default function LiveMarketPage({ onOpenChart }) {
   const [stocks, setStocks] = useState([]);
   const [symbol, setSymbol] = useState('');
   const [selectedStock, setSelectedStock] = useState(null);
@@ -86,7 +86,7 @@ export default function LiveMarketPage() {
   const sourceGroups = [
     { id: 'planned', title: 'Today’s Watchlist', subtitle: `Pending stocks planned for ${sessionDate}`, icon: CalendarDays, rows: plannedStocks, quotes: plannedQuotes, symbolOf: item => item.symbol, nameOf: item => item.stockName || item.name || item.symbol, metaOf: item => `${item.symbol}${item.tradingType ? ` · ${item.tradingType}` : ''}` },
     { id: 'sheets', title: 'Pending Sheets', subtitle: 'Underlying prices for open sheet plans', icon: FileSpreadsheet, rows: sheetStocks, quotes: sheetQuotes, symbolOf: item => item.symbol, nameOf: item => item.stockName || item.symbol, metaOf: item => `Entry ₹${formatPrice(item.entry)} · Qty ${Number(item.quantity) || 0}` },
-    { id: 'options', title: 'Pending Options', subtitle: 'Live premium for each selected option contract', icon: Target, rows: optionStocks, quotes: optionQuotes, symbolOf: item => item.contractSymbol, nameOf: item => item.stockName || item.symbol, metaOf: item => `${item.optionType || ''} ${item.strike || ''} · ${item.action || 'Buy'} · ${item.contractSymbol}` }
+    { id: 'options', title: 'Pending Options', subtitle: 'Live premium for each selected option contract', icon: Target, rows: optionStocks, quotes: optionQuotes, symbolOf: item => item.contractSymbol, nameOf: item => item.stockName || item.symbol, metaOf: item => `${item.optionType || ''} ${item.strike || ''} · ${item.action || 'Buy'} · ${item.contractSymbol}`, expiryOf: item => item.expiry }
   ];
 
   async function addStock(event) {
@@ -132,7 +132,7 @@ export default function LiveMarketPage() {
             const change = Number(quote?.change || 0);
             return <div className="live-source-row" key={item._id || `${group.id}:${key}:${item.date}`}>
               <div className="live-source-identity"><b>{group.nameOf(item)}</b><small>{group.metaOf(item)}</small></div>
-              <div className="live-source-price">{quote ? <>₹{formatPrice(quote.price)}<small className={change > 0 ? 'up' : change < 0 ? 'down' : ''}>{formatChange(quote.change)} ({formatChange(quote.changePercent)}%)</small></> : <span className="live-source-wait">—</span>}</div>
+              <button type="button" className="live-source-price" disabled={!quote?.price} onClick={() => onOpenChart?.({ symbol: key, name: group.nameOf(item), expiry: group.expiryOf?.(item) })} aria-label={`Open ${group.nameOf(item)} chart`}>{quote ? <>₹{formatPrice(quote.price)}<small className={change > 0 ? 'up' : change < 0 ? 'down' : ''}>{formatChange(quote.change)} ({formatChange(quote.changePercent)}%)</small><small className="market-chart-link-label">Open chart</small></> : <span className="live-source-wait">—</span>}</button>
             </div>;
           })}</div> : <div className="live-source-empty">No active {group.id === 'planned' ? 'stocks planned for today' : group.id === 'sheets' ? 'sheet positions' : 'option contracts'}.</div>}
         </article>;
@@ -146,7 +146,7 @@ export default function LiveMarketPage() {
         const quote = quotes[String(stock.symbol).toUpperCase()];
         const change = Number(quote?.change || 0);
         const Trend = change > 0 ? ArrowUpRight : change < 0 ? ArrowDownRight : Minus;
-        return <tr key={stock._id}><td data-label="Stock"><b>{stock.symbol}</b><small>{stock.stockName || 'NSE security'}</small></td><td data-label="Last price" className="live-market-price">{quote ? `₹${formatPrice(quote.price)}` : '—'}{quote?.instrumentType === 'Futures' && <small className="market-fut-tag">FUT</small>}</td><td data-label="Change" className={`live-market-change${quote ? change > 0 ? ' up' : change < 0 ? ' down' : '' : ''}`}>{quote ? <><Trend size={14}/>{formatChange(quote.change)} ({formatChange(quote.changePercent)}%)</> : '—'}</td><td data-label="Open">{quote?.open ? `₹${formatPrice(quote.open)}` : '—'}</td><td data-label="High">{quote?.high ? `₹${formatPrice(quote.high)}` : '—'}</td><td data-label="Low">{quote?.low ? `₹${formatPrice(quote.low)}` : '—'}</td><td data-label="Remove"><button type="button" className="icon-btn danger" onClick={() => removeStock(stock)} aria-label={`Remove ${stock.symbol}`}><Trash2 size={15}/></button></td></tr>;
+        return <tr key={stock._id}><td data-label="Stock"><b>{stock.symbol}</b><small>{stock.stockName || 'NSE security'}</small></td><td data-label="Last price" className="live-market-price">{quote ? <button type="button" className="live-market-price-button" onClick={() => onOpenChart?.({ symbol: stock.symbol, name: stock.stockName || stock.symbol })} aria-label={`Open ${stock.symbol} chart`}>₹{formatPrice(quote.price)}{quote.instrumentType === 'Futures' && <small className="market-fut-tag">FUT</small>}</button> : '—'}</td><td data-label="Change" className={`live-market-change${quote ? change > 0 ? ' up' : change < 0 ? ' down' : '' : ''}`}>{quote ? <><Trend size={14}/>{formatChange(quote.change)} ({formatChange(quote.changePercent)}%)</> : '—'}</td><td data-label="Open">{quote?.open ? `₹${formatPrice(quote.open)}` : '—'}</td><td data-label="High">{quote?.high ? `₹${formatPrice(quote.high)}` : '—'}</td><td data-label="Low">{quote?.low ? `₹${formatPrice(quote.low)}` : '—'}</td><td data-label="Remove"><button type="button" className="icon-btn danger" onClick={() => removeStock(stock)} aria-label={`Remove ${stock.symbol}`}><Trash2 size={15}/></button></td></tr>;
       })}</tbody></table></div> : <div className="live-market-empty"><Activity size={23}/><b>{search ? 'No matching stocks' : 'Your live list is empty'}</b><span>{search ? 'Try another symbol or company name.' : 'Search for a stock above to start building your live market list.'}</span></div>}
       {!loading && stocks.length > 0 && Object.keys(quotes).length === 0 && <p className="live-market-help">No live quotes yet. Make sure FYERS is connected in Settings and the market feed is available.</p>}
     </section>

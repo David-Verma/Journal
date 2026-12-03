@@ -23,10 +23,11 @@
 .live-source-identity{display:grid;gap:3px;min-width:0}
 .live-source-identity b{overflow:hidden;color:var(--text);font-size:11px;text-overflow:ellipsis;white-space:nowrap}
 .live-source-identity small{overflow:hidden;max-width:260px;color:var(--muted);font-size:9px;text-overflow:ellipsis;white-space:nowrap}
-.live-source-price{display:grid;justify-items:end;gap:3px;flex:none;color:var(--text);font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.live-source-price{display:grid;justify-items:end;gap:3px;flex:none;padding:0;border:0;background:transparent;color:var(--text);font:800 12px Inter,Arial,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer}.live-source-price:disabled{cursor:default}
 .live-source-price small{font-size:9px;font-weight:700}
 .live-source-price small.up{color:var(--green)}
 .live-source-price small.down{color:var(--red)}
+.live-source-price small.market-chart-link-label{color:var(--blue,#91b7ff);font-size:8px;text-transform:uppercase;letter-spacing:.04em}
 .live-source-wait{color:var(--muted);font-size:16px}
 .live-source-empty{display:flex;min-height:100px;align-items:center;justify-content:center;gap:8px;color:var(--muted);font-size:10px;text-align:center}
 .live-market-add{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,.8fr);align-items:center;gap:18px;padding:17px}
@@ -58,6 +59,7 @@
 .live-market-table td:first-child b{color:var(--text);font-size:12px}
 .live-market-table td:first-child small{margin-top:3px;color:var(--muted);font-size:10px}
 .live-market-table .live-market-price{color:var(--text);font-weight:800}
+.live-market-price-button{padding:0;border:0;background:transparent;color:var(--blue,#91b7ff);font:800 11px Inter,Arial,sans-serif;font-variant-numeric:tabular-nums;cursor:pointer}.live-market-price-button:hover{text-decoration:underline}.live-market-price-button .market-fut-tag{margin-left:5px}
 .live-market-change{display:inline-flex;align-items:center;gap:3px}
 .live-market-change.up{color:var(--green)}
 .live-market-change.down{color:var(--red)}
