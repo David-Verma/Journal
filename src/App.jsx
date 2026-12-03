@@ -13,7 +13,7 @@ import TradeModal from './features/trading/TradeModal.jsx';
 import FyersMarketDataSettings from './features/settings/FyersMarketDataSettings.jsx';
 import useLiveQuotes from './hooks/useLiveQuotes.js';
 import LivePrice from './components/LivePrice.jsx';
-import MarketWallClock from './components/MarketWallClock.jsx';
+import MarketWallClock, { WorkspaceMarketStatus } from './components/MarketWallClock.jsx';
 import DashboardMarketData from './components/DashboardMarketData.jsx';
 import { DashboardOverview } from './components/DashboardOverview.jsx';
 import { fetchFyersQuote } from './services/fyers.js';
@@ -269,7 +269,7 @@ function App(){
  return <div className={`app antialiased selection:bg-record-green/20 ${theme==='black'?'true-dark':theme}${page==='Dashboard'?' dashboard-workspace':''}`}>
   <aside className={'sidebar '+(mobile?'show':'')}>
    <div className="brand"><button type="button" className="brand-home" aria-label="Go to Dashboard" onClick={()=>{setPage('Dashboard');setMobile(false);}}><span className="brand-mark">R</span><span><b>RECORD</b><small>TRADING JOURNAL</small></span></button><button className="icon-btn close-nav" onClick={()=>setMobile(false)}><X size={18}/></button></div>
-   <div className="workspace"><UserAvatar user={user}/><div><b>{user?.name||'Personal Workspace'}</b><small>Trading account</small></div><ShieldCheck size={15}/></div>
+   <div className="workspace"><UserAvatar user={user}/><div><b>{user?.name||'Personal Workspace'}</b><small>Trading account</small><WorkspaceMarketStatus/></div><ShieldCheck size={15}/></div>
    <nav>{navGroups.map(([groupLabel,items]) => <div className="nav-group" key={groupLabel}>
      <div className="nav-label">{groupLabel}</div>
       {items.map(([label,Icon,pageKey]) => {

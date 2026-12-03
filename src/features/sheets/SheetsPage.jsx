@@ -70,6 +70,7 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
   const [pnlDetailsType, setPnlDetailsType] = useState('');
   const [rotatingStatIndex, setRotatingStatIndex] = useState(0);
   const [rotatingStatPaused, setRotatingStatPaused] = useState(false);
+  const [performanceMetricIndex, setPerformanceMetricIndex] = useState(0);
   const [selectedRotatingStat, setSelectedRotatingStat] = useState(null);
   const [handledEditRequestId, setHandledEditRequestId] = useState('');
   const selectedSymbol = useRef('');
@@ -160,6 +161,16 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
   const periodUnrealized = useMemo(() => periodEntries.filter(entry => entry.result === 'Pending').reduce((sum, entry) => sum + (sheetUnrealizedPnl(entry, liveQuotes[String(entry.symbol || '').toUpperCase()]) ?? 0), 0), [periodEntries, liveQuotes]);
   const periodReturn = periodRealized + periodUnrealized;
   const periodRoi = periodInvested > 0 ? periodReturn / periodInvested * 100 : null;
+  const performanceMetrics = [
+    { label: 'Total return', value: money(periodReturn), tone: periodReturn > 0 ? 'profit' : periodReturn < 0 ? 'loss' : '', detail: `Realized ${money(periodRealized)} · Unrealized ${money(periodUnrealized)}` },
+    { label: 'Total ROI', value: periodRoi === null ? '—' : `${periodRoi.toFixed(2)}%`, tone: periodRoi > 0 ? 'profit' : periodRoi < 0 ? 'loss' : '', detail: 'Return ÷ total investment' }
+  ];
+  const activePerformanceMetric = performanceMetrics[performanceMetricIndex];
+  useEffect(() => {
+    const timer = window.setInterval(() => setPerformanceMetricIndex(index => (index + 1) % 2), 3000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const periodCurrentCapital = periodInvested + periodReturn;
   const showAllSheetHistory = () => { const closeOpenAllHistory = showPerformanceDetails && !selectedSheetDate; setSelectedSheetDate(''); setSheetStatusFilter('All'); setShowPerformanceDetails(!closeOpenAllHistory); };
   const openSessionHistory = date => { setSelectedSheetDate(date); setSheetStatusFilter('All'); setShowPerformanceDetails(false); };
   const toggleSelectedHistory = () => setShowPerformanceDetails(current => !current);
@@ -508,13 +519,15 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
 
   function downloadExcel() {
     const file = createExcelFile();
-    const blob = new Blob([file], { type: file.type });
-    const url = URL.createObjectURL(blob);
+    const url = URL.createObjectURL(file);
     const anchor = document.createElement('a');
     anchor.href = url;
     anchor.download = file.name;
+    anchor.style.display = 'none';
+    document.body.appendChild(anchor);
     anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
 
   async function shareExcel() {
@@ -561,7 +574,7 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
       <div className="sheets-rotating-detail-list">{selectedRotatingStat.rows.length ? selectedRotatingStat.rows.map(({ entry, value }) => <article key={entry._id}><div><b>{entry.stockName || entry.symbol}</b><small>{displayDate(entry.date)} · {entry.result || 'Pending'} · Qty {Number(entry.quantity || 0).toLocaleString('en-IN')}</small></div><strong className={value === null ? 'waiting' : value > 0 ? 'profit' : value < 0 ? 'loss' : ''}>{value === null ? 'P&L not realized' : money(value)}</strong></article>) : <p>No Sheet records in this category yet.</p>}</div>
     </Modal>}
 
-    <section className="panel sheets-investment-summary" aria-label="Investment summary"><div className="sheets-investment-summary-heading"><div><span className="eyebrow">SHEETS PERFORMANCE</span><h2>{selectedSheetDate ? displayDate(selectedSheetDate) : 'All dates'}</h2></div><button type="button" className={`sheets-period-chip ${showPerformanceDetails ? 'active' : ''}`} onClick={selectedSheetDate ? toggleSelectedHistory : showAllSheetHistory} aria-expanded={showPerformanceDetails}>{showPerformanceDetails ? 'Hide full history' : selectedSheetDate ? 'Open selected date details' : 'Open full history for all dates'}</button></div><div className="sheets-investment-summary-grid"><article><small>Total investment</small><strong>{money(periodInvested)}</strong><span>{periodEntries.length} {periodEntries.length === 1 ? 'stock' : 'stocks'}</span></article><article><small>Total return</small><strong className={periodReturn > 0 ? 'profit' : periodReturn < 0 ? 'loss' : ''}>{money(periodReturn)}</strong><span>Realized {money(periodRealized)} · Unrealized {money(periodUnrealized)}</span></article><article><small>Total ROI</small><strong className={periodRoi > 0 ? 'profit' : periodRoi < 0 ? 'loss' : ''}>{periodRoi === null ? '—' : `${periodRoi.toFixed(2)}%`}</strong><span>Return ÷ invested amount</span></article></div></section>
+    <section className="panel sheets-investment-summary" aria-label="Investment summary"><div className="sheets-investment-summary-heading"><div><span className="eyebrow">SHEETS PERFORMANCE</span><h2>{selectedSheetDate ? displayDate(selectedSheetDate) : 'All dates'}</h2></div><button type="button" className={`sheets-period-chip ${showPerformanceDetails ? 'active' : ''}`} onClick={selectedSheetDate ? toggleSelectedHistory : showAllSheetHistory} aria-expanded={showPerformanceDetails}>{showPerformanceDetails ? 'Hide full history' : selectedSheetDate ? 'Open selected date details' : 'Open full history for all dates'}</button></div><div className="sheets-investment-summary-grid"><article><small>Total investment</small><strong>{money(periodInvested)}</strong><span>{periodEntries.length} {periodEntries.length === 1 ? 'stock' : 'stocks'}</span></article><article className="sheets-summary-rotating" aria-live="off"><small>{activePerformanceMetric.label}</small><strong className={activePerformanceMetric.tone}>{activePerformanceMetric.value}</strong><span>{activePerformanceMetric.detail}</span></article><article className="sheets-summary-capital"><small>Current capital</small><strong className={periodCurrentCapital >= periodInvested ? 'profit' : 'loss'}>{money(periodCurrentCapital)}</strong><span>Investment {money(periodInvested)} + return {money(periodReturn)}</span></article></div></section>
 
 
     {pnlDetailsType && <SheetPnlDetails type={pnlDetailsType} realizedRows={realizedRows} realizedTotal={totalPnl} realizedProfit={realizedProfit} realizedLoss={realizedLoss} unrealizedRows={unrealizedRows} unrealizedTotal={unrealizedTotal} unrealizedProfit={unrealizedProfit} unrealizedLoss={unrealizedLoss} unrealizedKnownCount={unrealizedKnownCount} pendingCount={pendingCount} liveQuotes={liveQuotes} onClose={() => setPnlDetailsType('')}/>}

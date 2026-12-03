@@ -102,3 +102,34 @@ export default function MarketWallClock() {
     <span className="market-clock-copy"><b>{text}</b><small>IST · {status}</small></span>
   </div>;
 }
+
+export function WorkspaceMarketStatus() {
+  const [now, setNow] = useState(() => new Date());
+  const [holidays, setHolidays] = useState(() => new Set());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 100);
+    return () => window.clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    let active = true;
+    const loadHolidays = async () => {
+      try {
+        const result = await api('/market-days');
+        if (active) setHolidays(new Set((result.days || []).filter(day => day.isHoliday).map(day => day.date)));
+      } catch { /* Weekday and session checks still provide a live status. */ }
+    };
+    loadHolidays();
+    const refreshTimer = window.setInterval(loadHolidays, 5 * 60 * 1000);
+    window.addEventListener('record:market-days-refresh', loadHolidays);
+    return () => {
+      active = false;
+      window.clearInterval(refreshTimer);
+      window.removeEventListener('record:market-days-refresh', loadHolidays);
+    };
+  }, []);
+  const { date } = indiaClockParts(now);
+  const label = marketStatus(now, holidays);
+  const isOpen = label.startsWith('Market closes in');
+  const isHoliday = label.startsWith('Today is a market holiday');
+  return <small className={`workspace-market-status ${isOpen ? 'open' : isHoliday ? 'holiday' : 'closed'}`} aria-label={`NSE ${isOpen ? 'market open' : isHoliday ? 'market holiday' : 'market closed'}. ${label}`} title={`${date} · ${label}`}><i/>{isOpen ? 'NSE Market Open' : isHoliday ? 'NSE Holiday' : 'NSE Market Closed'}</small>;
+}
