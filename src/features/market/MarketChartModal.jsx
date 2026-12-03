@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Maximize2, RefreshCw, X, MousePointer2, TrendingUp, Minus, Pencil, Undo2, Trash2, Crosshair } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Maximize2, RefreshCw, X, MousePointer2, TrendingUp, Minus, Pencil, Undo2, Trash2, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
 import { api } from '../../services/api.js';
 import useLiveQuotes from '../../hooks/useLiveQuotes.js';
 import './market-chart.css';
@@ -20,10 +20,16 @@ function ChartCanvas({ candles, interval, activeTool, drawings, onDraw }) {
   const width = 1100, height = 590, left = 74, right = 72, top = 28, bottom = 68;
   const plotWidth = width - left - right, plotHeight = height - top - bottom;
   const daily = interval === 'D';
-  const data = useMemo(() => candles.map((row, index) => ({
+  const fullData = useMemo(() => candles.map((row, index) => ({
     time: Number(row[0]), open: Number(row[1]), high: Number(row[2]), low: Number(row[3]), close: Number(row[4]), volume: Number(row[5]) || 0,
     emaOpen: ema(candles, index, 1), emaClose: ema(candles, index, 4)
   })), [candles]);
+  const [visibleCount, setVisibleCount] = useState(Math.min(70, fullData.length));
+  const [endIndex, setEndIndex] = useState(fullData.length);
+  const pointers = useRef(new Map());
+  const gesture = useRef(null);
+  useEffect(() => { setVisibleCount(Math.min(70, fullData.length)); setEndIndex(fullData.length); }, [fullData.length, interval]);
+  const data = fullData.slice(Math.max(0, endIndex - visibleCount), endIndex);
   if (!data.length) return null;
   const minimum = Math.min(...data.map(item => item.low), ...data.map(item => item.emaOpen), ...data.map(item => item.emaClose));
   const maximum = Math.max(...data.map(item => item.high), ...data.map(item => item.emaOpen), ...data.map(item => item.emaClose));
@@ -61,7 +67,33 @@ function ChartCanvas({ candles, interval, activeTool, drawings, onDraw }) {
     delete event.currentTarget.dataset.drawing;
     if (points.length > 1 && (Math.abs(points[0].x - points[1].x) > 2 || Math.abs(points[0].y - points[1].y) > 2)) onDraw({ type: activeTool, points });
   };
-  return <svg className="market-chart-svg" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label={`${daily ? 'Daily' : '10 minute'} candlestick chart with EMA 44 of open and close`}>
+  const handleWheel = event => {
+    event.preventDefault();
+    setVisibleCount(value => Math.max(12, Math.min(fullData.length, Math.round(value * (event.deltaY < 0 ? 0.82 : 1.22)))));
+  };
+  const beginGesture = event => {
+    if (activeTool !== 'cursor') return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()];
+      gesture.current = { type: 'pinch', distance: Math.hypot(a.x - b.x, a.y - b.y), count: visibleCount };
+    } else gesture.current = { type: 'pan', x: event.clientX, end: endIndex, width: rect.width };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const moveGesture = event => {
+    if (!pointers.current.has(event.pointerId)) return;
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.current.size === 2 && gesture.current?.type === 'pinch') {
+      const [a, b] = [...pointers.current.values()];
+      const distance = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+      setVisibleCount(Math.max(12, Math.min(fullData.length, Math.round(gesture.current.count * gesture.current.distance / distance))));
+    } else if (gesture.current?.type === 'pan') {
+      setEndIndex(Math.max(1, Math.min(fullData.length, gesture.current.end - Math.round((event.clientX - gesture.current.x) / gesture.current.width * visibleCount))));
+    }
+  };
+  const endGesture = event => { pointers.current.delete(event.pointerId); gesture.current = null; };
+  return <div className="market-chart-canvas"><svg className="market-chart-svg" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label={`${daily ? 'Daily' : '10 minute'} candlestick chart with EMA 44 of open and close`} onWheel={handleWheel} onPointerDown={beginGesture} onPointerMove={moveGesture} onPointerUp={endGesture} onPointerCancel={endGesture}>
     <rect x={left} y={top} width={plotWidth} height={plotHeight + bottom - 8} fill="transparent"/>
     {Array.from({ length: 6 }, (_, index) => {
       const value = max - (max - min) * index / 5;
@@ -87,7 +119,7 @@ function ChartCanvas({ candles, interval, activeTool, drawings, onDraw }) {
     </g>)}</g>
     {activeTool && activeTool !== 'cursor' && <rect className="market-chart-draw-capture" x={left} y={top} width={plotWidth} height={plotHeight} onPointerDown={beginDraw} onPointerMove={moveDraw} onPointerUp={endDraw} onPointerCancel={endDraw}/>}
     <text x={left} y={height - 14} className="market-chart-volume-label">VOLUME</text>
-  </svg>;
+  </svg><div className="market-chart-zoom" aria-label="Chart zoom controls"><button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => setVisibleCount(value => Math.max(12, Math.round(value * .75)))}><ZoomIn size={16}/></button><button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => setVisibleCount(value => Math.min(fullData.length, Math.round(value * 1.3)))}><ZoomOut size={16}/></button><button type="button" aria-label="Reset chart zoom" title="Reset zoom" onClick={() => { setVisibleCount(Math.min(70, fullData.length)); setEndIndex(fullData.length); }}><RotateCcw size={15}/></button></div></div>;
 }
 
 export default function MarketChartModal({ item, onClose }) {

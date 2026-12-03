@@ -49,6 +49,7 @@ export default function SheetsPage() {
   const [entries, setEntries] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState('');
+  const [isFormOpen, setIsFormOpen] = useState(false);
   const [multiAddEnabled, setMultiAddEnabled] = useState(false);
   const [multiQueue, setMultiQueue] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -120,6 +121,12 @@ export default function SheetsPage() {
     return [...grouped.values()].sort((a, b) => b.date.localeCompare(a.date));
   }, [entries]);
   const allDatesInvested = useMemo(() => sheetSessions.reduce((sum, session) => sum + session.invested, 0), [sheetSessions]);
+  const periodEntries = useMemo(() => entries.filter(entry => !selectedSheetDate || entry.date === selectedSheetDate), [entries, selectedSheetDate]);
+  const periodInvested = useMemo(() => periodEntries.reduce((sum, entry) => sum + (Number(entry.investmentAmount) > 0 ? Number(entry.investmentAmount) : (Number(entry.entry) || 0) * (Number(entry.quantity) || 0)), 0), [periodEntries]);
+  const periodRealized = useMemo(() => periodEntries.reduce((sum, entry) => sum + (sheetPnl(entry) ?? 0), 0), [periodEntries]);
+  const periodUnrealized = useMemo(() => periodEntries.filter(entry => entry.result === 'Pending').reduce((sum, entry) => sum + (sheetUnrealizedPnl(entry, liveQuotes[String(entry.symbol || '').toUpperCase()]) ?? 0), 0), [periodEntries, liveQuotes]);
+  const periodReturn = periodRealized + periodUnrealized;
+  const periodRoi = periodInvested > 0 ? periodReturn / periodInvested * 100 : null;
   const visibleEntries = sheetStatusFilter === 'Pending'
     ? entries.filter(entry => entry.result === 'Pending')
     : entries.filter(entry => (!selectedSheetDate || entry.date === selectedSheetDate) && (sheetStatusFilter === 'All' || entry.result !== 'Pending'));
@@ -342,6 +349,7 @@ export default function SheetsPage() {
         : [result.entry, ...current].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)));
       setForm(multiAddEnabled && !editingId ? emptyForm(form.date) : emptyForm());
       setEditingId('');
+      if (!multiAddEnabled || editingId) setIsFormOpen(false);
       setDailyPriceMessage('');
       setNotice(editingId && form.result === 'Exit' ? `Exit recorded: ${exitQuantity} shares (${exitPercent.toFixed(1)}% of the remaining position).` : editingId ? 'Sheet entry updated.' : multiAddEnabled ? 'Stock added. Enter another stock for the same date.' : 'Stock added to Sheets.');
     } catch (saveError) {
@@ -354,6 +362,7 @@ export default function SheetsPage() {
   function editEntry(entry) {
     selectedSymbol.current = entry.symbol;
     setEditingId(entry._id);
+    setIsFormOpen(true);
     const exited = Array.isArray(entry.exitFills) ? entry.exitFills.reduce((sum, fill) => sum + Number(fill.quantity), 0) : 0;
     setForm({ symbol: entry.symbol, date: entry.date, entry: entry.entry ? String(entry.entry) : '', dayHigh: entry.dayHigh ? String(entry.dayHigh) : '', dayLow: entry.dayLow ? String(entry.dayLow) : '', dayClose: entry.dayClose ? String(entry.dayClose) : '', dayInstrument: entry.dayInstrument || '', dayContractSymbol: entry.dayContractSymbol || '', tp: String(entry.tp), sl: String(entry.sl), quantity: entry.quantity ? String(entry.quantity) : '', quantityMode: entry.investmentAmount ? 'investment' : 'quantity', investmentAmount: entry.investmentAmount ? String(entry.investmentAmount) : '', result: entry.result || 'Pending', exitPrice: entry.averageExitPrice ? String(entry.averageExitPrice) : entry.exitPrice ? String(entry.exitPrice) : '', exitQuantity: exited > 0 ? '' : String(Math.max(0, Number(entry.quantity) - exited)), exitPercent: '100', exitDate: entry.exitDate || indiaDate() });
     fetchAvailableFutures(entry.symbol);
@@ -500,10 +509,13 @@ export default function SheetsPage() {
       </button>
     </section>
 
+    <section className="panel sheets-investment-summary" aria-label="Investment summary"><div className="sheets-investment-summary-heading"><div><span className="eyebrow">SHEETS PERFORMANCE</span><h2>{selectedSheetDate ? displayDate(selectedSheetDate) : 'All dates'}</h2></div><span className="sheets-period-chip">{selectedSheetDate ? 'Selected date' : 'Full history'}</span></div><div className="sheets-investment-summary-grid"><article><small>Total investment</small><strong>{money(periodInvested)}</strong><span>{periodEntries.length} {periodEntries.length === 1 ? 'stock' : 'stocks'}</span></article><article><small>Total return</small><strong className={periodReturn > 0 ? 'profit' : periodReturn < 0 ? 'loss' : ''}>{money(periodReturn)}</strong><span>Realized {money(periodRealized)} · Unrealized {money(periodUnrealized)}</span></article><article><small>Total ROI</small><strong className={periodRoi > 0 ? 'profit' : periodRoi < 0 ? 'loss' : ''}>{periodRoi === null ? '—' : `${periodRoi.toFixed(2)}%`}</strong><span>Return ÷ invested amount</span></article></div></section>
+
     {pnlDetailsType && <SheetPnlDetails type={pnlDetailsType} realizedRows={realizedRows} realizedTotal={totalPnl} realizedProfit={realizedProfit} realizedLoss={realizedLoss} unrealizedRows={unrealizedRows} unrealizedTotal={unrealizedTotal} unrealizedProfit={unrealizedProfit} unrealizedLoss={unrealizedLoss} unrealizedKnownCount={unrealizedKnownCount} pendingCount={pendingCount} liveQuotes={liveQuotes} onClose={() => setPnlDetailsType('')}/>}
 
-    <form className={`panel sheets-entry-form${multiAddEnabled && !editingId ? ' is-multi-add' : ''}`} onSubmit={saveEntry}>
-      <div className="panel-head"><div><h2>{editingId ? 'Update stock' : 'Add a stock'}</h2><p>Prices are loaded from the nearest futures contract by default. Choose from up to three available expiries and edit every level.</p><small>Choose whole-share quantity or enter a budget. Budget sizing rounds down using your entry price.</small></div>{editingId && <button className="icon-btn" type="button" onClick={() => { setEditingId(''); setForm(emptyForm()); }} aria-label="Cancel edit"><X size={17}/></button>}</div>
+    {!isFormOpen && !editingId && <button className="panel sheets-add-stock-trigger" type="button" onClick={() => setIsFormOpen(true)}><span className="sheets-add-stock-icon"><Plus size={21}/></span><span><b>Add a stock</b><small>Open the entry form to add one or queue multiple stocks for a date.</small></span><Plus size={19}/></button>}
+    {isFormOpen && <form className={`panel sheets-entry-form${multiAddEnabled && !editingId ? ' is-multi-add' : ''}`} onSubmit={saveEntry}>
+      <div className="panel-head"><div><h2>{editingId ? 'Update stock' : 'Add a stock'}</h2><p>Prices are loaded from the nearest futures contract by default. Choose from up to three available expiries and edit every level.</p><small>Choose whole-share quantity or enter a budget. Budget sizing rounds down using your entry price.</small></div><button className="icon-btn" type="button" onClick={() => { setEditingId(''); setForm(emptyForm()); setIsFormOpen(false); setMultiAddEnabled(false); setMultiQueue([]); }} aria-label="Close stock form"><X size={17}/></button></div>
       <div className="sheets-form-grid">
         <div className="sheets-symbol-field"><label>Stock name / symbol<StockAutocomplete required={!multiAddEnabled || Boolean(editingId)} maxLength="30" value={form.symbol} onChange={event => updateForm('symbol', event.target.value)} onSelect={async stock => { if (multiAddEnabled && !editingId) { await queueMultiStock(stock); return; } const changedSymbol = form.symbol && form.symbol.toUpperCase() !== stock.symbol.toUpperCase(); selectedSymbol.current = stock.symbol; const date = form.date; setForm(current => ({ ...current, symbol: stock.symbol, entry: changedSymbol ? '' : current.entry, dayHigh: changedSymbol ? '' : current.dayHigh, dayLow: changedSymbol ? '' : current.dayLow, dayClose: changedSymbol ? '' : current.dayClose, dayInstrument: '', dayContractSymbol: '', tp: changedSymbol ? '' : current.tp, sl: changedSymbol ? '' : current.sl, quantity: '', quantityMode: current.quantityMode, investmentAmount: current.investmentAmount || '100000' })); const contracts = await fetchAvailableFutures(stock.symbol); if (contracts[0]) { setForm(current => ({ ...current, dayContractSymbol: contracts[0].symbol, dayInstrument: 'Futures' })); fetchDailyPrices(stock.symbol, date, contracts[0].symbol); } }} placeholder={multiAddEnabled ? 'Search and select a stock to queue' : 'Type a company name or symbol'} autoComplete="off"/></label>{!editingId && <label className="sheets-multi-add-toggle"><input type="checkbox" checked={multiAddEnabled} disabled={saving || (multiAddEnabled && multiQueue.length > 0)} onChange={event => { setMultiAddEnabled(event.target.checked); setForm(current => emptyForm(current.date)); selectedSymbol.current = ''; }}/> Add multiple stocks for this date</label>}</div>
         <label className="sheets-date-field">Trading date<input type="date" required disabled={multiAddEnabled && multiQueue.length > 0} value={form.date} onChange={event => { const date = event.target.value; updateForm('date', date); if (form.symbol) fetchDailyPrices(form.symbol, date, form.dayContractSymbol); }}/></label>
@@ -529,7 +541,7 @@ export default function SheetsPage() {
       {error && <p className="sheets-message error" role="alert">{error}</p>}
       {notice && <p className="sheets-message success" role="status">{notice}</p>}
       <div className="sheets-form-actions"><span>{multiAddEnabled && !editingId ? 'Review the list above; each stock keeps its own prices and budget.' : 'Saved privately to your account'}</span><button className="btn primary" type="submit" disabled={saving || (multiAddEnabled && !editingId ? !multiQueue.length || multiQueue.some(item => item.loading || item.error || !(Number(item.entry) > 0 && Number(item.tp) > 0 && Number(item.sl) > 0 && Number(item.quantity) > 0)) : !form.symbol.trim() || !form.date || !form.entry || !form.tp || !form.sl || !Number.isInteger(Number(form.quantity)) || Number(form.quantity)<1)}>{saving ? 'Saving…' : <><Plus size={16}/>{multiAddEnabled && !editingId ? `Add ${multiQueue.length || ''} ${multiQueue.length === 1 ? 'stock' : 'stocks'}` : editingId ? 'Save changes' : 'Add stock'}</>}</button></div>
-    </form>
+    </form>}
 
     <section className="sheets-list-section">
       <div className="sheets-list-heading"><div><h2>All stocks</h2><p>{entries.length} {entries.length === 1 ? 'stock' : 'stocks'} saved</p></div><button className="text-btn" type="button" onClick={loadEntries} disabled={loading}><RefreshCw size={15}/> Refresh</button></div>
