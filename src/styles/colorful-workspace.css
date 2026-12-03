@@ -1,0 +1,194 @@
+/* Reversible visual refresh for every non-Dashboard workspace page. */
+.app:not(.dashboard-workspace) {
+  --bg: #080b18;
+  --sidebar: #0b1020;
+  --topbar: #0b1020;
+  --panel: #10182a;
+  --panel2: #141e34;
+  --elevated: #202b48;
+  --input: #0e1527;
+  --border: #30395d;
+  --border-subtle: #242d4c;
+  --text: #f2f4ff;
+  --muted: #9ba9c9;
+  --subtle: #c2cbea;
+  --green: #20e2a0;
+  --green-bg: rgba(32, 226, 160, .12);
+  --red: #ff6d83;
+  --red-bg: rgba(255, 109, 131, .12);
+  --amber: #ffc04e;
+  --amber-bg: rgba(255, 192, 78, .12);
+  --blue: #8962ff;
+  --blue-hover: #7651f0;
+  --blue-light: #b7a3ff;
+  --purple: #bd76ff;
+  background-color: var(--bg);
+  background-image: radial-gradient(ellipse at 82% 0%, rgba(84, 43, 192, .14), transparent 35%), radial-gradient(ellipse at 3% 92%, rgba(115, 34, 177, .11), transparent 31%);
+}
+
+.app.light:not(.dashboard-workspace) {
+  --bg: #f4f3fb;
+  --sidebar: #fbfaff;
+  --topbar: rgba(251, 250, 255, .96);
+  --panel: #fff;
+  --panel2: #f5f2ff;
+  --elevated: #eae5fb;
+  --input: #fff;
+  --border: #dbd3f3;
+  --border-subtle: #e7e2f4;
+  --text: #1b1b36;
+  --muted: #69708d;
+  --subtle: #48516f;
+  --green: #079d72;
+  --red: #d94f6a;
+  --amber: #a96c00;
+  --blue: #7045df;
+  --blue-hover: #6039ce;
+  --blue-light: #7045df;
+  --purple: #923de0;
+  background-image: radial-gradient(ellipse at 82% 0%, rgba(137, 98, 255, .11), transparent 35%), radial-gradient(ellipse at 3% 92%, rgba(189, 118, 255, .09), transparent 31%);
+}
+
+.app:not(.dashboard-workspace) .sidebar {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sidebar) 92%, #5232ad 8%), var(--sidebar) 70%, color-mix(in srgb, var(--sidebar) 88%, #7429bd 12%));
+  border-right-color: color-mix(in srgb, var(--blue) 22%, var(--border-subtle));
+}
+.app:not(.dashboard-workspace) .brand-mark,
+.app:not(.dashboard-workspace) .portfolio-logo,
+.app:not(.dashboard-workspace) .mobile-exit-mark {
+  background: linear-gradient(140deg, #925dff, #405fe7);
+  border-color: #9b72ff;
+  box-shadow: 0 7px 22px rgba(103, 67, 230, .28), inset 0 1px rgba(255,255,255,.2);
+}
+.app:not(.dashboard-workspace) .workspace {
+  border-color: color-mix(in srgb, var(--blue) 26%, var(--border));
+  background: linear-gradient(120deg, color-mix(in srgb, var(--blue) 12%, var(--panel)), var(--panel));
+}
+.app:not(.dashboard-workspace) .nav-item.active {
+  background: linear-gradient(105deg, #9829dc, #5939d8 65%, #345cda);
+  color: #fff;
+  box-shadow: 0 5px 19px rgba(98,48,219,.25), inset 0 0 0 1px rgba(195,164,255,.42);
+}
+.app:not(.dashboard-workspace) .nav-item.active::before { width: 0; }
+.app:not(.dashboard-workspace) .nav-item.active svg { color: #fff; }
+.app:not(.dashboard-workspace) .nav-item:hover { background-color: color-mix(in srgb, var(--blue) 10%, var(--panel2)); }
+.app:not(.dashboard-workspace) .topbar {
+  border-bottom-color: color-mix(in srgb, var(--blue) 18%, var(--border-subtle));
+  background: color-mix(in srgb, var(--topbar) 91%, transparent);
+  box-shadow: 0 8px 28px rgba(33, 22, 82, .12);
+}
+.app:not(.dashboard-workspace) .eyebrow,
+.app:not(.dashboard-workspace) .nav-label { color: #a98bff; }
+.app:not(.dashboard-workspace) .page-head h1 { text-shadow: 0 3px 20px rgba(125, 79, 255, .15); }
+
+.app:not(.dashboard-workspace) .panel,
+.app:not(.dashboard-workspace) .stat-card,
+.app:not(.dashboard-workspace) .account-settings-page .settings-card,
+.app:not(.dashboard-workspace) .holiday-calendar-panel,
+.app:not(.dashboard-workspace) .holiday-editor,
+.app:not(.dashboard-workspace) .holiday-list-panel,
+.app:not(.dashboard-workspace) .open-stock-panel,
+.app:not(.dashboard-workspace) .active-positions-panel,
+.app:not(.dashboard-workspace) .watchlist-workspace-card,
+.app:not(.dashboard-workspace) .watch-stock-card,
+.app:not(.dashboard-workspace) .stock-card,
+.app:not(.dashboard-workspace) .open-trades-type-card,
+.app:not(.dashboard-workspace) .open-trades-date-card,
+.app:not(.dashboard-workspace) .open-trades-position-card,
+.app:not(.dashboard-workspace) .sheets-session-card,
+.app:not(.dashboard-workspace) .options-session-card,
+.app:not(.dashboard-workspace) .options-overview-card {
+  border-color: color-mix(in srgb, var(--ui-card-accent, var(--blue)) 27%, var(--border));
+  background: linear-gradient(145deg, color-mix(in srgb, var(--ui-card-accent, var(--blue)) 8%, var(--panel2)), var(--panel) 72%);
+  box-shadow: 0 12px 30px rgba(0,0,0,.14), inset 0 1px rgba(255,255,255,.035);
+}
+.app.light:not(.dashboard-workspace) .panel,
+.app.light:not(.dashboard-workspace) .stat-card,
+.app.light:not(.dashboard-workspace) .account-settings-page .settings-card,
+.app.light:not(.dashboard-workspace) .holiday-calendar-panel,
+.app.light:not(.dashboard-workspace) .holiday-editor,
+.app.light:not(.dashboard-workspace) .holiday-list-panel,
+.app.light:not(.dashboard-workspace) .open-stock-panel,
+.app.light:not(.dashboard-workspace) .active-positions-panel,
+.app.light:not(.dashboard-workspace) .watchlist-workspace-card,
+.app.light:not(.dashboard-workspace) .watch-stock-card,
+.app.light:not(.dashboard-workspace) .stock-card,
+.app.light:not(.dashboard-workspace) .open-trades-type-card,
+.app.light:not(.dashboard-workspace) .open-trades-date-card,
+.app.light:not(.dashboard-workspace) .open-trades-position-card,
+.app.light:not(.dashboard-workspace) .sheets-session-card,
+.app.light:not(.dashboard-workspace) .options-session-card,
+.app.light:not(.dashboard-workspace) .options-overview-card {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--ui-card-accent, var(--blue)) 5%, white), white 76%);
+  box-shadow: 0 11px 28px rgba(57, 39, 113, .07), inset 0 1px white;
+}
+
+.app:not(.dashboard-workspace) .stat-grid > :nth-child(4n + 1) { --ui-card-accent: #16d9a0; }
+.app:not(.dashboard-workspace) .stat-grid > :nth-child(4n + 2) { --ui-card-accent: #a144f4; }
+.app:not(.dashboard-workspace) .stat-grid > :nth-child(4n + 3) { --ui-card-accent: #14a9ff; }
+.app:not(.dashboard-workspace) .stat-grid > :nth-child(4n) { --ui-card-accent: #ffb943; }
+.app:not(.dashboard-workspace) .watchlist-workspace-card:nth-child(4n + 1),
+.app:not(.dashboard-workspace) .sheets-session-card:nth-child(4n + 1),
+.app:not(.dashboard-workspace) .options-session-card:nth-child(4n + 1) { --ui-card-accent: #17dca0; }
+.app:not(.dashboard-workspace) .watchlist-workspace-card:nth-child(4n + 2),
+.app:not(.dashboard-workspace) .sheets-session-card:nth-child(4n + 2),
+.app:not(.dashboard-workspace) .options-session-card:nth-child(4n + 2) { --ui-card-accent: #bd76ff; }
+.app:not(.dashboard-workspace) .watchlist-workspace-card:nth-child(4n + 3),
+.app:not(.dashboard-workspace) .sheets-session-card:nth-child(4n + 3),
+.app:not(.dashboard-workspace) .options-session-card:nth-child(4n + 3) { --ui-card-accent: #20baff; }
+.app:not(.dashboard-workspace) .watchlist-workspace-card:nth-child(4n),
+.app:not(.dashboard-workspace) .sheets-session-card:nth-child(4n),
+.app:not(.dashboard-workspace) .options-session-card:nth-child(4n) { --ui-card-accent: #ffb943; }
+
+.app:not(.dashboard-workspace) .open-trades-type-card:nth-child(1) { --ui-card-accent: #a144f4; }
+.app:not(.dashboard-workspace) .open-trades-type-card:nth-child(2) { --ui-card-accent: #16d9a0; }
+.app:not(.dashboard-workspace) .open-trades-type-card:nth-child(3) { --ui-card-accent: #ff6d83; }
+.app:not(.dashboard-workspace) .open-trades-type-card:nth-child(4) { --ui-card-accent: #20baff; }
+.app:not(.dashboard-workspace) .open-trades-type-card.selected,
+.app:not(.dashboard-workspace) .open-trades-date-card.selected,
+.app:not(.dashboard-workspace) .options-session-card.selected,
+.app:not(.dashboard-workspace) .sheets-session-card.selected {
+  border-color: var(--blue);
+  background: linear-gradient(125deg, color-mix(in srgb, var(--blue) 22%, var(--panel)), color-mix(in srgb, var(--purple) 14%, var(--panel2)));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--blue) 45%, transparent), 0 9px 26px color-mix(in srgb, var(--blue) 15%, transparent);
+}
+.app:not(.dashboard-workspace) .options-overview-card:nth-child(1) { --ui-card-accent: #16d9a0; }
+.app:not(.dashboard-workspace) .options-overview-card:nth-child(2) { --ui-card-accent: #bd76ff; }
+.app:not(.dashboard-workspace) .options-overview-card:nth-child(3) { --ui-card-accent: #20baff; }
+.app:not(.dashboard-workspace) .options-overview-card:nth-child(4) { --ui-card-accent: #ffb943; }
+
+.app:not(.dashboard-workspace) .btn.primary {
+  border-color: #956fff;
+  background: linear-gradient(130deg, #9255f4, #4a58e8);
+  box-shadow: 0 8px 22px rgba(113, 68, 223, .24), inset 0 1px rgba(255,255,255,.18);
+}
+.app:not(.dashboard-workspace) .btn.primary:hover:not(:disabled) { background: linear-gradient(130deg, #a16cff, #5969f4); }
+.app:not(.dashboard-workspace) .btn.subtle,
+.app:not(.dashboard-workspace) .icon-btn,
+.app:not(.dashboard-workspace) .mini-action { border-color: color-mix(in srgb, var(--blue) 30%, var(--border)); }
+.app:not(.dashboard-workspace) input:focus,
+.app:not(.dashboard-workspace) select:focus,
+.app:not(.dashboard-workspace) textarea:focus { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 18%, transparent); }
+.app:not(.dashboard-workspace) .theme-choice.selected { border-color: var(--blue); background: color-mix(in srgb, var(--blue) 13%, var(--panel2)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--blue) 20%, transparent); }
+.app:not(.dashboard-workspace) .theme-choice.selected .theme-choice-icon { background: linear-gradient(140deg, #925dff, #405fe7); color: #fff; }
+.app:not(.dashboard-workspace) .calendar-day.selected,
+.app:not(.dashboard-workspace) .holiday-day.selected { border-color: var(--blue); box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 35%, transparent); }
+.app:not(.dashboard-workspace) .sheets-count-card:nth-child(1) .sheets-count-icon { background: rgba(32, 226, 160, .14); color: #20e2a0; }
+.app:not(.dashboard-workspace) .sheets-count-card:nth-child(2) .sheets-pending-icon { background: rgba(255, 192, 78, .14); color: #ffc04e; }
+.app:not(.dashboard-workspace) .sheets-count-card:nth-child(3) .sheets-pnl-icon { background: rgba(189, 118, 255, .14); color: #bd76ff; }
+.app:not(.dashboard-workspace) .sheets-count-card:nth-child(4) .sheets-unrealized-icon { background: rgba(32, 186, 255, .14); color: #20baff; }
+.app:not(.dashboard-workspace) .settings-security-icon { background: rgba(32, 226, 160, .14); color: #20c994; }
+.app:not(.dashboard-workspace) :focus-visible { outline-color: color-mix(in srgb, var(--blue) 48%, transparent); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.dashboard-workspace) .watchlist-workspace-card,
+  .app:not(.dashboard-workspace) .open-trades-type-card,
+  .app:not(.dashboard-workspace) .open-trades-date-card,
+  .app:not(.dashboard-workspace) .options-overview-card,
+  .app:not(.dashboard-workspace) .sheets-session-card { transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease, background .18s ease; }
+  .app:not(.dashboard-workspace) .watchlist-workspace-card:hover,
+  .app:not(.dashboard-workspace) .open-trades-type-card:hover,
+  .app:not(.dashboard-workspace) .open-trades-date-card:hover,
+  .app:not(.dashboard-workspace) .options-overview-card:hover,
+  .app:not(.dashboard-workspace) .sheets-session-card:hover { transform: translateY(-2px); }
+}
