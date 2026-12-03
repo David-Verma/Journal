@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Maximize2, RefreshCw, X } from 'lucide-react';
+import { Maximize2, RefreshCw, X, MousePointer2, TrendingUp, Minus, Pencil, Undo2, Trash2, Crosshair } from 'lucide-react';
 import { api } from '../../services/api.js';
 import useLiveQuotes from '../../hooks/useLiveQuotes.js';
 import './market-chart.css';
@@ -16,7 +16,7 @@ function ema(candles, index, field) {
   return value;
 }
 
-function ChartCanvas({ candles, interval }) {
+function ChartCanvas({ candles, interval, activeTool, drawings, onDraw }) {
   const width = 1100, height = 590, left = 74, right = 72, top = 28, bottom = 68;
   const plotWidth = width - left - right, plotHeight = height - top - bottom;
   const daily = interval === 'D';
@@ -36,6 +36,31 @@ function ChartCanvas({ candles, interval }) {
   const tickIndexes = Array.from({ length: 7 }, (_, index) => Math.round(index * (data.length - 1) / 6));
   const volumeMax = Math.max(1, ...data.map(item => item.volume));
   const volumeHeight = 48;
+  const position = event => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return { x: (event.clientX - rect.left) / rect.width * width, y: (event.clientY - rect.top) / rect.height * height };
+  };
+  const beginDraw = event => {
+    if (!activeTool || activeTool === 'cursor') return;
+    event.preventDefault();
+    const first = position(event);
+    if (activeTool === 'horizontal') { onDraw({ type: activeTool, points: [first] }); return; }
+    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.dataset.drawing = JSON.stringify([first]);
+  };
+  const moveDraw = event => {
+    if (!event.currentTarget.dataset.drawing) return;
+    const points = JSON.parse(event.currentTarget.dataset.drawing);
+    const next = position(event);
+    if (activeTool === 'freehand') points.push(next); else points[1] = next;
+    event.currentTarget.dataset.drawing = JSON.stringify(points);
+  };
+  const endDraw = event => {
+    if (!event.currentTarget.dataset.drawing) return;
+    const points = JSON.parse(event.currentTarget.dataset.drawing);
+    delete event.currentTarget.dataset.drawing;
+    if (points.length > 1 && (Math.abs(points[0].x - points[1].x) > 2 || Math.abs(points[0].y - points[1].y) > 2)) onDraw({ type: activeTool, points });
+  };
   return <svg className="market-chart-svg" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label={`${daily ? 'Daily' : '10 minute'} candlestick chart with EMA 44 of open and close`}>
     <rect x={left} y={top} width={plotWidth} height={plotHeight + bottom - 8} fill="transparent"/>
     {Array.from({ length: 6 }, (_, index) => {
@@ -57,6 +82,10 @@ function ChartCanvas({ candles, interval }) {
     })}
     <path d={line('emaClose')} fill="none" stroke="var(--chart-up)" strokeWidth="2" vectorEffect="non-scaling-stroke"/>
     <path d={line('emaOpen')} fill="none" stroke="var(--chart-down)" strokeWidth="2" vectorEffect="non-scaling-stroke"/>
+    <g className="market-chart-drawings" pointerEvents="none">{drawings.map((drawing, index) => <g key={index}>
+      {drawing.type === 'horizontal' ? <line x1={left} x2={width - right} y1={drawing.points[0].y} y2={drawing.points[0].y} stroke="#f6bd5a" strokeWidth="2" strokeDasharray="7 5"/> : drawing.type === 'freehand' ? <polyline points={drawing.points.map(point => `${point.x},${point.y}`).join(' ')} fill="none" stroke="#f6bd5a" strokeWidth="2"/> : <line x1={drawing.points[0].x} y1={drawing.points[0].y} x2={drawing.points[1]?.x ?? drawing.points[0].x} y2={drawing.points[1]?.y ?? drawing.points[0].y} stroke="#f6bd5a" strokeWidth="2"/>}
+    </g>)}</g>
+    {activeTool && activeTool !== 'cursor' && <rect className="market-chart-draw-capture" x={left} y={top} width={plotWidth} height={plotHeight} onPointerDown={beginDraw} onPointerMove={moveDraw} onPointerUp={endDraw} onPointerCancel={endDraw}/>}
     <text x={left} y={height - 14} className="market-chart-volume-label">VOLUME</text>
   </svg>;
 }
@@ -66,6 +95,8 @@ export default function MarketChartModal({ item, onClose }) {
   const [candles, setCandles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [activeTool, setActiveTool] = useState('cursor');
+  const [drawings, setDrawings] = useState([]);
   const quoteKey = item?.symbol || '';
   const quotes = useLiveQuotes(quoteKey ? [quoteKey] : []);
   const quote = quotes[String(quoteKey).toUpperCase()];
@@ -95,7 +126,10 @@ export default function MarketChartModal({ item, onClose }) {
     <section className="market-chart-window" role="dialog" aria-modal="true" aria-label={`${item.name || item.symbol} price chart`}>
       <header className="market-chart-header"><div className="market-chart-title"><span className="market-chart-mark"><Maximize2 size={17}/></span><div><b>{item.name || item.symbol}</b><small>{item.symbol} · FYERS market candles</small></div></div><div className="market-chart-header-price">{quote?.price > 0 ? <><b>₹{money(quote.price)}</b><small>Live price</small></> : latest ? <><b>₹{money(latest[4])}</b><small>Latest candle</small></> : null}</div><button type="button" className="icon-btn" onClick={onClose} aria-label="Close chart"><X size={19}/></button></header>
       <div className="market-chart-toolbar"><div className="market-chart-intervals" role="group" aria-label="Chart interval"><button type="button" className={interval === '10' ? 'active' : ''} onClick={() => setInterval('10')}>10 min</button><button type="button" className={interval === 'D' ? 'active' : ''} onClick={() => setInterval('D')}>1 day</button></div><span className="market-chart-indicator"><i className="close-line"/> EMA 44 Close</span><span className="market-chart-indicator"><i className="open-line"/> EMA 44 Open</span><span className="market-chart-last">O {latest ? money(latest[1]) : '—'} · H {latest ? money(latest[2]) : '—'} · L {latest ? money(latest[3]) : '—'} · C {latest ? money(latest[4]) : '—'}</span></div>
-      <div className="market-chart-body">{loading ? <div className="market-chart-state"><RefreshCw className="spin" size={21}/> Loading {interval === 'D' ? 'daily' : '10 minute'} candles…</div> : error ? <div className="market-chart-state error">{error}</div> : <ChartCanvas candles={candles} interval={interval}/>}</div>
+      <div className="market-chart-workspace"><nav className="market-chart-tools" aria-label="Chart drawing tools">
+        {[['cursor', MousePointer2, 'Cursor'], ['trend', TrendingUp, 'Trend line'], ['horizontal', Minus, 'Horizontal line'], ['freehand', Pencil, 'Freehand drawing']].map(([tool, Icon, label]) => <button type="button" key={tool} title={label} aria-label={label} aria-pressed={activeTool === tool} className={activeTool === tool ? 'active' : ''} onClick={() => setActiveTool(tool)}><Icon size={18}/></button>)}
+        <span className="market-chart-tool-separator"/><button type="button" title="Undo drawing" aria-label="Undo drawing" disabled={!drawings.length} onClick={() => setDrawings(value => value.slice(0, -1))}><Undo2 size={18}/></button><button type="button" title="Clear drawings" aria-label="Clear drawings" disabled={!drawings.length} onClick={() => setDrawings([])}><Trash2 size={18}/></button>
+      </nav><div className={`market-chart-body ${activeTool !== 'cursor' ? 'drawing-mode' : ''}`}>{loading ? <div className="market-chart-state"><RefreshCw className="spin" size={21}/> Loading {interval === 'D' ? 'daily' : '10 minute'} candles…</div> : error ? <div className="market-chart-state error">{error}</div> : <ChartCanvas candles={candles} interval={interval} activeTool={activeTool} drawings={drawings} onDraw={drawing => setDrawings(value => [...value, drawing])}/>}</div></div>
       <footer className="market-chart-footer"><span>{candles.length} candles · EMA period 44</span><span>Times shown in IST · Chart data from FYERS</span></footer>
     </section>
   </div>;
