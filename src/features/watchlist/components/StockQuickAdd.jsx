@@ -1,95 +1,76 @@
 import React, { useRef, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import StockAutocomplete from '../../../components/StockAutocomplete.jsx';
-import InvestmentQuantityInput from '../../../components/InvestmentQuantityInput.jsx';
-import { fetchFyersQuote } from '../../../services/fyers.js';
 
 export default function StockQuickAdd({ onAdd, busy }) {
   const [symbol, setSymbol] = useState('');
-  const [stockName, setStockName] = useState('');
-  const [entry, setEntry] = useState('');
-  const [quantity, setQuantity] = useState('');
-  const [quantityMode, setQuantityMode] = useState('quantity');
-  const [investmentAmount, setInvestmentAmount] = useState('');
-  const symbolRef = useRef(null);
-  const selectedQuoteSymbol = useRef('');
+  const [queue, setQueue] = useState([]);
+  const [message, setMessage] = useState('');
+  const inputRef = useRef(null);
 
-  async function submit(event) {
-    event.preventDefault();
-    const enteredValue = symbol.trim();
-    if (!enteredValue || busy) return;
-    const hasName = enteredValue.includes(' ');
-    const added = await onAdd({
-      symbol: (hasName ? enteredValue.split(/\s+/)[0] : enteredValue).toUpperCase(),
-      stockName: stockName || (hasName ? enteredValue : ''),
-      entry,
-      quantity,
-      investmentAmount: quantityMode === 'investment' ? Number(investmentAmount) : null
-    });
-    if (added) {
-      setSymbol('');
-      selectedQuoteSymbol.current = '';
-      setStockName('');
-      setEntry('');
-      setQuantity('');
-      setQuantityMode('quantity');
-      setInvestmentAmount('');
-      symbolRef.current?.focus();
+  function queueStock(stock) {
+    const normalized = { symbol: String(stock.symbol).trim().toUpperCase(), stockName: stock.name || stock.stockName || '' };
+    if (!normalized.symbol) return;
+    setQueue(current => current.some(item => item.symbol === normalized.symbol) ? current : [...current, normalized]);
+    setSymbol('');
+    setMessage('');
+    inputRef.current?.focus();
+  }
+
+  function handleChange(event) {
+    const value = event.target.value;
+    setSymbol(value);
+    if (value.includes(',') || value.includes('\n')) {
+      const values = value.split(/[\n,;]+/).map(part => part.trim()).filter(Boolean);
+      if (values.length > 1) {
+        values.forEach(part => queueStock({ symbol: part.split(/\s+/)[0], name: part.includes(' ') ? part : '' }));
+        setSymbol('');
+      }
     }
   }
 
-  function applySizing(patch) {
-    if (Object.hasOwn(patch, 'quantityMode')) setQuantityMode(patch.quantityMode);
-    if (Object.hasOwn(patch, 'quantity')) setQuantity(patch.quantity);
-    if (Object.hasOwn(patch, 'investmentAmount')) setInvestmentAmount(patch.investmentAmount);
+  async function submit(event) {
+    event.preventDefault();
+    if (busy) return;
+    const typed = symbol.trim();
+    const entries = [...queue];
+    if (typed) entries.push({ symbol: typed.split(/\s+/)[0], stockName: typed.includes(' ') ? typed : '' });
+    const unique = [...new Map(entries.map(item => [item.symbol.toUpperCase(), { ...item, symbol: item.symbol.toUpperCase() }])).values()];
+    if (!unique.length) return;
+    const result = await onAdd(unique);
+    if (result?.success) {
+      setQueue([]);
+      setSymbol('');
+      setMessage(`${result.addedCount} stock${result.addedCount === 1 ? '' : 's'} added with current FYERS futures lot size and margin.`);
+      inputRef.current?.focus();
+    } else if (result?.message) setMessage(result.message);
   }
-
-  const sizingValid = quantityMode !== 'investment' || (
-    Number(entry) > 0 && Number(investmentAmount) > 0 && Number.isInteger(Number(quantity)) && Number(quantity) > 0
-  );
 
   return (
     <form className="stock-quick-add" onSubmit={submit}>
       <label className="quick-add-symbol">
         <span>Stock Symbol / Name</span>
         <StockAutocomplete
-          ref={symbolRef}
+          ref={inputRef}
           autoFocus
           value={symbol}
-          onChange={event => { setSymbol(event.target.value); setStockName(''); selectedQuoteSymbol.current = ''; setEntry(''); }}
-          onSelect={stock => {
-            const changedSymbol = selectedQuoteSymbol.current && selectedQuoteSymbol.current !== stock.symbol;
-            setSymbol(stock.symbol);
-            selectedQuoteSymbol.current = stock.symbol;
-            if (changedSymbol) setEntry('');
-            setStockName(stock.name);
-            setQuantity(stock.lotSize ? String(stock.lotSize) : '');
-            setQuantityMode('quantity');
-            setInvestmentAmount('');
-            fetchFyersQuote(stock.symbol).then(quote => { if (selectedQuoteSymbol.current === stock.symbol) setEntry(current => current || String(quote.price)); }).catch(() => {});
-          }}
-          placeholder="Type a symbol or name, then press Enter"
+          onChange={handleChange}
+          onSelect={queueStock}
+          placeholder="Search and select stocks to queue"
           autoComplete="off"
         />
       </label>
-      <details className="quick-add-sizing">
-        <summary>Set entry price and position size (optional)</summary>
-        <div>
-          <label>
-            Planned entry price
-            <input type="number" min="0.01" step="any" value={entry} onChange={event => setEntry(event.target.value)} placeholder="Price per share"/>
-          </label>
-          <InvestmentQuantityInput
-            quantity={quantity}
-            investmentAmount={investmentAmount}
-            quantityMode={quantityMode}
-            price={entry}
-            onChange={applySizing}
-          />
-        </div>
-      </details>
-      <button className="btn primary" type="submit" disabled={!symbol.trim() || busy || !sizingValid || (quantity && (!Number.isInteger(Number(quantity)) || Number(quantity) < 1))}>
-        <Plus size={16}/>{busy ? 'Adding...' : 'Add stock'}
+      {!!queue.length && <div className="watchlist-stock-queue">
+        <div className="watchlist-stock-queue-head"><strong>Stocks to add</strong><span>{queue.length} selected</span></div>
+        <div className="watchlist-stock-queue-list">{queue.map(stock => <span className="watchlist-stock-queue-chip" key={stock.symbol}>
+          <strong>{stock.symbol}</strong>{stock.stockName && <small>{stock.stockName}</small>}
+          <button type="button" aria-label={`Remove ${stock.symbol}`} onClick={() => setQueue(items => items.filter(item => item.symbol !== stock.symbol))}><X size={14}/></button>
+        </span>)}</div>
+      </div>}
+      {message && <p className="watchlist-quick-add-message" role="status">{message}</p>}
+      <p className="watchlist-quick-add-note">Select one or more stocks. Current FYERS futures margin and lot size are filled automatically.</p>
+      <button className="btn primary" type="submit" disabled={busy || (!symbol.trim() && !queue.length)}>
+        <Plus size={16}/>{busy ? 'Checking FYERS and adding…' : `Add ${queue.length > 1 ? `${queue.length} stocks` : 'stock'}`}
       </button>
     </form>
   );

@@ -490,31 +490,35 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
     }
   }
 
-  async function addStock(stock) {
-    if (!workspace || saving) return false;
+  async function addStock(stocks) {
+    if (!workspace || saving) return { success: false };
     setSaving(true);
     setError('');
     try {
-      const enteredValue = String(stock.symbol || '').trim();
-      const hasName = enteredValue.includes(' ');
-      const normalized = {
-        symbol: (hasName ? enteredValue.split(/\s+/)[0] : enteredValue).toUpperCase(),
-        stockName: String(stock.stockName || '').trim() || (hasName ? enteredValue : ''),
-        entry: stock.entry || '', quantity: stock.quantity || '', investmentAmount: stock.investmentAmount || null
-      };
-      const result = await api(`/watchlists/${workspace._id}/items`, { method: 'POST', body: JSON.stringify(normalized) });
-      setItems(current => [...current, result.item]);
-      setWatchlists(current => current.map(list => list._id === workspace._id ? {
-        ...list,
-        stockCount: (list.stockCount || 0) + 1,
-        symbols: [...new Set([...(list.symbols || []), result.item.symbol])],
-        statuses: [...(list.statuses || []), result.item.status],
-        markers: result.item.marker ? [...new Set([...(list.markers || []), result.item.marker])] : (list.markers || [])
-      } : list));
-      return true;
+      const estimates = await Promise.all(stocks.map(async stock => {
+        const symbol = String(stock.symbol || '').trim().toUpperCase();
+        const estimate = await api('/fyers/futures-margin-estimate', { method: 'POST', body: JSON.stringify({ symbol, side: 'Buy' }) });
+        if (!(Number(estimate.lotSize) > 0) || !Number.isFinite(Number(estimate.marginPerLot))) {
+          throw new Error(`FYERS did not return a valid futures lot and margin for ${symbol}.`);
+        }
+        return {
+          symbol,
+          stockName: String(stock.stockName || '').trim(),
+          quantity: Number(estimate.lotSize),
+          investmentAmount: Number(estimate.marginPerLot)
+        };
+      }));
+      const result = await api(`/watchlists/${workspace._id}/items/bulk`, { method: 'POST', body: JSON.stringify({ items: estimates }) });
+      await loadWorkspace(workspace._id);
+      await loadWatchlists();
+      const summary = result.existingCount
+        ? `${result.addedCount} added; ${result.existingCount} already in this watchlist.`
+        : '';
+      return { success: true, addedCount: result.addedCount, message: summary };
     } catch (addError) {
-      setError(errorText(addError));
-      return false;
+      const message = errorText(addError);
+      setError(message);
+      return { success: false, message };
     } finally {
       setSaving(false);
     }
@@ -712,7 +716,7 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
   const tomorrowIsHoliday = holidayDates.includes(tomorrowDate);
   return (
     <div className="watchlist-dashboard">
-      <div className="page-head"><div><div className="eyebrow">METHOD A · WATCHLIST</div><h1>Method A = See Today, Trade Tomorrow</h1><p>Plan stocks today for the next trading session. Each plan shows when it was created and the day it is for. Next session: {displayDate(nextSessionDate, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · {nextSessionDaysLeft === 1 ? '1 day' : `${nextSessionDaysLeft} days`} left.</p></div><div className="watchlist-header-actions"><label className="tomorrow-holiday-toggle"><input type="checkbox" checked={tomorrowIsHoliday} disabled={holidaySaving} onChange={event => setTomorrowHoliday(event.target.checked)}/><span>Tomorrow ({displayDate(tomorrowDate, { day: 'numeric', month: 'short' })}) is a holiday</span></label><button className="btn subtle" type="button" onClick={() => setShowCreate(value => !value)}><Plus size={17}/>{showCreate ? 'Close form' : 'Create Watchlist'}</button></div></div>
+      <div className="page-head"><div><div className="eyebrow">METHOD A · WATCHLIST</div><h1>Method A = See Today, Trade Tomorrow</h1><p>Plan stocks today for the next trading session. Each plan shows when it was created and the day it is for. Next session: {displayDate(nextSessionDate, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · {nextSessionDaysLeft === 1 ? '1 day' : `${nextSessionDaysLeft} days`} left.</p></div><div className="watchlist-header-actions"><label className="tomorrow-holiday-toggle"><input type="checkbox" checked={tomorrowIsHoliday} disabled={holidaySaving} onChange={event => setTomorrowHoliday(event.target.checked)}/><span>Tomorrow ({displayDate(tomorrowDate, { day: 'numeric', month: 'short' })}) is a holiday</span></label><button className="btn primary" type="button" disabled={saving} onClick={createTomorrowWatchlist}><Plus size={17}/>{saving ? 'Opening…' : 'Add for Tomorrow'}</button><button className="btn subtle" type="button" onClick={() => setShowCreate(value => !value)}><Plus size={17}/>{showCreate ? 'Close form' : 'Custom Watchlist'}</button></div></div>
       <section className="panel today-stocks-panel" id="today-stocks">
         <div className="panel-head"><div><div className="eyebrow">LIVE DATE SYNC · {dayForDate(liveDate).toUpperCase()}</div><h3>Today's Stocks</h3><p>Stocks planned for today appear here automatically when the date changes.</p></div><button className="btn subtle" type="button" onClick={exportDailyResults}><Download size={15}/> Export all results</button></div>
         {todayItems.length > 0 && <div className="today-result-counts"><span><b>{todayItems.filter(item => item.outcome === 'Win').length}</b> Wins</span><span><b>{todayItems.filter(item => item.outcome === 'Loss').length}</b> Losses</span><span><b>{todayItems.filter(item => item.outcome === 'No Trade').length}</b> No Trade</span><span><b>{todayItems.filter(item => outcomeLabel(item.outcome) === 'Pending').length}</b> Pending</span></div>}

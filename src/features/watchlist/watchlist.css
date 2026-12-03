@@ -629,3 +629,23 @@
 @media(max-width:760px){.share-holiday-tools{grid-template-columns:1fr;padding:15px;gap:18px}.share-controls{align-items:stretch}.share-controls select,.share-controls input,.share-controls .btn{flex:1;min-width:0}.import-stock-file{width:100%;justify-content:flex-start;flex-wrap:wrap}.import-stock-file input{width:100%}.watchlist-workspace-heading{gap:12px}.watchlist-workspace-total{min-width:64px}.stock-workspace-list{gap:10px}.today-stock-chip{min-width:0;max-width:100%;flex-wrap:wrap}.result-actions.compact{flex-wrap:wrap}.result-actions.compact .result-btn{flex:1;min-width:70px}.watchlist-header-actions{width:100%;display:grid;grid-template-columns:1fr}.watchlist-header-actions .btn{width:100%;justify-content:center}.watchlist-workspace-toolbar>*{min-height:38px}.watchlist-results-heading{gap:10px;align-items:flex-start}.watchlist-results-heading>div{min-width:0}}
 @media(max-width:420px){.share-controls{display:grid;grid-template-columns:1fr}.share-controls>*{width:100%}.watchlist-workspace-heading h1{font-size:23px}.daily-result-row{gap:10px;align-items:flex-start;flex-direction:column}.result-actions{width:100%}.result-actions .result-btn{flex:1}}
 @media(max-width:700px){.quick-add-sizing>div{grid-template-columns:1fr}.quick-add-sizing .investment-quantity-field{grid-column:1/-1}}
+.stock-quick-add{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:12px}
+.stock-quick-add .quick-add-symbol{display:grid;gap:7px}
+.watchlist-stock-queue{border:1px solid var(--border);border-radius:11px;padding:12px;background:var(--panel2)}
+.watchlist-stock-queue-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px}
+.watchlist-stock-queue-head strong{font-size:13px;color:var(--text)}
+.watchlist-stock-queue-head span,.watchlist-stock-queue-chip small{font-size:11px;color:var(--muted)}
+.watchlist-stock-queue-list{display:flex;flex-wrap:wrap;gap:8px}
+.watchlist-stock-queue-chip{display:inline-flex;align-items:center;gap:8px;min-height:34px;padding:5px 8px 5px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--text)}
+.watchlist-stock-queue-chip strong{font-size:12px}
+.watchlist-stock-queue-chip button{display:grid;place-items:center;width:22px;height:22px;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer}
+.watchlist-stock-queue-chip button:hover{background:var(--panel2);color:var(--text)}
+.watchlist-quick-add-note,.watchlist-quick-add-message{grid-column:1/-1;margin:0;font-size:12px;color:var(--muted)}
+.watchlist-quick-add-message{color:var(--positive,#1ecb91)}
+.stock-quick-add .btn{justify-self:start}
+@media(max-width:760px){.stock-quick-add .btn{width:100%;justify-self:stretch}.watchlist-stock-queue-chip small{display:none}}
+
+@media(min-width:761px){
+  .dashboard-home .dashboard-focus-grid{display:grid!important;grid-template-columns:minmax(0,1fr)!important;margin-top:18px}
+  .dashboard-home .dashboard-focus-grid .today-card{display:none!important}
+}
