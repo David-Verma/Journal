@@ -55,14 +55,24 @@ export function calculateRecordedStockPnl(stock) {
 export function calculateSheetRealizedPnl(entry) {
   const fills = Array.isArray(entry.exitFills) ? entry.exitFills : [];
   const fillQuantity = fills.reduce((total, fill) => total + Number(fill.quantity || 0), 0);
-  const fillPnl = fills.reduce((total, fill) => total + (Number(fill.price) - Number(entry.entry)) * Number(fill.quantity), 0);
   const remaining = entry.remainingQuantity === null || entry.remainingQuantity === undefined
     ? Math.max(0, Number(entry.quantity) - fillQuantity)
     : Math.max(0, Number(entry.remainingQuantity));
-  const remainingExit = entry.result === 'TP Hit' || entry.result === 'Win' ? Number(entry.tp)
-    : entry.result === 'SL Hit' || entry.result === 'Loss' ? Number(entry.sl)
+  const terminalExit = entry.result === 'TP Hit' || entry.result === 'Win' ? Number(entry.tp)
+    : entry.result === 'SL Hit' || entry.result === 'Loss' ? Number(entry.sl) : 0;
+  const remainingExit = terminalExit > 0 ? terminalExit
       : entry.result === 'Exit' ? Number(entry.exitPrice) : 0;
-  if (fills.length) return fillPnl + (remainingExit > 0 && remaining > 0 ? (remainingExit - Number(entry.entry)) * remaining : 0);
+  if (fills.length) {
+    // A terminal TP/SL fill closes whatever remained. If an older or stale
+    // update stored the opposing level on that final fill, use the selected
+    // terminal result as the source of truth while preserving earlier exits.
+    const terminalFillIndex = terminalExit > 0 && remaining === 0 ? fills.length - 1 : -1;
+    const fillPnl = fills.reduce((total, fill, index) => {
+      const exit = index === terminalFillIndex ? terminalExit : Number(fill.price);
+      return total + (exit - Number(entry.entry)) * Number(fill.quantity);
+    }, 0);
+    return fillPnl + (remainingExit > 0 && remaining > 0 ? (remainingExit - Number(entry.entry)) * remaining : 0);
+  }
   const exit = entry.result === 'Exit' ? Number(entry.averageExitPrice) || Number(entry.exitPrice)
     : entry.result === 'TP Hit' || entry.result === 'Win' ? Number(entry.tp)
       : entry.result === 'SL Hit' || entry.result === 'Loss' ? Number(entry.sl) : 0;
@@ -70,6 +80,21 @@ export function calculateSheetRealizedPnl(entry) {
   return exit > 0 && Number(entry.entry) > 0 && Number.isInteger(quantity) && quantity > 0
     ? (exit - Number(entry.entry)) * quantity
     : null;
+}
+
+export function calculateSheetAverageExitPrice(entry) {
+  const fills = Array.isArray(entry.exitFills) ? entry.exitFills : [];
+  if (fills.length) {
+    const quantity = fills.reduce((total, fill) => total + Number(fill.quantity || 0), 0);
+    if (quantity <= 0) return null;
+    const terminalExit = entry.result === 'TP Hit' || entry.result === 'Win' ? Number(entry.tp)
+      : entry.result === 'SL Hit' || entry.result === 'Loss' ? Number(entry.sl) : 0;
+    const terminalFillIndex = terminalExit > 0 && Number(entry.remainingQuantity ?? 0) === 0 ? fills.length - 1 : -1;
+    const total = fills.reduce((sum, fill, index) => sum + (index === terminalFillIndex ? terminalExit : Number(fill.price)) * Number(fill.quantity), 0);
+    return total / quantity;
+  }
+  return Number(entry.averageExitPrice) > 0 ? Number(entry.averageExitPrice)
+    : Number(entry.exitPrice) > 0 ? Number(entry.exitPrice) : null;
 }
 
 function recordedStockGrossPnl(stock) {

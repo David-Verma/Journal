@@ -98,6 +98,10 @@ const applyExitFill = (fields, existing = null) => {
   // quantity at its selected exit level, while preserving earlier fills.
   if (!entryFill && remainingBeforeFinalFill > 0 && terminalPrice > 0) {
     fills.push({ quantity: remainingBeforeFinalFill, price: terminalPrice, date: todayInIndia() });
+  } else if (!entryFill && remainingBeforeFinalFill === 0 && terminalPrice > 0 && fills.length) {
+    // The last fill is the terminal TP/SL close. Keep its quantity/date but
+    // align its price with the selected result if the user corrects it.
+    fills[fills.length - 1] = { ...fills[fills.length - 1], price: terminalPrice };
   }
 
   if (entryFill || fills.length) {

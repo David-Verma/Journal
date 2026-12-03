@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FileSpreadsheet, Plus, Pencil, Trash2, X, RefreshCw, Share2, Download, TrendingUp, ChevronDown, ChevronUp } from 'lucide-react';
 import { api } from '../../services/api.js';
 import { indiaDate } from '../../utils/trading.js';
-import { calculateSheetRealizedPnl } from '../../utils/calendarPerformance.js';
+import { calculateSheetAverageExitPrice, calculateSheetRealizedPnl } from '../../utils/calendarPerformance.js';
 import StockAutocomplete from '../../components/StockAutocomplete.jsx';
 import InvestmentQuantityInput from '../../components/InvestmentQuantityInput.jsx';
 import { wholeSharesForBudget } from '../../utils/investment.js';
@@ -19,6 +19,7 @@ const dateInIndia = value => value ? new Intl.DateTimeFormat('en-CA', {
 }).format(new Date(value)) : '';
 const xmlEscape = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
 const sheetPnl = calculateSheetRealizedPnl;
+const sheetAverageExit = calculateSheetAverageExitPrice;
 const sheetUnrealizedPnl = (entry, quote) => {
   if (entry.result !== 'Pending') return null;
   const ltp = Number(quote?.price);
@@ -68,7 +69,6 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
   const [pnlDetailsType, setPnlDetailsType] = useState('');
   const [handledEditRequestId, setHandledEditRequestId] = useState('');
   const selectedSymbol = useRef('');
-  const performanceDetailsRef = useRef(null);
   const dailyPriceRequest = useRef(0);
   const autoResultIds = useRef(new Set());
 
@@ -93,8 +93,6 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
     setHandledEditRequestId(initialEditId);
     onInitialEditHandled();
   }, [initialEditId, loading, entries, handledEditRequestId]);
-  useEffect(() => { if (showPerformanceDetails) window.setTimeout(() => performanceDetailsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 40); }, [showPerformanceDetails]);
-
   const pendingCount = useMemo(() => entries.filter(entry => entry.result === 'Pending').length, [entries]);
   const liveQuotes = useLiveQuotes(entries.filter(entry => entry.result === 'Pending').map(entry => entry.symbol));
   const totalPnl = useMemo(() => entries.reduce((sum, entry) => sum + (sheetPnl(entry) ?? 0), 0), [entries]);
@@ -139,7 +137,8 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
   const periodReturn = periodRealized + periodUnrealized;
   const periodRoi = periodInvested > 0 ? periodReturn / periodInvested * 100 : null;
   const showAllSheetHistory = () => { const closeOpenAllHistory = showPerformanceDetails && !selectedSheetDate; setSelectedSheetDate(''); setSheetStatusFilter('All'); setShowPerformanceDetails(!closeOpenAllHistory); };
-  const openSessionHistory = date => { setSelectedSheetDate(date); setSheetStatusFilter('All'); setShowPerformanceDetails(true); };
+  const openSessionHistory = date => { setSelectedSheetDate(date); setSheetStatusFilter('All'); setShowPerformanceDetails(false); };
+  const toggleSelectedHistory = () => setShowPerformanceDetails(current => !current);
   const visibleEntries = periodEntries.filter(entry => sheetStatusFilter === 'All'
     || (sheetStatusFilter === 'Pending' ? entry.result === 'Pending' : entry.result !== 'Pending'));
   const periodPendingCount = periodEntries.filter(entry => entry.result === 'Pending').length;
@@ -378,7 +377,7 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
     setEditingId(entry._id);
     setIsFormOpen(true);
     const exited = Array.isArray(entry.exitFills) ? entry.exitFills.reduce((sum, fill) => sum + Number(fill.quantity), 0) : 0;
-    setForm({ symbol: entry.symbol, date: entry.date, entry: entry.entry ? String(entry.entry) : '', dayHigh: entry.dayHigh ? String(entry.dayHigh) : '', dayLow: entry.dayLow ? String(entry.dayLow) : '', dayClose: entry.dayClose ? String(entry.dayClose) : '', dayInstrument: entry.dayInstrument || '', dayContractSymbol: entry.dayContractSymbol || '', tp: String(entry.tp), sl: String(entry.sl), quantity: entry.quantity ? String(entry.quantity) : '', quantityMode: entry.investmentAmount ? 'investment' : 'quantity', investmentAmount: entry.investmentAmount ? String(entry.investmentAmount) : '', result: entry.result || 'Pending', exitPrice: entry.averageExitPrice ? String(entry.averageExitPrice) : entry.exitPrice ? String(entry.exitPrice) : '', exitQuantity: exited > 0 ? '' : String(Math.max(0, Number(entry.quantity) - exited)), exitPercent: '100', exitDate: entry.exitDate || indiaDate() });
+    setForm({ symbol: entry.symbol, date: entry.date, entry: entry.entry ? String(entry.entry) : '', dayHigh: entry.dayHigh ? String(entry.dayHigh) : '', dayLow: entry.dayLow ? String(entry.dayLow) : '', dayClose: entry.dayClose ? String(entry.dayClose) : '', dayInstrument: entry.dayInstrument || '', dayContractSymbol: entry.dayContractSymbol || '', tp: String(entry.tp), sl: String(entry.sl), quantity: entry.quantity ? String(entry.quantity) : '', quantityMode: entry.investmentAmount ? 'investment' : 'quantity', investmentAmount: entry.investmentAmount ? String(entry.investmentAmount) : '', result: entry.result || 'Pending', exitPrice: sheetAverageExit(entry) ? String(sheetAverageExit(entry)) : '', exitQuantity: exited > 0 ? '' : String(Math.max(0, Number(entry.quantity) - exited)), exitPercent: '100', exitDate: entry.exitDate || indiaDate() });
     fetchAvailableFutures(entry.symbol);
     setDailyPriceMessage('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -472,7 +471,7 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
       const pnl = sheetPnl(entry);
       // Older records predate exitDate; updatedAt is the best available date for those rows.
       const exitDate = closed ? entry.exitDate || dateInIndia(entry.updatedAt) : '';
-      return row([entry.symbol, entry.date, entry.quantity, entry.tp, entry.sl, entry.result || 'Pending', entry.exitPrice ?? '', pnl ?? '', exitDate]);
+      return row([entry.symbol, entry.date, entry.quantity, entry.tp, entry.sl, entry.result || 'Pending', sheetAverageExit(entry) ?? '', pnl ?? '', exitDate]);
     })].join('');
     const workbook = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Sheets"><Table>' + rows + '</Table></Worksheet></Workbook>';
     return new File([workbook], 'RECORD-Sheets-' + indiaDate() + '.xls', { type: 'application/vnd.ms-excel' });
@@ -524,9 +523,8 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
       </button>
     </section>
 
-    <section className="panel sheets-investment-summary" aria-label="Investment summary"><div className="sheets-investment-summary-heading"><div><span className="eyebrow">SHEETS PERFORMANCE</span><h2>{selectedSheetDate ? displayDate(selectedSheetDate) : 'All dates'}</h2></div><button type="button" className={`sheets-period-chip ${showPerformanceDetails ? 'active' : ''}`} onClick={showAllSheetHistory} aria-expanded={showPerformanceDetails}>{showPerformanceDetails ? 'Hide full history' : 'Open full history · All dates'}</button></div><div className="sheets-investment-summary-grid"><article><small>Total investment</small><strong>{money(periodInvested)}</strong><span>{periodEntries.length} {periodEntries.length === 1 ? 'stock' : 'stocks'}</span></article><article><small>Total return</small><strong className={periodReturn > 0 ? 'profit' : periodReturn < 0 ? 'loss' : ''}>{money(periodReturn)}</strong><span>Realized {money(periodRealized)} · Unrealized {money(periodUnrealized)}</span></article><article><small>Total ROI</small><strong className={periodRoi > 0 ? 'profit' : periodRoi < 0 ? 'loss' : ''}>{periodRoi === null ? '—' : `${periodRoi.toFixed(2)}%`}</strong><span>Return ÷ invested amount</span></article></div></section>
+    <section className="panel sheets-investment-summary" aria-label="Investment summary"><div className="sheets-investment-summary-heading"><div><span className="eyebrow">SHEETS PERFORMANCE</span><h2>{selectedSheetDate ? displayDate(selectedSheetDate) : 'All dates'}</h2></div><button type="button" className={`sheets-period-chip ${showPerformanceDetails ? 'active' : ''}`} onClick={selectedSheetDate ? toggleSelectedHistory : showAllSheetHistory} aria-expanded={showPerformanceDetails}>{showPerformanceDetails ? 'Hide full history' : selectedSheetDate ? 'Open selected date details' : 'Open full history for all dates'}</button></div><div className="sheets-investment-summary-grid"><article><small>Total investment</small><strong>{money(periodInvested)}</strong><span>{periodEntries.length} {periodEntries.length === 1 ? 'stock' : 'stocks'}</span></article><article><small>Total return</small><strong className={periodReturn > 0 ? 'profit' : periodReturn < 0 ? 'loss' : ''}>{money(periodReturn)}</strong><span>Realized {money(periodRealized)} · Unrealized {money(periodUnrealized)}</span></article><article><small>Total ROI</small><strong className={periodRoi > 0 ? 'profit' : periodRoi < 0 ? 'loss' : ''}>{periodRoi === null ? '—' : `${periodRoi.toFixed(2)}%`}</strong><span>Return ÷ invested amount</span></article></div></section>
 
-    {showPerformanceDetails && <div ref={performanceDetailsRef}><SheetHistoryDetails entries={periodEntries} liveQuotes={liveQuotes} selectedDate={selectedSheetDate} onClose={() => setShowPerformanceDetails(false)}/></div>}
 
     {pnlDetailsType && <SheetPnlDetails type={pnlDetailsType} realizedRows={realizedRows} realizedTotal={totalPnl} realizedProfit={realizedProfit} realizedLoss={realizedLoss} unrealizedRows={unrealizedRows} unrealizedTotal={unrealizedTotal} unrealizedProfit={unrealizedProfit} unrealizedLoss={unrealizedLoss} unrealizedKnownCount={unrealizedKnownCount} pendingCount={pendingCount} liveQuotes={liveQuotes} onClose={() => setPnlDetailsType('')}/>}
 
@@ -563,6 +561,7 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
     <section className="sheets-list-section">
       <div className="sheets-list-heading"><div><h2>All stocks</h2><p>{entries.length} {entries.length === 1 ? 'stock' : 'stocks'} saved</p></div><button className="text-btn" type="button" onClick={loadEntries} disabled={loading}><RefreshCw size={15}/> Refresh</button></div>
       {!loading && sheetSessions.length > 0 && <div className="sheets-session-picker"><button type="button" className={`sheets-session-card ${!selectedSheetDate ? 'selected' : ''}`} onClick={showAllSheetHistory}><b>All dates · Full history</b><span>{entries.length} stocks · {pendingCount} pending · Invested {money(allDatesInvested)}</span><strong>{money(totalPnl)}</strong></button>{sheetSessions.map(session => <button type="button" key={session.date} className={`sheets-session-card ${selectedSheetDate === session.date ? 'selected' : ''}`} onClick={() => openSessionHistory(session.date)}><b>{displayDate(session.date)}</b><span>{session.count} stocks · Invested {money(session.invested)} · {session.pending} pending · {session.completed} completed</span><strong className={session.pnl > 0 ? 'profit' : session.pnl < 0 ? 'loss' : ''}>{money(session.pnl)}</strong></button>)}</div>}
+      {showPerformanceDetails && <SheetHistoryDetails entries={periodEntries} liveQuotes={liveQuotes} selectedDate={selectedSheetDate} onClose={() => setShowPerformanceDetails(false)}/>}
       {!loading && periodEntries.length > 0 && <div className="sheets-status-tabs" role="group" aria-label={`Filter ${selectedSheetDate ? displayDate(selectedSheetDate) : 'all dates'} stocks by status`}>{['All', 'Pending', 'Completed'].map(status => <button type="button" key={status} className={sheetStatusFilter === status ? 'active' : ''} onClick={() => setSheetStatusFilter(status)}>{status}<span>{status === 'All' ? periodEntries.length : status === 'Pending' ? periodPendingCount : periodCompletedCount}</span></button>)}</div>}
       {loading ? <div className="panel sheets-empty"><span className="loading-ring"/><b>Loading your sheets…</b></div>
         : visibleEntries.length ? <div className="sheets-entry-list">{visibleEntries.map(entry => {
@@ -585,7 +584,7 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
           <div className="sheets-price"><small>TP</small><b>{Number(entry.tp).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>
           <div className="sheets-price"><small>SL</small><b>{Number(entry.sl).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>
           <div className="sheets-price"><small>QTY · SHARES</small><b>{entry.quantity || '—'}</b>{entry.investmentAmount && <small>BUDGET {money(entry.investmentAmount)}</small>}</div>
-          <div className="sheets-result-block"><select className={`sheets-result sheets-result-select ${entry.result.toLowerCase().replaceAll(' ', '-')}`} aria-label={`Result for ${entry.symbol}`} value={entry.result} disabled={updatingId === entry._id} onChange={event => { const nextResult = event.target.value; event.target.value = entry.result; updateResult(entry, nextResult); }}><option>Pending</option><option>TP Hit</option><option>SL Hit</option><option>Exit</option>{['Win','Loss','No Trade'].includes(entry.result) && <option>{entry.result}</option>}</select>{Array.isArray(entry.exitFills) && entry.exitFills.length > 0 && <small className="sheets-exit-price">Avg exit {money(entry.averageExitPrice)} · {entry.remainingQuantity > 0 ? `${entry.remainingQuantity} shares still open` : 'fully exited'}</small>}{entry.result === 'Exit' && !(entry.averageExitPrice > 0) && entry.exitPrice > 0 && <small className="sheets-exit-price">Exited at {money(entry.exitPrice)}</small>}{sheetPnl(entry) !== null && <b className={`sheets-realized ${sheetPnl(entry) > 0 ? 'profit' : sheetPnl(entry) < 0 ? 'loss' : 'flat'}`}>Realized {money(sheetPnl(entry))}</b>}{entry.result === 'Pending' && <div className="sheets-unrealized" aria-live="polite"><small>Unrealized P&amp;L · {entry.remainingQuantity !== null && entry.remainingQuantity !== undefined && Number.isFinite(Number(entry.remainingQuantity)) ? `${entry.remainingQuantity} shares` : 'open position'}</small><b className={unrealizedPnl === null ? '' : unrealizedPnl > 0 ? 'profit' : unrealizedPnl < 0 ? 'loss' : 'flat'}>{unrealizedPnl === null ? 'Waiting for live price' : money(unrealizedPnl)}</b></div>}</div>
+          <div className="sheets-result-block"><select className={`sheets-result sheets-result-select ${entry.result.toLowerCase().replaceAll(' ', '-')}`} aria-label={`Result for ${entry.symbol}`} value={entry.result} disabled={updatingId === entry._id} onChange={event => { const nextResult = event.target.value; event.target.value = entry.result; updateResult(entry, nextResult); }}><option>Pending</option><option>TP Hit</option><option>SL Hit</option><option>Exit</option>{['Win','Loss','No Trade'].includes(entry.result) && <option>{entry.result}</option>}</select>{Array.isArray(entry.exitFills) && entry.exitFills.length > 0 && <small className="sheets-exit-price">Avg exit {money(sheetAverageExit(entry))} · {entry.remainingQuantity > 0 ? `${entry.remainingQuantity} shares still open` : 'fully exited'}</small>}{entry.result === 'Exit' && !(entry.averageExitPrice > 0) && entry.exitPrice > 0 && <small className="sheets-exit-price">Exited at {money(entry.exitPrice)}</small>}{sheetPnl(entry) !== null && <b className={`sheets-realized ${sheetPnl(entry) > 0 ? 'profit' : sheetPnl(entry) < 0 ? 'loss' : 'flat'}`}>Realized {money(sheetPnl(entry))}</b>}{entry.result === 'Pending' && <div className="sheets-unrealized" aria-live="polite"><small>Unrealized P&amp;L · {entry.remainingQuantity !== null && entry.remainingQuantity !== undefined && Number.isFinite(Number(entry.remainingQuantity)) ? `${entry.remainingQuantity} shares` : 'open position'}</small><b className={unrealizedPnl === null ? '' : unrealizedPnl > 0 ? 'profit' : unrealizedPnl < 0 ? 'loss' : 'flat'}>{unrealizedPnl === null ? 'Waiting for live price' : money(unrealizedPnl)}</b></div>}</div>
           <div className="sheets-entry-actions"><button className="icon-btn sheets-expand-toggle" type="button" aria-expanded={isExpanded} aria-controls={`sheet-details-${entry._id}`} onClick={() => setExpandedSheetIds(current => { const next = new Set(current); if (next.has(String(entry._id))) next.delete(String(entry._id)); else next.add(String(entry._id)); return next; })} aria-label={`${isExpanded ? 'Hide' : 'Show'} full details for ${entry.symbol}`}>{isExpanded ? <ChevronUp size={16}/> : <ChevronDown size={16}/>}</button><button className="icon-btn" type="button" onClick={() => editEntry(entry)} aria-label={`Edit ${entry.symbol}`}><Pencil size={15}/></button><button className="icon-btn sheets-delete" type="button" onClick={() => deleteEntry(entry)} aria-label={`Delete ${entry.symbol}`}><Trash2 size={15}/></button></div>
           {isExpanded && <section className="sheets-expanded-details" id={`sheet-details-${entry._id}`} aria-label={`${entry.symbol} full trade details`}>
             <div className="sheets-expanded-heading"><div><span className="eyebrow">TRADE DETAILS</span><h4>{entry.symbol} · {displayDate(entry.date)}</h4></div><span className={`sheets-detail-status ${entry.result.toLowerCase().replaceAll(' ', '-')}`}>{entry.result}</span></div>
@@ -682,7 +681,7 @@ function SheetPnlDetails({ type, realizedRows, realizedTotal, realizedProfit, re
         {group.rows.map(({ entry, value }) => {
           const quote = liveQuotes[String(entry.symbol || '').toUpperCase()];
           const exitedQuantity = (entry.exitFills || []).reduce((sum, fill) => sum + Number(fill.quantity || 0), 0);
-          const exit = entry.averageExitPrice || entry.exitPrice || entry.tp || entry.sl;
+          const exit = sheetAverageExit(entry) || entry.tp || entry.sl;
           return <article className="sheets-details-row" key={entry._id}><div><b>{entry.stockName || entry.symbol}</b><small>{entry.symbol} · Entry {money(Number(entry.entry) || 0)} · Qty {Number(entry.quantity) || 0}{realized ? ` · ${entry.result}${exitedQuantity ? ` · ${exitedQuantity} exited` : ''}${exit ? ` · Exit ${money(Number(exit))}` : ''}` : quote?.price > 0 ? ` · LTP ${money(quote.price)}` : ''}</small></div><strong className={value === null ? 'waiting' : value > 0 ? 'profit' : value < 0 ? 'loss' : 'flat'}>{value === null ? 'Price unavailable' : money(value)}</strong></article>;
         })}
       </section>) : <div className="sheets-details-empty">{realized ? 'No realized Sheet results yet.' : 'No pending Sheet positions. Unrealized P&L will appear here while positions are open.'}</div>}</div>
