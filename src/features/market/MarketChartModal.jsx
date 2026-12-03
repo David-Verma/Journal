@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Maximize2, RefreshCw, X, MousePointer2, TrendingUp, Minus, Pencil, Undo2, Trash2, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
+import { createChart, CandlestickSeries, HistogramSeries, LineSeries, CrosshairMode } from 'lightweight-charts';
 import { api } from '../../services/api.js';
 import useLiveQuotes from '../../hooks/useLiveQuotes.js';
 import './market-chart.css';
@@ -17,109 +18,79 @@ function ema(candles, index, field) {
 }
 
 function ChartCanvas({ candles, interval, activeTool, drawings, onDraw }) {
-  const width = 1100, height = 590, left = 74, right = 72, top = 28, bottom = 68;
-  const plotWidth = width - left - right, plotHeight = height - top - bottom;
-  const daily = interval === 'D';
-  const fullData = useMemo(() => candles.map((row, index) => ({
+  const host = useRef(null), chartRef = useRef(null), candleRef = useRef(null), activeToolRef = useRef(activeTool), onDrawRef = useRef(onDraw), pendingPoints = useRef([]);
+  const [visibleRange, setVisibleRange] = useState(null);
+  const data = useMemo(() => candles.map((row, index) => ({
     time: Number(row[0]), open: Number(row[1]), high: Number(row[2]), low: Number(row[3]), close: Number(row[4]), volume: Number(row[5]) || 0,
     emaOpen: ema(candles, index, 1), emaClose: ema(candles, index, 4)
   })), [candles]);
-  const [visibleCount, setVisibleCount] = useState(Math.min(70, fullData.length));
-  const [endIndex, setEndIndex] = useState(fullData.length);
-  const pointers = useRef(new Map());
-  const gesture = useRef(null);
-  useEffect(() => { setVisibleCount(Math.min(70, fullData.length)); setEndIndex(fullData.length); }, [fullData.length, interval]);
-  const data = fullData.slice(Math.max(0, endIndex - visibleCount), endIndex);
-  if (!data.length) return null;
-  const minimum = Math.min(...data.map(item => item.low), ...data.map(item => item.emaOpen), ...data.map(item => item.emaClose));
-  const maximum = Math.max(...data.map(item => item.high), ...data.map(item => item.emaOpen), ...data.map(item => item.emaClose));
-  const pad = (maximum - minimum || maximum * 0.02) * 0.08;
-  const min = minimum - pad, max = maximum + pad;
-  const y = value => top + (max - value) / (max - min) * plotHeight;
-  const x = index => left + (index / Math.max(data.length - 1, 1)) * plotWidth;
-  const candleWidth = Math.max(1, Math.min(9, plotWidth / data.length * 0.65));
-  const line = key => data.map((item, index) => `${index ? 'L' : 'M'}${x(index).toFixed(2)},${y(item[key]).toFixed(2)}`).join(' ');
-  const tickIndexes = Array.from({ length: 7 }, (_, index) => Math.round(index * (data.length - 1) / 6));
-  const volumeMax = Math.max(1, ...data.map(item => item.volume));
-  const volumeHeight = 48;
-  const position = event => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    return { x: (event.clientX - rect.left) / rect.width * width, y: (event.clientY - rect.top) / rect.height * height };
-  };
-  const beginDraw = event => {
-    if (!activeTool || activeTool === 'cursor') return;
-    event.preventDefault();
-    const first = position(event);
-    if (activeTool === 'horizontal') { onDraw({ type: activeTool, points: [first] }); return; }
-    event.currentTarget.setPointerCapture(event.pointerId);
-    event.currentTarget.dataset.drawing = JSON.stringify([first]);
-  };
-  const moveDraw = event => {
-    if (!event.currentTarget.dataset.drawing) return;
-    const points = JSON.parse(event.currentTarget.dataset.drawing);
-    const next = position(event);
-    if (activeTool === 'freehand') points.push(next); else points[1] = next;
-    event.currentTarget.dataset.drawing = JSON.stringify(points);
-  };
-  const endDraw = event => {
-    if (!event.currentTarget.dataset.drawing) return;
-    const points = JSON.parse(event.currentTarget.dataset.drawing);
-    delete event.currentTarget.dataset.drawing;
-    if (points.length > 1 && (Math.abs(points[0].x - points[1].x) > 2 || Math.abs(points[0].y - points[1].y) > 2)) onDraw({ type: activeTool, points });
-  };
-  const handleWheel = event => {
-    event.preventDefault();
-    setVisibleCount(value => Math.max(12, Math.min(fullData.length, Math.round(value * (event.deltaY < 0 ? 0.82 : 1.22)))));
-  };
-  const beginGesture = event => {
-    if (activeTool !== 'cursor') return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (pointers.current.size === 2) {
-      const [a, b] = [...pointers.current.values()];
-      gesture.current = { type: 'pinch', distance: Math.hypot(a.x - b.x, a.y - b.y), count: visibleCount };
-    } else gesture.current = { type: 'pan', x: event.clientX, end: endIndex, width: rect.width };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-  const moveGesture = event => {
-    if (!pointers.current.has(event.pointerId)) return;
-    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (pointers.current.size === 2 && gesture.current?.type === 'pinch') {
-      const [a, b] = [...pointers.current.values()];
-      const distance = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
-      setVisibleCount(Math.max(12, Math.min(fullData.length, Math.round(gesture.current.count * gesture.current.distance / distance))));
-    } else if (gesture.current?.type === 'pan') {
-      setEndIndex(Math.max(1, Math.min(fullData.length, gesture.current.end - Math.round((event.clientX - gesture.current.x) / gesture.current.width * visibleCount))));
+  useEffect(() => { activeToolRef.current = activeTool; if (activeTool === 'cursor' && pendingPoints.current.length > 1) onDrawRef.current({ type: 'freehand', points: pendingPoints.current }); if (activeTool === 'cursor') pendingPoints.current = []; }, [activeTool]);
+  useEffect(() => { onDrawRef.current = onDraw; }, [onDraw]);
+
+  useEffect(() => {
+    if (!host.current || !data.length) return undefined;
+    const chart = createChart(host.current, {
+      autoSize: true,
+      layout: { background: { color: '#0b1119' }, textColor: '#aab7c6', fontFamily: 'Inter, Arial, sans-serif', attributionLogo: true },
+      grid: { vertLines: { color: '#202b37' }, horzLines: { color: '#202b37' } },
+      crosshair: { mode: CrosshairMode.Normal, vertLine: { color: '#8b9bb0', width: 1, style: 3, labelBackgroundColor: '#25364a' }, horzLine: { color: '#8b9bb0', width: 1, style: 3, labelBackgroundColor: '#25364a' } },
+      rightPriceScale: { borderColor: '#334252', scaleMargins: { top: 0.08, bottom: 0.22 }, autoScale: true },
+      timeScale: { borderColor: '#334252', timeVisible: interval !== 'D', secondsVisible: false, rightOffset: 5, barSpacing: 9, minBarSpacing: 2, fixLeftEdge: false, fixRightEdge: false },
+      handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: true, axisDoubleClickReset: true },
+      handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+      kineticScroll: { mouse: true, touch: true }
+    });
+    chartRef.current = chart;
+    const candleSeries = chart.addSeries(CandlestickSeries, { upColor: '#089981', downColor: '#f23645', borderVisible: false, wickUpColor: '#089981', wickDownColor: '#f23645', priceLineVisible: true, lastValueVisible: true });
+    candleRef.current = candleSeries;
+    candleSeries.setData(data.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })));
+    const closeLine = chart.addSeries(LineSeries, { color: '#00c853', lineWidth: 2, title: 'EMA 44 Close', priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false });
+    closeLine.setData(data.map(item => ({ time: item.time, value: item.emaClose })));
+    const openLine = chart.addSeries(LineSeries, { color: '#f23645', lineWidth: 2, title: 'EMA 44 Open', priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false });
+    openLine.setData(data.map(item => ({ time: item.time, value: item.emaOpen })));
+    const volume = chart.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, priceScaleId: 'volume', lastValueVisible: false, priceLineVisible: false, base: 0 });
+    volume.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+    volume.setData(data.map(item => ({ time: item.time, value: item.volume, color: item.close >= item.open ? 'rgba(8,153,129,.55)' : 'rgba(242,54,69,.55)' })));
+    chart.timeScale().fitContent();
+    chart.timeScale().subscribeVisibleLogicalRangeChange(setVisibleRange);
+    chart.subscribeClick(param => {
+      const tool = activeToolRef.current;
+      if (!tool || tool === 'cursor' || !param.time || !param.point || !candleRef.current) return;
+      const price = candleRef.current.coordinateToPrice(param.point.y);
+      if (price === null) return;
+      const point = { time: param.time, price };
+      if (tool === 'horizontal') { onDrawRef.current({ type: tool, points: [point] }); return; }
+      if (tool === 'freehand') { pendingPoints.current = [...pendingPoints.current, point]; return; }
+      pendingPoints.current = pendingPoints.current.length ? [...pendingPoints.current, point] : [point];
+      if (pendingPoints.current.length === 2) { onDrawRef.current({ type: 'trend', points: pendingPoints.current }); pendingPoints.current = []; }
+    });
+    return () => { chart.timeScale().unsubscribeVisibleLogicalRangeChange(setVisibleRange); chart.remove(); chartRef.current = null; candleRef.current = null; };
+  }, [data, interval]);
+
+  useEffect(() => {
+    const chart = chartRef.current, series = candleRef.current;
+    if (!chart || !series) return;
+    const removeSeries = [];
+    const removePrices = [];
+    for (const drawing of drawings) {
+      if (drawing.type === 'horizontal') removePrices.push(series.createPriceLine({ price: drawing.points[0].price, color: '#f6bd5a', lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: 'Level' }));
+      else {
+        const line = chart.addSeries(LineSeries, { color: '#f6bd5a', lineWidth: 2, lineStyle: drawing.type === 'freehand' ? 0 : 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, pointMarkersVisible: false });
+        line.setData(drawing.points.map(point => ({ time: point.time, value: point.price })).sort((a, b) => Number(a.time) - Number(b.time)));
+        removeSeries.push(line);
+      }
     }
+    return () => { removeSeries.forEach(line => { try { chart.removeSeries(line); } catch {} }); removePrices.forEach(priceLine => { try { series.removePriceLine(priceLine); } catch {} }); };
+  }, [drawings, data, interval]);
+
+  const zoom = factor => {
+    const chart = chartRef.current, range = chart?.timeScale().getVisibleLogicalRange();
+    if (!chart || !range) return;
+    const middle = (range.from + range.to) / 2, half = Math.max(6, (range.to - range.from) * factor / 2);
+    chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, middle - half), to: Math.min(data.length, middle + half) });
   };
-  const endGesture = event => { pointers.current.delete(event.pointerId); gesture.current = null; };
-  return <div className="market-chart-canvas"><svg className="market-chart-svg" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label={`${daily ? 'Daily' : '10 minute'} candlestick chart with EMA 44 of open and close`} onWheel={handleWheel} onPointerDown={beginGesture} onPointerMove={moveGesture} onPointerUp={endGesture} onPointerCancel={endGesture}>
-    <rect x={left} y={top} width={plotWidth} height={plotHeight + bottom - 8} fill="transparent"/>
-    {Array.from({ length: 6 }, (_, index) => {
-      const value = max - (max - min) * index / 5;
-      return <g key={`y${index}`}><line x1={left} x2={width - right} y1={y(value)} y2={y(value)} className="market-chart-gridline"/><text x={width - right + 10} y={y(value) + 4} className="market-chart-axis-label">{money(value)}</text></g>;
-    })}
-    {tickIndexes.map((position, index) => <g key={`x${index}`}><line x1={x(position)} x2={x(position)} y1={top} y2={top + plotHeight} className="market-chart-gridline vertical"/><text x={x(position)} y={height - 14} textAnchor="middle" className="market-chart-axis-label">{formatTime(data[position].time, daily)}</text></g>)}
-    {data.map((item, index) => {
-      const center = x(index), openY = y(item.open), closeY = y(item.close), up = item.close >= item.open;
-      const color = up ? 'var(--chart-up)' : 'var(--chart-down)';
-      const bodyY = Math.min(openY, closeY), bodyHeight = Math.max(1, Math.abs(openY - closeY));
-      const volY = top + plotHeight + 9 + (volumeHeight - item.volume / volumeMax * volumeHeight);
-      return <g key={item.time}>
-        <title>{`${formatTime(item.time, daily)} · O ${money(item.open)} · H ${money(item.high)} · L ${money(item.low)} · C ${money(item.close)}`}</title>
-        <line x1={center} x2={center} y1={y(item.high)} y2={y(item.low)} stroke={color} strokeWidth="1.2"/>
-        <rect x={center - candleWidth / 2} y={bodyY} width={candleWidth} height={bodyHeight} fill={color}/>
-        <rect x={center - candleWidth / 2} y={volY} width={candleWidth} height={Math.max(1, top + plotHeight + 9 + volumeHeight - volY)} fill={color} opacity=".38"/>
-      </g>;
-    })}
-    <path d={line('emaClose')} fill="none" stroke="var(--chart-up)" strokeWidth="2" vectorEffect="non-scaling-stroke"/>
-    <path d={line('emaOpen')} fill="none" stroke="var(--chart-down)" strokeWidth="2" vectorEffect="non-scaling-stroke"/>
-    <g className="market-chart-drawings" pointerEvents="none">{drawings.map((drawing, index) => <g key={index}>
-      {drawing.type === 'horizontal' ? <line x1={left} x2={width - right} y1={drawing.points[0].y} y2={drawing.points[0].y} stroke="#f6bd5a" strokeWidth="2" strokeDasharray="7 5"/> : drawing.type === 'freehand' ? <polyline points={drawing.points.map(point => `${point.x},${point.y}`).join(' ')} fill="none" stroke="#f6bd5a" strokeWidth="2"/> : <line x1={drawing.points[0].x} y1={drawing.points[0].y} x2={drawing.points[1]?.x ?? drawing.points[0].x} y2={drawing.points[1]?.y ?? drawing.points[0].y} stroke="#f6bd5a" strokeWidth="2"/>}
-    </g>)}</g>
-    {activeTool && activeTool !== 'cursor' && <rect className="market-chart-draw-capture" x={left} y={top} width={plotWidth} height={plotHeight} onPointerDown={beginDraw} onPointerMove={moveDraw} onPointerUp={endDraw} onPointerCancel={endDraw}/>}
-    <text x={left} y={height - 14} className="market-chart-volume-label">VOLUME</text>
-  </svg><div className="market-chart-zoom" aria-label="Chart zoom controls"><button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => setVisibleCount(value => Math.max(12, Math.round(value * .75)))}><ZoomIn size={16}/></button><button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => setVisibleCount(value => Math.min(fullData.length, Math.round(value * 1.3)))}><ZoomOut size={16}/></button><button type="button" aria-label="Reset chart zoom" title="Reset zoom" onClick={() => { setVisibleCount(Math.min(70, fullData.length)); setEndIndex(fullData.length); }}><RotateCcw size={15}/></button></div></div>;
+  const resetZoom = () => chartRef.current?.timeScale().fitContent();
+  return <div className="market-chart-canvas"><div ref={host} className="market-chart-engine" aria-label="Interactive TradingView candlestick chart"/><div className="market-chart-zoom" aria-label="Chart zoom controls"><button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => zoom(.72)}><ZoomIn size={16}/></button><button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => zoom(1.35)}><ZoomOut size={16}/></button><button type="button" aria-label="Reset chart zoom" title="Reset zoom" onClick={resetZoom}><RotateCcw size={15}/></button></div>{activeTool === 'freehand' && <small className="market-chart-draw-hint">Tap/click chart points; select cursor to finish</small>}{visibleRange && <span className="market-chart-range-live" aria-hidden="true"/>}</div>;
 }
 
 export default function MarketChartModal({ item, onClose }) {

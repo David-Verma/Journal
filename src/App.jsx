@@ -14,7 +14,6 @@ import FyersMarketDataSettings from './features/settings/FyersMarketDataSettings
 import useLiveQuotes from './hooks/useLiveQuotes.js';
 import LivePrice from './components/LivePrice.jsx';
 import DashboardMarketData from './components/DashboardMarketData.jsx';
-import MarketChartModal from './features/market/MarketChartModal.jsx';
 import { fetchFyersQuote } from './services/fyers.js';
 import { grossPnl, indiaDate, indiaTime, money, nextTradingDate as nextMarketDate, pnl } from './utils/trading.js';
 import { calculateDailyPerformance, calculateRecordedStockPnl, calculateSheetRealizedPnl, shiftCalendarMonth, summarizeMonth, summarizeWeek, weekStartForDate } from './utils/calendarPerformance.js';
@@ -24,6 +23,7 @@ const SheetsPage = React.lazy(() => import('./features/sheets/SheetsPage.jsx'));
 const StockLibraryPage = React.lazy(() => import('./features/watchlist/StockLibraryPage.jsx'));
 const LiveMarketPage = React.lazy(() => import('./features/market/LiveMarketPage.jsx'));
 const OptionsPage = React.lazy(() => import('./features/options/OptionsPage.jsx'));
+const MarketChartModal = React.lazy(() => import('./features/market/MarketChartModal.jsx'));
 
 const today = () => indiaDate();
 const displayIndiaDate = value => new Intl.DateTimeFormat('en-IN', { timeZone:'Asia/Kolkata', weekday:'long', day:'numeric', month:'long', year:'numeric' }).format(new Date(`${value}T12:00:00+05:30`));
@@ -300,7 +300,7 @@ function App(){
   <nav className="mobile-bottom-nav" aria-label="Main navigation">{mobileTabs.map(([key,Icon,label])=><button key={key} type="button" className={page===key?'active':''} aria-current={page===key?'page':undefined} onClick={()=>{setPage(key);setMobile(false);}}><Icon size={21}/><span>{label}</span></button>)}</nav>
   {modal?.type==='watch'&&<WatchModal onClose={()=>setModal(null)} onSave={addWatch} strategies={db.strategies} initial={modal.prefill}/>}
   {modal?.type==='trade'&&<TradeModal onClose={()=>{setModal(null);setEditing(null)}} onSave={saveTrade} initial={editing||modal.prefill||null} strategies={db.strategies}/>}
-  {chartSelection&&<MarketChartModal item={chartSelection} onClose={()=>setChartSelection(null)}/>}
+  {chartSelection&&<React.Suspense fallback={null}><MarketChartModal item={chartSelection} onClose={()=>setChartSelection(null)}/></React.Suspense>}
   {notice&&<div className="toast"><Check size={17}/>{notice}</div>}
   {exitPrompt&&<div className="mobile-exit-backdrop" role="presentation"><section className="mobile-exit-card" role="dialog" aria-modal="true" aria-labelledby="mobile-exit-title"><span className="mobile-exit-mark">R</span><h2 id="mobile-exit-title">Leave RECORD?</h2><p>Your journal is saved. Would you like to exit the app?</p><div><button className="btn subtle" type="button" onClick={()=>setExitPrompt(false)}>Stay in app</button><button className="btn primary" type="button" onClick={()=>{setExitPrompt(false);allowPwaExit.current=true;window.history.go(-2);window.setTimeout(()=>{if(document.visibilityState==='visible')window.close();},180);}}>Exit app</button></div></section></div>}
   <MobileDeviceLock pwa={pwa} onSignOut={signOut}/>
