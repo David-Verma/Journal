@@ -131,5 +131,13 @@ export function WorkspaceMarketStatus() {
   const label = marketStatus(now, holidays);
   const isOpen = label.startsWith('Market closes in');
   const isHoliday = label.startsWith('Today is a market holiday');
-  return <small className={`workspace-market-status ${isOpen ? 'open' : isHoliday ? 'holiday' : 'closed'}`} aria-label={`NSE ${isOpen ? 'market open' : isHoliday ? 'market holiday' : 'market closed'}. ${label}`} title={`${date} · ${label}`}><i/>{isOpen ? 'NSE Market Open' : isHoliday ? 'NSE Holiday' : 'NSE Market Closed'}</small>;
+  const state = isOpen ? 'open' : isHoliday ? 'holiday' : 'closed';
+  return <div className={`workspace-market-status ${state}`} aria-label={`NSE ${isOpen ? 'market open' : isHoliday ? 'market holiday' : 'market closed'}. ${label}`} title={`${date} · ${label}`}>
+    <span className="market-gate-scene" aria-hidden="true">
+      <span className="market-gate-door left"/><span className="market-gate-door right"/>
+      <span className="market-gate-lock"><i/></span>
+      <span className="market-gate-candles"><i/><i/><i/><i/></span>
+    </span>
+    <span>{isOpen ? 'NSE Market Open' : isHoliday ? 'NSE Holiday' : 'NSE Market Closed'}</span>
+  </div>;
 }
