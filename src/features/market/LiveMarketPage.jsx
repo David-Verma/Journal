@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowDownRight, ArrowUpRight, CalendarDays, FileSpreadsheet, Minus, Plus, RefreshCw, Search, Target, Trash2 } from 'lucide-react';
+import { Activity, ArrowDownRight, ArrowUpRight, CalendarDays, ChevronDown, ChevronUp, FileSpreadsheet, Minus, Plus, RefreshCw, Search, Target, Trash2 } from 'lucide-react';
 import StockAutocomplete from '../../components/StockAutocomplete.jsx';
 import useLiveQuotes from '../../hooks/useLiveQuotes.js';
 import { api } from '../../services/api.js';
@@ -7,7 +7,47 @@ import { indiaDate } from '../../utils/trading.js';
 import './live-market.css';
 
 const formatPrice = value => Number(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const formatChange = value => `${Number(value) > 0 ? '+' : Number(value) < 0 ? '−' : ''}${formatPrice(Math.abs(Number(value) || 0))}`;
+const formatDistance = (distance, price) => !Number.isFinite(distance) || !Number.isFinite(price) || price <= 0 ? null : { points: Math.abs(distance), percent: Math.abs(distance) / price * 100, passed: distance <= 0 };
+const formatChange = value => `${Number(value) > 0 ? '+' : Number(value) < 0 ? '-' : ''}${formatPrice(Math.abs(Number(value) || 0))}`;
+
+function MarketActivityRow({ item, group, quote, change, expanded, onOpenChart }) {
+  const key = group.symbolOf(item);
+  const ltp = Number(quote?.price);
+  const hasLtp = Number.isFinite(ltp) && ltp > 0;
+  const isOption = group.id === 'options';
+  const direction = isOption ? item.action : group.id === 'planned' ? (item.actualDirection || 'Buy') : 'Buy';
+  const entry = Number(group.id === 'planned' ? item.actualEntry || item.entry : item.entry);
+  const target = Number(group.id === 'planned' ? item.target : isOption ? item.target : item.tp);
+  const stop = Number(group.id === 'planned' ? item.stopLoss : isOption ? item.stopLoss : item.sl);
+  const targetDistance = hasLtp && target > 0 ? formatDistance(direction === 'Sell' ? ltp - target : target - ltp, ltp) : null;
+  const stopDistance = hasLtp && stop > 0 ? formatDistance(direction === 'Sell' ? stop - ltp : ltp - stop, ltp) : null;
+  const sheetExitedQuantity = (item.exitFills || []).reduce((total, fill) => total + Number(fill.quantity || 0), 0);
+  const quantity = isOption ? Number(item.quantity || 0) : group.id === 'sheets'
+    ? Number(item.remainingQuantity ?? Math.max(0, Number(item.quantity || 0) - sheetExitedQuantity))
+    : Number(group.id === 'planned' ? item.actualRemainingQuantity ?? item.actualQuantity ?? item.quantity ?? 0 : item.quantity || 0);
+  const livePnl = hasLtp && entry > 0 && quantity > 0 && (group.id === 'sheets' || isOption || item.actualEntry > 0)
+    ? (direction === 'Sell' ? entry - ltp : ltp - entry) * quantity - (isOption ? Number(item.charges || 0) : 0)
+    : null;
+  const distanceLabel = (label, distance, level) => <div className={`live-source-detail ${label === 'Target' ? 'level-target' : 'level-stop'}`}><small>{label}{level > 0 ? ` · ₹${formatPrice(level)}` : ''}</small><b>{distance ? `${distance.passed ? 'Beyond by' : 'Distance'} ₹${formatPrice(distance.points)}` : level > 0 ? (hasLtp ? 'At level' : 'Waiting for quote') : 'Not set'}</b><span>{distance ? `${distance.percent.toFixed(2)}% ${distance.passed ? 'past level' : 'away'}` : level > 0 && !hasLtp ? 'Distance unavailable' : ''}</span></div>;
+  return <div className="live-source-row-wrap">
+    <div className="live-source-row">
+      <div className="live-source-identity"><b>{group.nameOf(item)}</b><small>{group.metaOf(item)}</small></div>
+      <button type="button" className="live-source-price" disabled={!hasLtp} onClick={() => onOpenChart?.({ symbol: key, name: group.nameOf(item), expiry: group.expiryOf?.(item) })} aria-label={`Open ${group.nameOf(item)} chart`}>{hasLtp ? <>₹{formatPrice(ltp)}<small className={change > 0 ? 'up' : change < 0 ? 'down' : ''}>{formatChange(quote.change)} ({formatChange(quote.changePercent)}%)</small><small className="market-chart-link-label">Open chart</small></> : <span className="live-source-wait">—</span>}</button>
+    </div>
+    {expanded && <div className="live-source-details">
+      <div className="live-source-detail"><small>Entry</small><b>{entry > 0 ? `₹${formatPrice(entry)}` : 'Not set'}</b></div>
+      <div className="live-source-detail"><small>Quantity{isOption ? ` · ${item.lots || 0} lots` : ''}</small><b>{quantity > 0 ? quantity.toLocaleString('en-IN') : 'Not set'}</b></div>
+      {distanceLabel('Target', targetDistance, target)}
+      {distanceLabel('Stop loss', stopDistance, stop)}
+      {livePnl !== null && <div className={`live-source-detail live-source-pnl${livePnl > 0 ? ' positive' : livePnl < 0 ? ' negative' : ''}`}><small>{isOption ? 'Live premium P&L · before other charges' : group.id === 'sheets' ? 'Unrealized P&L' : 'Live P&L on recorded trade'}</small><b>{livePnl < 0 ? '−' : ''}₹{formatPrice(Math.abs(livePnl))}</b></div>}
+      {group.id === 'sheets' && <div className="live-source-detail"><small>Futures contract</small><b>{item.dayContractSymbol || 'Contract not saved'}</b></div>}
+      {isOption && <div className="live-source-detail"><small>Expiry · Strike</small><b>{item.expiry || '—'} · {item.optionType || ''} {item.strike || ''}</b></div>}
+      {targetDistance?.passed && <p className="live-source-level-note">The quote is beyond the target. This is a live price check; confirm the recorded TP result in the trade tab.</p>}
+      {stopDistance?.passed && <p className="live-source-level-note warning">The quote is beyond the stop. This is a live price check; confirm the recorded SL result in the trade tab.</p>}
+      {!hasLtp && <p className="live-source-level-note">Live quote unavailable. Distances appear when FYERS returns a quote.</p>}
+    </div>}
+  </div>;
+}
 
 export default function LiveMarketPage({ onOpenChart }) {
   const [stocks, setStocks] = useState([]);
@@ -23,6 +63,7 @@ export default function LiveMarketPage({ onOpenChart }) {
   const [sheetStocks, setSheetStocks] = useState([]);
   const [optionStocks, setOptionStocks] = useState([]);
   const [activityLoading, setActivityLoading] = useState(true);
+  const [expandedSources, setExpandedSources] = useState({});
 
   async function loadStocks() {
     setError('');
@@ -125,15 +166,12 @@ export default function LiveMarketPage({ onOpenChart }) {
       {sourceGroups.map(group => {
         const Icon = group.icon;
         return <article className="panel live-source-card" key={group.id}>
-          <header><span className="live-source-icon"><Icon size={17}/></span><div><h2>{group.title}</h2><p>{group.subtitle}</p></div><b className="live-source-count">{group.rows.length}</b></header>
-          {activityLoading ? <div className="live-source-empty"><RefreshCw className="spin" size={16}/> Loading…</div> : group.rows.length ? <div className="live-source-rows">{group.rows.map(item => {
+          <header><span className="live-source-icon"><Icon size={17}/></span><div className="live-source-heading"><h2>{group.title}</h2><p>{group.subtitle}</p></div><b className="live-source-count">{group.rows.length}</b><button type="button" className="live-source-toggle" aria-expanded={Boolean(expandedSources[group.id])} aria-controls={`live-source-${group.id}`} aria-label={`${expandedSources[group.id] ? 'Collapse' : 'Expand'} ${group.title}`} onClick={() => setExpandedSources(current => ({ ...current, [group.id]: !current[group.id] }))}>{expandedSources[group.id] ? <ChevronUp size={17}/> : <ChevronDown size={17}/>}</button></header>
+          {activityLoading ? <div className="live-source-empty"><RefreshCw className="spin" size={16}/> Loading…</div> : group.rows.length ? <div className={`live-source-rows${expandedSources[group.id] ? ' expanded' : ''}`} id={`live-source-${group.id}`}>{group.rows.map(item => {
             const key = group.symbolOf(item);
             const quote = group.quotes[String(key || '').toUpperCase()];
             const change = Number(quote?.change || 0);
-            return <div className="live-source-row" key={item._id || `${group.id}:${key}:${item.date}`}>
-              <div className="live-source-identity"><b>{group.nameOf(item)}</b><small>{group.metaOf(item)}</small></div>
-              <button type="button" className="live-source-price" disabled={!quote?.price} onClick={() => onOpenChart?.({ symbol: key, name: group.nameOf(item), expiry: group.expiryOf?.(item) })} aria-label={`Open ${group.nameOf(item)} chart`}>{quote ? <>₹{formatPrice(quote.price)}<small className={change > 0 ? 'up' : change < 0 ? 'down' : ''}>{formatChange(quote.change)} ({formatChange(quote.changePercent)}%)</small><small className="market-chart-link-label">Open chart</small></> : <span className="live-source-wait">—</span>}</button>
-            </div>;
+            return <MarketActivityRow key={item._id || `${group.id}:${key}:${item.date}`} item={item} group={group} quote={quote} change={change} expanded={Boolean(expandedSources[group.id])} onOpenChart={onOpenChart}/>;
           })}</div> : <div className="live-source-empty">No active {group.id === 'planned' ? 'stocks planned for today' : group.id === 'sheets' ? 'sheet positions' : 'option contracts'}.</div>}
         </article>;
       })}
