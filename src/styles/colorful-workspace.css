@@ -180,6 +180,47 @@
 .app:not(.dashboard-workspace) .settings-security-icon { background: rgba(32, 226, 160, .14); color: #20c994; }
 .app:not(.dashboard-workspace) :focus-visible { outline-color: color-mix(in srgb, var(--blue) 48%, transparent); }
 
+/* Apply the Laptop palette on mobile while keeping the existing mobile layout. */
+.app.dark.dashboard-workspace {
+  --bg: #080b18; --sidebar: #0b1020; --topbar: #0b1020; --panel: #10182a; --panel2: #141e34;
+  --elevated: #202b48; --border: #30395d; --border-subtle: #242d4c; --blue: #8962ff;
+  --blue-light: #b7a3ff; --green: #20e2a0; --purple: #bd76ff;
+  background-color: var(--bg);
+  background-image: radial-gradient(ellipse at 82% 0%, rgba(84,43,192,.13), transparent 35%);
+}
+.app.dark.dashboard-workspace .brand-mark,.app.dark.dashboard-workspace .portfolio-logo { background: linear-gradient(140deg,#925dff,#405fe7); box-shadow: 0 7px 22px rgba(103,67,230,.28); }
+.app.dark.dashboard-workspace .nav-item.active { background: linear-gradient(105deg,#9829dc,#5939d8 65%,#345cda); color:#fff; }
+.app.dark.dashboard-workspace .nav-item.active svg { color:#fff; }
+.app.true-dark.dashboard-workspace {
+  --bg:#050505; --sidebar:#090909; --topbar:#0b0b0b; --panel:#111214; --panel2:#17191c;
+  --elevated:#22252a; --border:#303239; --border-subtle:#24262b; --text:#f2f3f5; --blue:#8962ff; --blue-light:#b7a3ff;
+  background:#050505; background-image:none;
+}
+.app.true-dark.dashboard-workspace .dashboard-index-card,.app.true-dark.dashboard-workspace .dashboard-stats .stat-card,
+.app.true-dark.dashboard-workspace .dashboard-overview-grid>.panel { background:linear-gradient(145deg,#111214,#0b0c0e 78%); }
+.app.true-dark:not(.dashboard-workspace) { --bg:#050505; --sidebar:#090909; --topbar:#0b0b0b; --panel:#111214; --panel2:#17191c; --elevated:#22252a; --input:#0b0c0e; --border:#303239; --border-subtle:#24262b; background:#050505; background-image:none; }
+.app.true-dark:not(.dashboard-workspace) .sidebar { background:linear-gradient(180deg,#090909,#080808 70%,#100b16); }
+.app.true-dark:not(.dashboard-workspace) .panel,.app.true-dark:not(.dashboard-workspace) .stat-card,.app.true-dark:not(.dashboard-workspace) .account-settings-page .settings-card,
+.app.true-dark:not(.dashboard-workspace) .holiday-calendar-panel,.app.true-dark:not(.dashboard-workspace) .holiday-editor,.app.true-dark:not(.dashboard-workspace) .holiday-list-panel,
+.app.true-dark:not(.dashboard-workspace) .open-stock-panel,.app.true-dark:not(.dashboard-workspace) .active-positions-panel,.app.true-dark:not(.dashboard-workspace) .watchlist-workspace-card,
+.app.true-dark:not(.dashboard-workspace) .watch-stock-card,.app.true-dark:not(.dashboard-workspace) .stock-card,.app.true-dark:not(.dashboard-workspace) .open-trades-type-card,
+.app.true-dark:not(.dashboard-workspace) .open-trades-date-card,.app.true-dark:not(.dashboard-workspace) .open-trades-position-card,.app.true-dark:not(.dashboard-workspace) .sheets-session-card,
+.app.true-dark:not(.dashboard-workspace) .options-session-card,.app.true-dark:not(.dashboard-workspace) .options-overview-card { background:linear-gradient(145deg,#17191d,#101113 76%); }
+
+.theme-picker { position:relative; flex:none; }
+.theme-picker-menu { position:absolute; z-index:110; top:calc(100% + 10px); right:0; width:min(300px,calc(100vw - 24px)); display:grid; gap:5px; padding:8px; border:1px solid color-mix(in srgb,var(--blue) 35%,var(--border)); border-radius:15px; background:var(--panel); color:var(--text); box-shadow:0 20px 50px rgba(0,0,0,.35); }
+.theme-picker-option { display:grid; grid-template-columns:12px minmax(0,1fr) 18px; align-items:center; gap:10px; min-width:0; padding:10px; border:1px solid transparent; border-radius:10px; background:transparent; color:var(--text); text-align:left; cursor:pointer; }
+.theme-picker-option:hover,.theme-picker-option.selected { border-color:color-mix(in srgb,var(--blue) 42%,var(--border)); background:color-mix(in srgb,var(--blue) 12%,var(--panel2)); }
+.theme-picker-option>span { display:grid; gap:3px; min-width:0; }
+.theme-picker-option b { font-size:12px; }
+.theme-picker-option small { color:var(--muted); font-size:10px; line-height:1.4; }
+.theme-picker-option>svg { color:var(--blue-light); }
+.theme-picker-swatch { width:10px; height:10px; border-radius:50%; background:linear-gradient(135deg,#9255f4,#4a58e8); box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 16%,transparent); }
+.theme-picker-swatch.light { background:linear-gradient(135deg,#fff,#cdd6ef); }
+.theme-picker-swatch.black { background:linear-gradient(135deg,#060606,#52535a); }
+
+@media(max-width:760px){.dashboard-home .dashboard-hero-chart{display:none!important}.theme-picker-menu{top:calc(100% + 8px)}}
+
 @media (prefers-reduced-motion: no-preference) {
   .app:not(.dashboard-workspace) .watchlist-workspace-card,
   .app:not(.dashboard-workspace) .open-trades-type-card,

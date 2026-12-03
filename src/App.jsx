@@ -281,7 +281,7 @@ function App(){
   </aside>
   {mobile&&<div className="scrim" onClick={()=>setMobile(false)}></div>}
   <main className="main">
-   <header className="topbar"><div className="top-left"><button className="icon-btn menu-btn" onClick={()=>setMobile(true)} aria-label="Open navigation"><Menu/></button><div className="portfolio-heading"><button className="portfolio-logo-button" type="button" aria-label="Go to Dashboard" title="Dashboard" onClick={()=>{setPage('Dashboard');setMobile(false);}}><span className="portfolio-logo">R</span></button><div><b><span className="portfolio-title-emoji">💀</span>{firstName(user?.name)}<span className="portfolio-title-emoji">🦥</span></b><small>{page==='Dashboard'?'Your trading overview':page}</small></div></div></div><div className="top-actions"><button className="icon-btn quick-settings" type="button" onClick={()=>setPage('Account Settings')} aria-label="Open settings" title="Settings"><Settings size={18}/></button><button className="icon-btn theme-toggle" onClick={()=>setTheme(theme==='light'?'dark':'light')} title={theme==='light'?'Switch to classic dark mode':'Switch to light mode'} aria-label={theme==='light'?'Switch to classic dark mode':'Switch to light mode'}>{theme==='light'?<Moon size={18}/>:<Sun size={18}/>}</button><button className="btn subtle signout-btn" onClick={signOut}><LogOut size={15}/> Sign out</button><UserAvatar user={user} className="top-avatar"/></div></header>
+  <header className="topbar"><div className="top-left"><button className="icon-btn menu-btn" onClick={()=>setMobile(true)} aria-label="Open navigation"><Menu/></button><div className="portfolio-heading"><button className="portfolio-logo-button" type="button" aria-label="Go to Dashboard" title="Dashboard" onClick={()=>{setPage('Dashboard');setMobile(false);}}><span className="portfolio-logo">R</span></button><div><b><span className="portfolio-title-emoji">💀</span>{firstName(user?.name)}<span className="portfolio-title-emoji">🦥</span></b><small>{page==='Dashboard'?'Your trading overview':page}</small></div></div></div><div className="top-actions"><button className="icon-btn quick-settings" type="button" onClick={()=>setPage('Account Settings')} aria-label="Open settings" title="Settings"><Settings size={18}/></button><ThemePicker theme={theme} onThemeChange={setTheme}/><button className="btn subtle signout-btn" onClick={signOut}><LogOut size={15}/> Sign out</button><UserAvatar user={user} className="top-avatar"/></div></header>
    {!pwa.online&&<div className="pwa-global-banner offline" role="status"><span>Offline mode · showing your last synced journal. Reconnect before editing so every screen can sync.</span></div>}
    {pwa.updateAvailable&&<div className="pwa-global-banner update" role="status"><span>A RECORD update is ready to install.</span><button className="btn subtle" type="button" onClick={pwa.applyUpdate}><RefreshCw size={14}/> Update now</button></div>}
    <div className="content">
@@ -373,7 +373,7 @@ function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChan
  </div>;
 }
 function ThemeSettings({theme,onThemeChange}){
- const options=[['dark','Classic dark',Moon,'The current RECORD dark palette.'],['black','True black',Moon,'Black surfaces across every page and the app bar.'],['light','Light',Sun,'A bright theme with the existing RECORD accents.']];
+ const options=[['dark','Laptop theme',Moon,'Purple and blue Laptop colors, adapted for mobile screens.'],['black','True dark theme',Moon,'Deep black surfaces across every page and the app bar.'],['light','Light theme',Sun,'Bright surfaces with clear market colors.']];
  return <section className="panel theme-settings"><div className="settings-card-heading"><div><span className="eyebrow">APPEARANCE</span><h2>Color theme</h2><p>Your choice is saved on this device and applies across the app and website pages.</p></div></div><div className="theme-choice-list" role="group" aria-label="Color theme">{options.map(([value,label,Icon,description])=><button key={value} type="button" aria-pressed={theme===value} className={`theme-choice${theme===value?' selected':''}`} onClick={()=>onThemeChange(value)}><span className="theme-choice-icon"><Icon size={17}/></span><span><b>{label}</b><small>{description}</small></span><i aria-hidden="true">{theme===value?'✓':''}</i></button>)}</div></section>;
 }
 function AuthScreen({onAuthenticated}){
@@ -392,6 +392,23 @@ function AuthScreen({onAuthenticated}){
  {step==='reset'&&<><label>Verification code<input required inputMode="numeric" pattern="[0-9]{6}" maxLength="6" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,'').slice(0,6))} placeholder="6-digit email code"/></label><label>New password<input required type="password" minLength="8" value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label></>}
  {error&&<div className="auth-error">{error}</div>}{message&&<div className="auth-success">{message}</div>}<button className="btn primary auth-submit" disabled={busy}>{busy?'Please wait…':step==='otp'?'Verify & continue':step==='reset'?'Update password':mode==='signup'?'Send verification code':mode==='forgot'?'Send reset code':'Log in'} <span>→</span></button></form>
  <div className="auth-bottom">{step!=='details'?<button className="auth-link" onClick={()=>{setStep('details');setCode('');setError('');}}>← Back</button>:mode==='login'?<span>New to RECORD? <button className="auth-link" onClick={()=>changeMode('signup')}>Create account</button></span>:<span>Already have an account? <button className="auth-link" onClick={()=>changeMode('login')}>Log in</button></span>}</div><div className="auth-secure"><LockKeyhole size={14}/> Passwords are securely hashed. Email OTP is required for new account verification.</div></div></div>
+}
+function ThemePicker({theme,onThemeChange}){
+ const [open,setOpen]=useState(false);
+ const rootRef=useRef(null);
+ useEffect(()=>{
+  if(!open)return undefined;
+  const onPointerDown=event=>{if(!rootRef.current?.contains(event.target))setOpen(false);};
+  const onKeyDown=event=>{if(event.key==='Escape')setOpen(false);};
+  document.addEventListener('pointerdown',onPointerDown);
+  document.addEventListener('keydown',onKeyDown);
+  return()=>{document.removeEventListener('pointerdown',onPointerDown);document.removeEventListener('keydown',onKeyDown);};
+ },[open]);
+ const choices=[['light','Light theme','Bright surfaces with clear market colors'],['black','True dark theme','Deep black surfaces across every page'],['dark','Laptop theme','Purple and blue colors, adapted for mobile']];
+ return <div className="theme-picker" ref={rootRef}>
+  <button className="icon-btn theme-toggle" type="button" aria-haspopup="menu" aria-expanded={open} onClick={()=>setOpen(value=>!value)} title="Choose theme" aria-label="Choose theme">{theme==='light'?<Moon size={18}/>:<Sun size={18}/>}</button>
+  {open&&<div className="theme-picker-menu" role="menu" aria-label="Choose color theme">{choices.map(([value,label,description])=><button key={value} type="button" role="menuitemradio" aria-checked={theme===value} className={`theme-picker-option${theme===value?' selected':''}`} onClick={()=>{onThemeChange(value);setOpen(false);}}><i className={`theme-picker-swatch ${value}`}/><span><b>{label}</b><small>{description}</small></span>{theme===value&&<Check size={16}/>}</button>)}</div>}
+ </div>;
 }
 function Header({eyebrow,title,sub,action}){return <div className="page-head"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{sub}</p></div>{action}</div>}
 function Stat({label,value,sub,icon:Icon,tone='neutral',onClick}){const Tag=onClick?'button':'div';return <Tag className={`stat-card ${onClick?'interactive-stat':''}`} onClick={onClick} type={onClick?'button':undefined} aria-haspopup={onClick?'dialog':undefined}><div className="stat-top"><span>{label}</span><span className={'stat-icon '+tone}><Icon size={18}/></span></div><strong>{value}</strong><small>{sub}</small>{onClick&&<span className="stat-action-hint">View weekly & monthly results</span>}</Tag>}
