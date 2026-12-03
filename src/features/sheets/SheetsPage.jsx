@@ -464,14 +464,14 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
   }, [entries, liveQuotes, updateResult]);
 
   function createExcelFile() {
-    const headers = ['Stock name / symbol', 'Date', 'Lot / quantity', 'TP', 'SL', 'Result', 'Exit price', 'Profit / Loss Amount (₹)', 'Exit date'];
+    const headers = ['Date', 'Stock name', 'Entry', 'Exit', 'Quantity', 'Result', 'P&L (₹)'];
     const row = values => '<Row>' + values.map(value => '<Cell><Data ss:Type="' + (typeof value === 'number' && Number.isFinite(value) ? 'Number' : 'String') + '">' + xmlEscape(value) + '</Data></Cell>').join('') + '</Row>';
     const rows = [row(headers), ...entries.map(entry => {
-      const closed = entry.result && entry.result !== 'Pending';
       const pnl = sheetPnl(entry);
-      // Older records predate exitDate; updatedAt is the best available date for those rows.
-      const exitDate = closed ? entry.exitDate || dateInIndia(entry.updatedAt) : '';
-      return row([entry.symbol, entry.date, entry.quantity, entry.tp, entry.sl, entry.result || 'Pending', sheetAverageExit(entry) ?? '', pnl ?? '', exitDate]);
+      const result = entry.result === 'TP Hit' || entry.result === 'Win' ? 'TP'
+        : entry.result === 'SL Hit' || entry.result === 'Loss' ? 'SL'
+          : entry.result || 'Pending';
+      return row([entry.date, entry.symbol, entry.entry, sheetAverageExit(entry) ?? '', entry.quantity, result, pnl ?? '']);
     })].join('');
     const workbook = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Sheets"><Table>' + rows + '</Table></Worksheet></Workbook>';
     return new File([workbook], 'RECORD-Sheets-' + indiaDate() + '.xls', { type: 'application/vnd.ms-excel' });
