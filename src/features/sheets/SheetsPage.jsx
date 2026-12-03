@@ -45,7 +45,7 @@ const weekStart = value => {
   return date.toISOString().slice(0, 10);
 };
 
-export default function SheetsPage() {
+export default function SheetsPage({ initialEditId = '', onInitialEditHandled = () => {} }) {
   const [entries, setEntries] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState('');
@@ -66,6 +66,7 @@ export default function SheetsPage() {
   const [sheetStatusFilter, setSheetStatusFilter] = useState('All');
   const [showPerformanceDetails, setShowPerformanceDetails] = useState(false);
   const [pnlDetailsType, setPnlDetailsType] = useState('');
+  const [handledEditRequestId, setHandledEditRequestId] = useState('');
   const selectedSymbol = useRef('');
   const performanceDetailsRef = useRef(null);
   const dailyPriceRequest = useRef(0);
@@ -85,6 +86,13 @@ export default function SheetsPage() {
   }
 
   useEffect(() => { loadEntries(); }, []);
+  useEffect(() => {
+    if (!initialEditId || loading || handledEditRequestId === initialEditId) return;
+    const entry = entries.find(item => item._id === initialEditId);
+    if (entry) editEntry(entry);
+    setHandledEditRequestId(initialEditId);
+    onInitialEditHandled();
+  }, [initialEditId, loading, entries, handledEditRequestId]);
   useEffect(() => { if (showPerformanceDetails) window.setTimeout(() => performanceDetailsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 40); }, [showPerformanceDetails]);
 
   const pendingCount = useMemo(() => entries.filter(entry => entry.result === 'Pending').length, [entries]);

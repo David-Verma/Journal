@@ -130,7 +130,7 @@ function TradingTimeField({ value, onChange, required = false }) {
   </>;
 }
 
-export default function OptionsPage() {
+export default function OptionsPage({ initialEditId = '', onInitialEditHandled = () => {} }) {
   const [entries, setEntries] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState('');
@@ -170,6 +170,7 @@ export default function OptionsPage() {
   const [todayStocks, setTodayStocks] = useState([]);
   const [todayStocksLoading, setTodayStocksLoading] = useState(false);
   const [todayStocksError, setTodayStocksError] = useState('');
+  const [handledEditRequestId, setHandledEditRequestId] = useState('');
 
   useEffect(() => {
     if (!selectedSummary) return undefined;
@@ -189,6 +190,13 @@ export default function OptionsPage() {
   }
 
   useEffect(() => { loadEntries(); }, []);
+  useEffect(() => {
+    if (!initialEditId || loading || handledEditRequestId === initialEditId) return;
+    const item = entries.find(entry => entry._id === initialEditId);
+    if (item) editEntry(item);
+    setHandledEditRequestId(initialEditId);
+    onInitialEditHandled();
+  }, [initialEditId, loading, entries, handledEditRequestId]);
 
   async function loadTodayStocks() {
     setTodayStocksLoading(true);
