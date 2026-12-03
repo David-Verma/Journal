@@ -394,6 +394,21 @@ function AuthScreen({onAuthenticated}){
 }
 function Header({eyebrow,title,sub,action}){return <div className="page-head"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{sub}</p></div>{action}</div>}
 function Stat({label,value,sub,icon:Icon,tone='neutral',onClick}){const Tag=onClick?'button':'div';return <Tag className={`stat-card ${onClick?'interactive-stat':''}`} onClick={onClick} type={onClick?'button':undefined} aria-haspopup={onClick?'dialog':undefined}><div className="stat-top"><span>{label}</span><span className={'stat-icon '+tone}><Icon size={18}/></span></div><strong>{value}</strong><small>{sub}</small>{onClick&&<span className="stat-action-hint">View weekly & monthly results</span>}</Tag>}
+function DashboardHeroCandles(){
+ const [visibleCount,setVisibleCount]=useState(1);
+ const candles=[
+  {open:100,close:80,high:69,low:112,up:true},{open:78,close:91,high:70,low:103,up:false},
+  {open:91,close:67,high:58,low:101,up:true},{open:65,close:76,high:53,low:91,up:false},
+  {open:76,close:55,high:45,low:88,up:true},{open:52,close:64,high:40,low:73,up:false},
+  {open:64,close:43,high:34,low:78,up:true},{open:41,close:51,high:28,low:61,up:false}
+ ];
+ useEffect(()=>{const timer=window.setInterval(()=>setVisibleCount(count=>count>=candles.length?1:count+1),5000);return()=>window.clearInterval(timer);},[]);
+ const points=candles.slice(0,visibleCount).map((candle,index)=>`${45+index*56},${candle.close}`).join(' ');
+ return <svg className="dashboard-hero-chart" viewBox="0 0 500 140" preserveAspectRatio="none" aria-hidden="true">
+  <polyline points={points} className="dashboard-hero-price-line"/>
+  {candles.map((candle,index)=>{const x=45+index*56, bodyTop=Math.min(candle.open,candle.close), bodyHeight=Math.max(8,Math.abs(candle.open-candle.close));return <g key={index} className={`dashboard-hero-candle ${candle.up?'up':'down'}`} style={{opacity:index<visibleCount?1:0,transform:index<visibleCount?'translateY(0)':'translateY(7px)'}}><line x1={x+7} y1={candle.high} x2={x+7} y2={candle.low} className="dashboard-hero-wick"/><rect x={x} y={bodyTop} width="14" height={bodyHeight} rx="2" className="dashboard-hero-body"/></g>;})}
+ </svg>;
+}
 function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSettings,onOpenChart,onAddTrade,onOpenSheets,onOpenHistory,onOpenMarket,onOpenCalendar}){
  const [todayCounts,setTodayCounts]=useState({planned:0,pending:0});
  const [nextSession,setNextSession]=useState('');
@@ -445,7 +460,7 @@ function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSetting
   return()=>{active=false;window.removeEventListener('record:market-days-refresh',loadNextSession);};
  },[date]);
  return <div className="record-dashboard dashboard-home">
-  <Header eyebrow="YOUR TRADING WORKSPACE" title="Dashboard" sub="A clear view of your performance, trades and plans for the trading day." action={<MarketWallClock/>}/>
+  <Header eyebrow="YOUR TRADING WORKSPACE" title="Dashboard" sub="A clear view of your performance, trades and plans for the trading day." action={<><DashboardHeroCandles/><MarketWallClock/></>}/>
   <div className="dashboard-session-strip"><span className="dashboard-strip-date"><CalendarDays size={19}/><span><b>Today</b><small>{displayIndiaDate(date)}</small></span></span><span className="dashboard-strip-market"><i/>NSE market · 09:15–15:30 IST</span><span className="dashboard-strip-hint">Live prices update while this page is open</span></div>
   <DashboardMarketData onOpenSettings={onOpenSettings} onOpenChart={onOpenChart}/>
   <div className="stat-grid dashboard-stats"><Stat label="All-time net realized P&L" value={money(lifetime.net)} sub={historyError|| (historyLoading?'Loading complete account history…':`${lifetime.wins} wins · ${lifetime.losses} losses · trades, watchlists, Sheets & Options`)} icon={Wallet} tone={lifetime.net>=0?'green':'red'} onClick={()=>setShowPnlBreakdown(true)}/><Stat label="All-time win rate" value={lifetime.winRate.toFixed(1)+'%'} sub={historyError||`${lifetime.wins} wins · ${lifetime.losses} losses`} icon={Target} tone="blue"/><Stat label="Today realized P&L" value={money(todayPerformance.net)} sub={historyError|| (historyLoading?'Loading today’s results…':`${todayPerformance.totalTrades} completed · ${todayPerformance.noTrades} no trade`)} icon={CalendarDays} tone={todayPerformance.net>=0?'green':'red'} onClick={()=>setShowTodayPnl(true)}/></div>

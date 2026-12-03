@@ -1219,7 +1219,14 @@ tbody tr { transition: background-color .14s ease; }
  .app.dashboard-workspace .content{max-width:1640px;padding-top:25px}
  .dashboard-home .page-head{position:relative;isolation:isolate;min-height:112px;align-items:center;margin-bottom:15px;overflow:hidden}
  .dashboard-home .page-head::before{content:"";position:absolute;z-index:-1;inset:0 20% 0 36%;opacity:.75;background:radial-gradient(ellipse at 70% 72%,rgba(103,34,221,.35),transparent 50%),linear-gradient(160deg,transparent 43%,rgba(38,34,100,.42) 44% 52%,transparent 53%),linear-gradient(22deg,transparent 46%,rgba(59,35,129,.55) 47% 55%,transparent 56%),linear-gradient(168deg,transparent 57%,rgba(32,29,79,.72) 58% 71%,transparent 72%);clip-path:polygon(0 84%,10% 70%,18% 79%,27% 53%,35% 68%,47% 35%,56% 60%,66% 44%,74% 64%,85% 28%,94% 58%,100% 42%,100% 100%,0 100%)}
- .dashboard-home .page-head::after{content:"";position:absolute;z-index:-1;right:23%;top:14px;width:160px;height:58px;background:repeating-linear-gradient(90deg,transparent 0 15px,#0ee8a2 15px 20px,transparent 20px 29px);clip-path:polygon(0 72%,8% 72%,8% 31%,13% 31%,13% 72%,20% 72%,20% 12%,25% 12%,25% 72%,32% 72%,32% 42%,37% 42%,37% 72%,44% 72%,44% 0,49% 0,49% 72%,56% 72%,56% 28%,61% 28%,61% 72%,68% 72%,68% 48%,73% 48%,73% 72%,80% 72%,80% 20%,85% 20%,85% 72%,92% 72%,92% 8%,97% 8%,97% 72%,100% 72%,100% 100%,0 100%);filter:drop-shadow(0 0 6px #18e6ab66);opacity:.76}
+ .dashboard-home .page-head::after{content:none}
+ .dashboard-home .dashboard-hero-chart{position:absolute;z-index:0;right:15%;bottom:0;width:43%;height:100%;overflow:visible;pointer-events:none;filter:drop-shadow(0 0 7px rgba(30,220,171,.18))}
+ .dashboard-home .dashboard-hero-price-line{fill:none;stroke:rgba(110,166,255,.55);stroke-width:1.5;stroke-dasharray:4 6;vector-effect:non-scaling-stroke}
+ .dashboard-home .dashboard-hero-candle{transition:opacity .9s ease,transform .9s ease;transform-box:fill-box;transform-origin:center bottom}
+ .dashboard-home .dashboard-hero-candle.up{color:#18dda0}.dashboard-home .dashboard-hero-candle.down{color:#ff6078}
+ .dashboard-home .dashboard-hero-wick{stroke:currentColor;stroke-width:2;stroke-linecap:round;opacity:.9;vector-effect:non-scaling-stroke}
+ .dashboard-home .dashboard-hero-body{fill:currentColor;stroke:currentColor;stroke-width:1;filter:drop-shadow(0 0 5px color-mix(in srgb,currentColor 65%,transparent))}
+ .dashboard-home .page-head>div:first-child,.dashboard-home .page-head>.market-wall-clock{position:relative;z-index:1}
  .dashboard-home .page-head .eyebrow{color:#b7a2ff}.dashboard-home .page-head h1{font-size:38px;letter-spacing:-1.3px}.dashboard-home .page-head h1::after{content:"";display:inline-block;width:8px;height:8px;margin:0 0 3px 7px;border-radius:50%;background:#a04aff;box-shadow:0 0 15px #974bff}
  .dashboard-home .page-head p{max-width:650px;color:#c2cbea;font-size:13px}
  .dashboard-home .market-wall-clock{width:310px;min-width:310px;min-height:88px;gap:12px;padding:8px 15px;border-color:#2a3558;border-radius:15px;background:linear-gradient(130deg,rgba(18,27,49,.94),rgba(12,16,33,.94));box-shadow:0 12px 30px rgba(0,0,0,.2)}
@@ -1239,6 +1246,7 @@ tbody tr { transition: background-color .14s ease; }
  .app.light.dashboard-workspace{background:radial-gradient(ellipse at 77% 19%,rgba(125,91,245,.1),transparent 35%),#f4f6fb;--panel:#fff;--panel2:#f1f3fb;--border:#d9dcf3;--border-subtle:#e4e6f2;--text:#172038;--muted:#63708b;--subtle:#46536f}.app.light.dashboard-workspace .sidebar{background:linear-gradient(180deg,#f9f8ff,#f6f5ff 74%,#eeeaff)}.app.light.dashboard-workspace .topbar{background:rgba(249,249,255,.94)}.app.light.dashboard-workspace .dashboard-session-strip,.app.light.dashboard-workspace .dashboard-home .dashboard-market-section,.app.light.dashboard-workspace .dashboard-quick-actions{background:linear-gradient(100deg,#fff,#f7f5ff)}
 }
 @media (max-width: 760px){.dashboard-session-strip,.dashboard-quick-actions,.dashboard-overview-grid{display:none!important}}
+@media (prefers-reduced-motion: reduce){.dashboard-home .dashboard-hero-candle{transition:none!important}}
 
 /* Options journal: readable groups, larger controls, and a consistent rhythm. */
 .options-page { gap: 22px; }
