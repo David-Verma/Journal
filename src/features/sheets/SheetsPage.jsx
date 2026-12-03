@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FileSpreadsheet, Plus, Pencil, Trash2, X, RefreshCw, Share2, Download, TrendingUp, ChevronDown, ChevronUp } from 'lucide-react';
+import { FileSpreadsheet, Plus, Pencil, Trash2, X, RefreshCw, Share2, Download, TrendingUp, ChevronDown, ChevronUp, Target, Activity } from 'lucide-react';
 import { api } from '../../services/api.js';
+import Modal from '../../components/Modal.jsx';
 import { indiaDate } from '../../utils/trading.js';
 import { calculateSheetAverageExitPrice, calculateSheetRealizedPnl } from '../../utils/calendarPerformance.js';
 import StockAutocomplete from '../../components/StockAutocomplete.jsx';
@@ -67,6 +68,9 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
   const [expandedSheetIds, setExpandedSheetIds] = useState(() => new Set());
   const [showPerformanceDetails, setShowPerformanceDetails] = useState(false);
   const [pnlDetailsType, setPnlDetailsType] = useState('');
+  const [rotatingStatIndex, setRotatingStatIndex] = useState(0);
+  const [rotatingStatPaused, setRotatingStatPaused] = useState(false);
+  const [selectedRotatingStat, setSelectedRotatingStat] = useState(null);
   const [handledEditRequestId, setHandledEditRequestId] = useState('');
   const selectedSymbol = useRef('');
   const dailyPriceRequest = useRef(0);
@@ -99,6 +103,26 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
   const realizedRows = useMemo(() => entries.map(entry => ({ entry, value: sheetPnl(entry) })).filter(row => row.value !== null), [entries]);
   const realizedProfit = useMemo(() => realizedRows.reduce((sum, row) => sum + Math.max(0, row.value), 0), [realizedRows]);
   const realizedLoss = useMemo(() => realizedRows.reduce((sum, row) => sum + Math.max(0, -row.value), 0), [realizedRows]);
+  const completedRows = useMemo(() => entries.filter(entry => entry.result !== 'Pending' && entry.result !== 'No Trade').map(entry => ({ entry, value: sheetPnl(entry) })).filter(row => row.value !== null), [entries]);
+  const winRows = useMemo(() => completedRows.filter(row => row.value > 0), [completedRows]);
+  const lossRows = useMemo(() => completedRows.filter(row => row.value < 0), [completedRows]);
+  const completedOutcomeCount = winRows.length + lossRows.length;
+  const sheetWinRate = completedOutcomeCount ? winRows.length / completedOutcomeCount * 100 : 0;
+  const profitLossRatio = realizedLoss > 0 ? realizedProfit / realizedLoss : realizedProfit > 0 ? Infinity : null;
+  const rotatingStats = [
+    { key: 'stocks', title: 'Total stocks', value: entries.length.toLocaleString('en-IN'), subtitle: `${pendingCount} pending · ${entries.length - pendingCount} completed`, tone: 'blue', icon: FileSpreadsheet, rows: entries.map(entry => ({ entry, value: sheetPnl(entry) })) },
+    { key: 'wins', title: 'Winning stocks', value: `${winRows.length} / ${entries.length}`, subtitle: 'Wins out of all saved stocks', tone: 'green', icon: TrendingUp, rows: winRows },
+    { key: 'losses', title: 'Losing stocks', value: `${lossRows.length} / ${entries.length}`, subtitle: 'Losses out of all saved stocks', tone: 'red', icon: TrendingUp, rows: lossRows },
+    { key: 'win-rate', title: 'Win rate', value: `${sheetWinRate.toFixed(1)}%`, subtitle: `${winRows.length} wins · ${lossRows.length} losses`, tone: 'purple', icon: Target, rows: [...winRows, ...lossRows] },
+    { key: 'profit-loss', title: 'Profit / loss ratio', value: profitLossRatio === null ? '—' : Number.isFinite(profitLossRatio) ? `${profitLossRatio.toFixed(2)}×` : '∞', subtitle: <><span className="profit">Profit {money(realizedProfit)}</span><i> · </i><span className="loss">Loss {money(realizedLoss)}</span></>, tone: profitLossRatio !== null && profitLossRatio >= 1 ? 'green' : 'red', icon: Activity, rows: realizedRows }
+  ];
+  const activeRotatingStat = rotatingStats[rotatingStatIndex];
+  const RotatingStatIcon = activeRotatingStat.icon;
+  useEffect(() => {
+    if (rotatingStatPaused) return undefined;
+    const timer = window.setInterval(() => setRotatingStatIndex(index => (index + 1) % rotatingStats.length), 1500);
+    return () => window.clearInterval(timer);
+  }, [rotatingStatPaused, rotatingStats.length]);
   const unrealizedRows = useMemo(() => entries.filter(entry => entry.result === 'Pending').map(entry => ({
     entry,
     value: sheetUnrealizedPnl(entry, liveQuotes[String(entry.symbol || '').toUpperCase()])
@@ -526,7 +550,16 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
       <button type="button" className={`panel sheets-count-card sheets-unrealized-card ${unrealizedTotal > 0 ? 'profit' : unrealizedTotal < 0 ? 'loss' : ''}`} onClick={() => setPnlDetailsType('unrealized')} aria-label={`Unrealized Sheet P&L ${money(unrealizedTotal)}. View stock details`}>
         <span className="sheets-unrealized-icon"><TrendingUp size={19}/></span><div><small>Unrealized P&amp;L</small><strong>{unrealizedKnownCount ? money(unrealizedTotal) : '—'}</strong><small>Profit {money(unrealizedProfit)} · Loss {money(unrealizedLoss)}</small><small>{unrealizedKnownCount} of {pendingCount} priced · View details</small></div>
       </button>
+      <button type="button" className={`panel sheets-count-card sheets-rotating-stat ${activeRotatingStat.tone}`} aria-label={`${activeRotatingStat.title}: ${activeRotatingStat.value}. Open details`} onClick={() => setSelectedRotatingStat(activeRotatingStat)} onMouseEnter={() => setRotatingStatPaused(true)} onMouseLeave={() => setRotatingStatPaused(false)} onFocus={() => setRotatingStatPaused(true)} onBlur={() => setRotatingStatPaused(false)}>
+        <span className="sheets-rotating-icon"><RotatingStatIcon size={20}/></span><div className="sheets-rotating-copy"><small>{activeRotatingStat.title}</small><strong>{activeRotatingStat.value}</strong><small className="sheets-rotating-subtitle">{activeRotatingStat.subtitle}</small></div><span className="sheets-rotating-position">{rotatingStatIndex + 1}/5</span>
+      </button>
     </section>
+
+    {selectedRotatingStat && <Modal title={selectedRotatingStat.title} subtitle={`${selectedRotatingStat.rows.length} Sheet ${selectedRotatingStat.rows.length === 1 ? 'record' : 'records'} · all dates`} onClose={() => setSelectedRotatingStat(null)} className="sheets-rotating-stat-modal">
+      {selectedRotatingStat.key === 'profit-loss' && <div className="sheets-rotating-ratio-detail"><div><small>Total realized profit</small><b className="profit">{money(realizedProfit)}</b></div><div><small>Total realized loss</small><b className="loss">{money(realizedLoss)}</b></div><div><small>Profit / loss ratio</small><b>{profitLossRatio === null ? '—' : Number.isFinite(profitLossRatio) ? `${profitLossRatio.toFixed(2)}×` : '∞'}</b></div></div>}
+      {selectedRotatingStat.key === 'win-rate' && <div className="sheets-rotating-ratio-detail"><div><small>Winning results</small><b className="profit">{winRows.length}</b></div><div><small>Losing results</small><b className="loss">{lossRows.length}</b></div><div><small>Win rate</small><b>{sheetWinRate.toFixed(1)}%</b></div></div>}
+      <div className="sheets-rotating-detail-list">{selectedRotatingStat.rows.length ? selectedRotatingStat.rows.map(({ entry, value }) => <article key={entry._id}><div><b>{entry.stockName || entry.symbol}</b><small>{displayDate(entry.date)} · {entry.result || 'Pending'} · Qty {Number(entry.quantity || 0).toLocaleString('en-IN')}</small></div><strong className={value === null ? 'waiting' : value > 0 ? 'profit' : value < 0 ? 'loss' : ''}>{value === null ? 'P&L not realized' : money(value)}</strong></article>) : <p>No Sheet records in this category yet.</p>}</div>
+    </Modal>}
 
     <section className="panel sheets-investment-summary" aria-label="Investment summary"><div className="sheets-investment-summary-heading"><div><span className="eyebrow">SHEETS PERFORMANCE</span><h2>{selectedSheetDate ? displayDate(selectedSheetDate) : 'All dates'}</h2></div><button type="button" className={`sheets-period-chip ${showPerformanceDetails ? 'active' : ''}`} onClick={selectedSheetDate ? toggleSelectedHistory : showAllSheetHistory} aria-expanded={showPerformanceDetails}>{showPerformanceDetails ? 'Hide full history' : selectedSheetDate ? 'Open selected date details' : 'Open full history for all dates'}</button></div><div className="sheets-investment-summary-grid"><article><small>Total investment</small><strong>{money(periodInvested)}</strong><span>{periodEntries.length} {periodEntries.length === 1 ? 'stock' : 'stocks'}</span></article><article><small>Total return</small><strong className={periodReturn > 0 ? 'profit' : periodReturn < 0 ? 'loss' : ''}>{money(periodReturn)}</strong><span>Realized {money(periodRealized)} · Unrealized {money(periodUnrealized)}</span></article><article><small>Total ROI</small><strong className={periodRoi > 0 ? 'profit' : periodRoi < 0 ? 'loss' : ''}>{periodRoi === null ? '—' : `${periodRoi.toFixed(2)}%`}</strong><span>Return ÷ invested amount</span></article></div></section>
 
