@@ -464,16 +464,21 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
   }, [entries, liveQuotes, updateResult]);
 
   function createExcelFile() {
-    const headers = ['Date', 'Stock name', 'Entry', 'Exit', 'Quantity', 'Result', 'P&L (₹)'];
-    const row = values => '<Row>' + values.map(value => '<Cell><Data ss:Type="' + (typeof value === 'number' && Number.isFinite(value) ? 'Number' : 'String') + '">' + xmlEscape(value) + '</Data></Cell>').join('') + '</Row>';
-    const rows = [row(headers), ...entries.map(entry => {
+    const headers = ['Date', 'Stock name', 'Entry', 'Exit', 'Difference (Points)', 'Quantity', 'Result', 'P&L (₹)'];
+    const borders = '<Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#667085"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#667085"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#667085"/><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#667085"/></Borders>';
+    const styles = '<Styles><Style ss:ID="Default" ss:Name="Normal"><Alignment ss:Vertical="Center"/><Font ss:FontName="Arial" ss:Size="10"/><Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/>' + borders + '</Style><Style ss:ID="Header"><Alignment ss:Vertical="Center"/><Font ss:FontName="Arial" ss:Size="11" ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#D9273E" ss:Pattern="Solid"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#8E1428"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#8E1428"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#8E1428"/><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#8E1428"/></Borders></Style></Styles>';
+    const columns = '<Column ss:Width="92"/><Column ss:Width="145"/><Column ss:Width="90"/><Column ss:Width="90"/><Column ss:Width="125"/><Column ss:Width="85"/><Column ss:Width="90"/><Column ss:Width="105"/>';
+    const row = (values, style = 'Default', height = 21) => '<Row ss:StyleID="' + style + '" ss:Height="' + height + '">' + values.map(value => '<Cell><Data ss:Type="' + (typeof value === 'number' && Number.isFinite(value) ? 'Number' : 'String') + '">' + xmlEscape(value) + '</Data></Cell>').join('') + '</Row>';
+    const rows = [row(headers, 'Header', 27), '<Row ss:Height="10"/>', '<Row ss:Height="10"/>', ...entries.map(entry => {
       const pnl = sheetPnl(entry);
       const result = entry.result === 'TP Hit' || entry.result === 'Win' ? 'TP'
         : entry.result === 'SL Hit' || entry.result === 'Loss' ? 'SL'
           : entry.result || 'Pending';
-      return row([entry.date, entry.symbol, entry.entry, sheetAverageExit(entry) ?? '', entry.quantity, result, pnl ?? '']);
+      const exit = sheetAverageExit(entry);
+      const difference = exit !== null && exit !== undefined && Number(entry.entry) > 0 ? Number((Number(exit) - Number(entry.entry)).toFixed(2)) : '';
+      return row([entry.date, entry.symbol, entry.entry, exit ?? '', difference, entry.quantity, result, pnl ?? '']);
     })].join('');
-    const workbook = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Sheets"><Table>' + rows + '</Table></Worksheet></Workbook>';
+    const workbook = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' + styles + '<Worksheet ss:Name="Sheets"><Table>' + columns + rows + '</Table></Worksheet></Workbook>';
     return new File([workbook], 'RECORD-Sheets-' + indiaDate() + '.xls', { type: 'application/vnd.ms-excel' });
   }
 
