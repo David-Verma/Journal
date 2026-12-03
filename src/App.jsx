@@ -15,9 +15,10 @@ import useLiveQuotes from './hooks/useLiveQuotes.js';
 import LivePrice from './components/LivePrice.jsx';
 import MarketWallClock from './components/MarketWallClock.jsx';
 import DashboardMarketData from './components/DashboardMarketData.jsx';
+import { DashboardOverview } from './components/DashboardOverview.jsx';
 import { fetchFyersQuote } from './services/fyers.js';
 import { grossPnl, indiaDate, indiaTime, money, nextTradingDate as nextMarketDate, pnl } from './utils/trading.js';
-import { calculateDailyPerformance, calculateRecordedStockPnl, calculateSheetRealizedPnl, shiftCalendarMonth, summarizeMonth, summarizeWeek, weekStartForDate } from './utils/calendarPerformance.js';
+import { calculateDailyPerformance, calculateRecordedStockPnl, calculateSheetAverageExitPrice, calculateSheetRealizedPnl, shiftCalendarMonth, summarizeMonth, summarizeWeek, weekStartForDate } from './utils/calendarPerformance.js';
 
 const WatchlistDashboard = React.lazy(() => import('./features/watchlist/WatchlistDashboard.jsx'));
 const SheetsPage = React.lazy(() => import('./features/sheets/SheetsPage.jsx'));
@@ -74,7 +75,7 @@ function performanceRows(trades = [], stocks = [], sheets = [], options = []) {
     const fillQuantity = fills.reduce((sum, fill) => sum + Number(fill.quantity || 0), 0);
     const quantity = fills.length ? fillQuantity : Number(entry.quantity);
     const value = calculateSheetRealizedPnl(entry);
-    const exit = fills.at(-1)?.price || entry.averageExitPrice || entry.exitPrice || (entry.result === 'TP Hit' ? entry.tp : entry.result === 'SL Hit' ? entry.sl : null);
+    const exit = calculateSheetAverageExitPrice(entry) || fills.at(-1)?.price || entry.averageExitPrice || entry.exitPrice || (entry.result === 'TP Hit' ? entry.tp : entry.result === 'SL Hit' ? entry.sl : null);
     if (value !== null) rows.push({ date: fills.at(-1)?.date || entry.exitDate || entry.date, entryDate: entry.date, exitDate: entry.exitDate, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Sheets', pnl: value, gross: value, charges: 0, outcome: value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: entry.entry, exit, quantity });
   }
   for (const entry of options) {
@@ -264,7 +265,7 @@ function App(){
  function exportCSV(){const rows=[['Date','Stock','Direction','Type','Entry','Exit','SL','Target','Quantity','Charges','Status','Net P&L','Strategy','Notes'],...db.trades.map(t=>[t.date,t.symbol,t.direction,t.tradeType,t.entry,t.exit,t.sl,t.target,t.quantity,t.charges,t.status,t.status==='Closed'?pnl(t):'',t.strategy,t.notes])];const csv=rows.map(r=>r.map(x=>'"'+String(x??'').replaceAll('"','""')+'"').join(',')).join('\n');download(new Blob([csv],{type:'text/csv'}),'record-trades-'+today()+'.csv');}
  function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();URL.revokeObjectURL(a.href);}
  function importJSON(e){const f=e.target.files?.[0];if(!f)return;const r=new FileReader();r.onload=async()=>{try{const v=JSON.parse(String(r.result||''));if(!Array.isArray(v.watchlists)||!Array.isArray(v.trades))throw new Error('Invalid RECORD backup file');if(confirm('Replace current RECORD data with this backup? New workspace and library entries will be safely added without deleting existing cloud watchlists.')){const {watchlistWorkspaces,stockLibrary,...recordData}=v;setDb({...seed,...recordData});if(Array.isArray(watchlistWorkspaces)||Array.isArray(stockLibrary)){await api('/watchlist-backup/restore',{method:'POST',body:JSON.stringify({watchlists:Array.isArray(watchlistWorkspaces)?watchlistWorkspaces:[],stocks:Array.isArray(stockLibrary)?stockLibrary:[]})});setNotice('Backup restored; dated watchlists and library were added safely');}else setNotice('Backup restored');}}catch(error){setNotice(error instanceof Error?`Backup restore failed: ${error.message}`:'Invalid RECORD backup file');}};r.readAsText(f);e.target.value='';}
- return <div className={`app antialiased selection:bg-record-green/20 ${theme==='black'?'true-dark':theme}`}>
+ return <div className={`app antialiased selection:bg-record-green/20 ${theme==='black'?'true-dark':theme}${page==='Dashboard'?' dashboard-workspace':''}`}>
   <aside className={'sidebar '+(mobile?'show':'')}>
    <div className="brand"><button type="button" className="brand-home" aria-label="Go to Dashboard" onClick={()=>{setPage('Dashboard');setMobile(false);}}><span className="brand-mark">R</span><span><b>RECORD</b><small>TRADING JOURNAL</small></span></button><button className="icon-btn close-nav" onClick={()=>setMobile(false)}><X size={18}/></button></div>
    <div className="workspace"><UserAvatar user={user}/><div><b>{user?.name||'Personal Workspace'}</b><small>Trading account</small></div><ShieldCheck size={15}/></div>
@@ -284,7 +285,7 @@ function App(){
    {pwa.updateAvailable&&<div className="pwa-global-banner update" role="status"><span>A RECORD update is ready to install.</span><button className="btn subtle" type="button" onClick={pwa.applyUpdate}><RefreshCw size={14}/> Update now</button></div>}
    <div className="content">
     <React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading {page}…</div>}>
-    {page==='Dashboard'&&<Dashboard trades={db.trades} date={marketDate} onWatchlistAction={openWatchlistAction} onManageHolidays={()=>setPage('Holidays')} onOpenSettings={()=>setPage('Settings')} onOpenChart={openMarketChart}/>}
+    {page==='Dashboard'&&<Dashboard trades={db.trades} date={marketDate} onWatchlistAction={openWatchlistAction} onManageHolidays={()=>setPage('Holidays')} onOpenSettings={()=>setPage('Settings')} onOpenChart={openMarketChart} onAddTrade={()=>{setEditing(null);setModal({type:'trade'});}} onOpenSheets={()=>setPage('Sheets')} onOpenHistory={()=>setPage('Trade History')} onOpenMarket={()=>setPage('Live Market')} onOpenCalendar={()=>{setMonth(marketDate.slice(0,7));setPage('Calendar');}}/>}
     {page==='Watchlists'&&<WatchlistDashboard pro={true} strategies={db.strategies||[]} trades={db.trades} onRecordTrade={executeWatchlistItem} onOpenLibrary={()=>setPage('Stock Library')} initialAction={watchlistAction} onActionHandled={()=>setWatchlistAction(null)}/>}
     {page==='Sheets'&&<SheetsPage initialEditId={openTradeEditRequest?.type==='sheet'?openTradeEditRequest.id:''} onInitialEditHandled={()=>setOpenTradeEditRequest(null)}/>}
     {page==='Options'&&<OptionsPage initialEditId={openTradeEditRequest?.type==='option'?openTradeEditRequest.id:''} onInitialEditHandled={()=>setOpenTradeEditRequest(null)}/>}
@@ -393,7 +394,7 @@ function AuthScreen({onAuthenticated}){
 }
 function Header({eyebrow,title,sub,action}){return <div className="page-head"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{sub}</p></div>{action}</div>}
 function Stat({label,value,sub,icon:Icon,tone='neutral',onClick}){const Tag=onClick?'button':'div';return <Tag className={`stat-card ${onClick?'interactive-stat':''}`} onClick={onClick} type={onClick?'button':undefined} aria-haspopup={onClick?'dialog':undefined}><div className="stat-top"><span>{label}</span><span className={'stat-icon '+tone}><Icon size={18}/></span></div><strong>{value}</strong><small>{sub}</small>{onClick&&<span className="stat-action-hint">View weekly & monthly results</span>}</Tag>}
-function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSettings,onOpenChart}){
+function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSettings,onOpenChart,onAddTrade,onOpenSheets,onOpenHistory,onOpenMarket,onOpenCalendar}){
  const [todayCounts,setTodayCounts]=useState({planned:0,pending:0});
  const [nextSession,setNextSession]=useState('');
  const [plannedStocks,setPlannedStocks]=useState([]);
@@ -442,10 +443,13 @@ function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSetting
   window.addEventListener('record:market-days-refresh',loadNextSession);
   return()=>{active=false;window.removeEventListener('record:market-days-refresh',loadNextSession);};
  },[date]);
- return <div className="record-dashboard">
-  <Header eyebrow="YOUR TRADING WORKSPACE" title="Dashboard" sub="A clear view of your performance and plans for the trading day." action={<MarketWallClock/>}/>
+ return <div className="record-dashboard dashboard-home">
+  <Header eyebrow="YOUR TRADING WORKSPACE" title="Dashboard" sub="A clear view of your performance, trades and plans for the trading day." action={<MarketWallClock/>}/>
+  <div className="dashboard-session-strip"><span className="dashboard-strip-date"><CalendarDays size={19}/><span><b>Today</b><small>{displayIndiaDate(date)}</small></span></span><span className="dashboard-strip-market"><i/>NSE market · 09:15–15:30 IST</span><span className="dashboard-strip-hint">Live prices update while this page is open</span></div>
   <DashboardMarketData onOpenSettings={onOpenSettings} onOpenChart={onOpenChart}/>
   <div className="stat-grid dashboard-stats"><Stat label="All-time net realized P&L" value={money(lifetime.net)} sub={historyError|| (historyLoading?'Loading complete account history…':`${lifetime.wins} wins · ${lifetime.losses} losses · trades, watchlists, Sheets & Options`)} icon={Wallet} tone={lifetime.net>=0?'green':'red'} onClick={()=>setShowPnlBreakdown(true)}/><Stat label="All-time win rate" value={lifetime.winRate.toFixed(1)+'%'} sub={historyError||`${lifetime.wins} wins · ${lifetime.losses} losses`} icon={Target} tone="blue"/><Stat label="Today realized P&L" value={money(todayPerformance.net)} sub={historyError|| (historyLoading?'Loading today’s results…':`${todayPerformance.totalTrades} completed · ${todayPerformance.noTrades} no trade`)} icon={CalendarDays} tone={todayPerformance.net>=0?'green':'red'} onClick={()=>setShowPnlBreakdown(true)}/></div>
+  <DashboardOverview rows={pnlRows} date={date} onOpenCalendar={onOpenCalendar}/>
+  <nav className="dashboard-quick-actions" aria-label="Quick actions"><button type="button" className="quick-trade" onClick={onAddTrade}><span><Plus size={19}/></span><b>Add trade</b></button><button type="button" className="quick-watch" onClick={()=>onWatchlistAction('tomorrow')}><span><ListPlus size={19}/></span><b>Add to watchlist</b></button><button type="button" className="quick-today" onClick={()=>onWatchlistAction('today')}><span><CalendarDays size={19}/></span><b>Today’s stocks</b></button><button type="button" className="quick-sheets" onClick={onOpenSheets}><span><FileSpreadsheet size={19}/></span><b>Open Sheets</b></button><button type="button" className="quick-history" onClick={onOpenHistory}><span><History size={19}/></span><b>View history</b></button><button type="button" className="quick-market" onClick={onOpenMarket}><span><ChartNoAxesCombined size={19}/></span><b>Market overview</b></button></nav>
    <section className="dashboard-focus-grid" aria-label="Trading day shortcuts">
    <article className="dashboard-action-card plan-card"><div className="dashboard-card-icon"><CalendarDays size={25}/></div><div className="dashboard-card-copy"><span className="eyebrow">PLAN AHEAD</span><h2>Add Stock for Next Trading Day</h2><p>Build your watchlist and get tomorrow’s ideas ready before the market opens.</p><span className="next-session-date"><CalendarDays size={14}/> Next session · {nextSession||displayIndiaDate(nextMarketDate(date))}</span></div><button className="btn primary dashboard-card-button" onClick={()=>onWatchlistAction('tomorrow')}>Add Stocks <ArrowUpRight size={18}/></button></article>
     <article className="dashboard-action-card today-card"><div className="dashboard-card-icon today-icon"><CandlestickChart size={25}/></div><div className="dashboard-card-copy"><span className="eyebrow">TODAY’S SESSION</span><h2>Today’s Stocks</h2><p>Keep track of the stocks planned for today and the results you’ve recorded.</p></div><div className="today-counts"><div><strong>{todayCounts.planned}</strong><span>Planned</span></div><div><strong>{todayPerformance.totalTrades + todayPerformance.noTrades}</strong><span>Completed</span></div><div><strong>{todayCounts.pending}</strong><span>Pending</span></div></div><button className="btn subtle dashboard-card-button" onClick={()=>onWatchlistAction('today')}>View Today’s Stocks <ArrowUpRight size={18}/></button></article>

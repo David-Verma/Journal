@@ -1,0 +1,60 @@
+import React, { useMemo, useState } from 'react';
+import { ArrowUpRight, ChartNoAxesCombined } from 'lucide-react';
+import { money } from '../utils/trading.js';
+import './dashboard-overview.css';
+
+const dayLabel = date => new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric' }).format(new Date(date + 'T12:00:00+05:30'));
+
+export function DashboardOverview({ rows, date, onOpenCalendar }) {
+  const [metric, setMetric] = useState('pnl');
+  const chart = useMemo(() => {
+    const grouped = new Map();
+    for (const row of rows) {
+      if (!row.date) continue;
+      const item = grouped.get(row.date) || { date: row.date, pnl: 0, wins: 0, losses: 0, trades: 0 };
+      if (Number.isFinite(row.pnl)) { item.pnl += row.pnl; if (row.outcome !== 'No Trade') item.trades += 1; }
+      if (row.outcome === 'Win') item.wins += 1;
+      if (row.outcome === 'Loss') item.losses += 1;
+      grouped.set(row.date, item);
+    }
+    let cumulative = 0;
+    return [...grouped.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-15).map(item => {
+      cumulative += item.pnl;
+      return { ...item, value: metric === 'pnl' ? cumulative : metric === 'win-rate' ? (item.wins + item.losses ? item.wins / (item.wins + item.losses) * 100 : 0) : item.trades };
+    });
+  }, [rows, metric]);
+
+  const width = 620, height = 210, left = 44, right = 12, top = 12, bottom = 26;
+  const values = chart.map(item => item.value);
+  const min = Math.min(0, ...values), max = Math.max(0, ...values), spread = max - min || 1;
+  const points = chart.map((item, index) => ({
+    ...item,
+    x: left + (chart.length < 2 ? .5 : index / (chart.length - 1)) * (width - left - right),
+    y: top + (max - item.value) / spread * (height - top - bottom)
+  }));
+  const path = points.map((point, index) => (index ? 'L ' : 'M ') + point.x + ' ' + point.y).join(' ');
+  const area = points.length ? path + ' L ' + points.at(-1).x + ' ' + (height - bottom) + ' L ' + points[0].x + ' ' + (height - bottom) + ' Z' : '';
+  const valueLabel = value => metric === 'pnl' ? money(value) : metric === 'win-rate' ? value.toFixed(0) + '%' : String(value);
+
+  const [year, month] = date.split('-').map(Number);
+  const firstOffset = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7;
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const monthLabel = new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, 1)));
+  const monthPrefix = date.slice(0, 7) + '-';
+  const calendarDays = new Map();
+  for (const row of rows) {
+    if (!row.date?.startsWith(monthPrefix) || !Number.isFinite(row.pnl)) continue;
+    const item = calendarDays.get(row.date) || { pnl: 0, count: 0 };
+    item.pnl += row.pnl;
+    item.count += 1;
+    calendarDays.set(row.date, item);
+  }
+
+  return <section className="dashboard-overview-grid" aria-label="Trading performance and calendar">
+    <article className="panel dashboard-performance-panel">
+      <header className="dashboard-widget-head"><div><span className="eyebrow">PERFORMANCE OVERVIEW</span><h2>{metric === 'pnl' ? 'Cumulative realized P&L' : metric === 'win-rate' ? 'Daily win rate' : 'Completed trades per day'}</h2></div><div className="dashboard-chart-tabs" role="tablist" aria-label="Performance chart metric">{[['pnl', 'P&L'], ['win-rate', 'Win rate'], ['trades', 'Trades']].map(([key, label]) => <button type="button" role="tab" aria-selected={metric === key} className={metric === key ? 'active' : ''} key={key} onClick={() => setMetric(key)}>{label}</button>)}</div></header>
+      {points.length ? <div className="dashboard-chart-wrap"><div className="dashboard-chart-legend"><span>{points.length} trading dates</span><b>{valueLabel(points.at(-1).value)}</b></div><svg className="dashboard-performance-chart" viewBox={'0 0 ' + width + ' ' + height} preserveAspectRatio="none" role="img" aria-label={'Performance trend for latest ' + points.length + ' trading dates'}><defs><linearGradient id="dashboard-performance-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="var(--green)" stopOpacity=".25"/><stop offset="100%" stopColor="var(--green)" stopOpacity="0"/></linearGradient></defs>{Array.from({ length: 5 }, (_, index) => { const y = top + index * (height - top - bottom) / 4; return <line key={index} x1={left} x2={width - right} y1={y} y2={y} className="dashboard-chart-gridline"/>; })}<path d={area} fill="url(#dashboard-performance-fill)"/><path d={path} className="dashboard-chart-path"/><circle cx={points.at(-1).x} cy={points.at(-1).y} r="4" className="dashboard-chart-point"/></svg><div className="dashboard-chart-dates"><span>{dayLabel(points[0].date)}</span><span>{dayLabel(points.at(-1).date)}</span></div></div> : <div className="dashboard-chart-empty"><ChartNoAxesCombined size={22}/><b>Performance chart will appear here</b><span>Recorded results build your daily overview.</span></div>}
+    </article>
+    <article className="panel dashboard-calendar-preview"><header className="dashboard-widget-head"><div><span className="eyebrow">TRADING CALENDAR</span><h2>{monthLabel}</h2></div><button type="button" className="dashboard-calendar-open" onClick={onOpenCalendar} aria-label="Open full trading calendar"><ArrowUpRight size={17}/></button></header><div className="dashboard-month-grid"><div className="dashboard-weekdays">{'Mon Tue Wed Thu Fri Sat Sun'.split(' ').map(day => <span key={day}>{day}</span>)}</div><div className="dashboard-days">{Array.from({ length: firstOffset }, (_, index) => <i key={'blank-' + index} aria-hidden="true"/>)}{Array.from({ length: daysInMonth }, (_, index) => { const day = index + 1; const key = monthPrefix + String(day).padStart(2, '0'); const stats = calendarDays.get(key); return <button type="button" key={key} className={(stats ? stats.pnl > 0 ? 'profit' : stats.pnl < 0 ? 'loss' : 'neutral' : '') + (key === date ? ' today' : '')} onClick={onOpenCalendar} aria-label={dayLabel(key) + (stats ? ', ' + money(stats.pnl) + ' realized P&L' : '')}>{day}{stats && <i/>}</button>; })}</div></div><div className="dashboard-calendar-legend"><span><i className="profit"/>Profit</span><span><i className="loss"/>Loss</span><b>{calendarDays.size} active dates</b></div></article>
+  </section>;
+}
