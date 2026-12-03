@@ -302,7 +302,7 @@ router.post('/watchlists/:watchlistId/items/bulk', async (req, res, next) => {
     if (!watchlist) return res.status(404).json({ error: 'Watchlist not found.' });
     ensureFutureEditable(watchlist);
     if (!Array.isArray(req.body.items) || req.body.items.length > 500) return res.status(400).json({ error: 'Provide up to 500 stock-library entries.' });
-    const normalized = req.body.items.map(item => stockFields(item, { creating: true }));
+    const normalized = req.body.items.map(item => stockFields({ symbol: item.symbol, stockName: item.stockName }, { creating: true }));
     const operations = normalized.map(fields => ({
       updateOne: {
         filter: { userId, watchlistId: watchlist._id, symbol: fields.symbol },

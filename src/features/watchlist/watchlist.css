@@ -645,7 +645,3 @@
 .stock-quick-add .btn{justify-self:start}
 @media(max-width:760px){.stock-quick-add .btn{width:100%;justify-self:stretch}.watchlist-stock-queue-chip small{display:none}}
 
-@media(min-width:761px){
-  .dashboard-home .dashboard-focus-grid{display:grid!important;grid-template-columns:minmax(0,1fr)!important;margin-top:18px}
-  .dashboard-home .dashboard-focus-grid .today-card{display:none!important}
-}

@@ -41,7 +41,7 @@ export default function StockQuickAdd({ onAdd, busy }) {
     if (result?.success) {
       setQueue([]);
       setSymbol('');
-      setMessage(`${result.addedCount} stock${result.addedCount === 1 ? '' : 's'} added with current FYERS futures lot size and margin.`);
+      setMessage(result.message || `${result.addedCount} stock${result.addedCount === 1 ? '' : 's'} added.`);
       inputRef.current?.focus();
     } else if (result?.message) setMessage(result.message);
   }
@@ -68,9 +68,9 @@ export default function StockQuickAdd({ onAdd, busy }) {
         </span>)}</div>
       </div>}
       {message && <p className="watchlist-quick-add-message" role="status">{message}</p>}
-      <p className="watchlist-quick-add-note">Select one or more stocks. Current FYERS futures margin and lot size are filled automatically.</p>
+      <p className="watchlist-quick-add-note">Select one or more stock names, then add them to this watchlist.</p>
       <button className="btn primary" type="submit" disabled={busy || (!symbol.trim() && !queue.length)}>
-        <Plus size={16}/>{busy ? 'Checking FYERS and adding…' : `Add ${queue.length > 1 ? `${queue.length} stocks` : 'stock'}`}
+        <Plus size={16}/>{busy ? 'Adding…' : `Add ${queue.length > 1 ? `${queue.length} stocks` : 'stock'}`}
       </button>
     </form>
   );
