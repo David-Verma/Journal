@@ -149,12 +149,22 @@ router.put('/sheets/:id', async (req, res, next) => {
     const fields = applyExitFill(entryFields(req.body), existing);
     fields.exitDate = fields.result === 'Pending' ? null : fields.exitFills?.at(-1)?.date
       || (existing.result === 'Pending' || !existing.exitDate ? todayInIndia() : existing.exitDate);
+    // Automatic TP/SL marks must never overwrite a terminal result with a
+    // stale quote request. Manual edits remain allowed through the UI.
+    const updateFilter = req.body?.automatic === true ? { ...filter, result: 'Pending' } : filter;
     const entry = await SheetEntry.findOneAndUpdate(
-      filter,
+      updateFilter,
       { $set: fields },
       { new: true, runValidators: true }
     );
-    if (!entry) return res.status(404).json({ error: 'Sheet entry not found.' });
+    if (!entry) {
+      if (req.body?.automatic === true) {
+        const latest = await SheetEntry.findOne(filter).lean();
+        if (!latest) return res.status(404).json({ error: 'Sheet entry not found.' });
+        return res.json({ entry: latest });
+      }
+      return res.status(404).json({ error: 'Sheet entry not found.' });
+    }
     res.json({ entry });
   } catch (error) {
     if (error instanceof Error && error.name !== 'ValidationError') return res.status(400).json({ error: error.message });

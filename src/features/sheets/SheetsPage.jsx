@@ -436,6 +436,7 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
           quantity: Number(entry.quantity),
           investmentAmount: entry.investmentAmount ?? null,
           result,
+          automatic,
           exitPrice: null,
           exitFill: null
         })
