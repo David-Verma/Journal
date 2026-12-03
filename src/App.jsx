@@ -290,7 +290,7 @@ function App(){
     {page==='Live Market'&&<LiveMarketPage onOpenChart={openMarketChart}/>}
     {page==='Stock Library'&&<StockLibraryPage pro={true}/>}
     </React.Suspense>
-    {page==='Open Trades'&&<OpenTradesPage date={marketDate}/>}
+    {page==='Open Trades'&&<OpenTradesPage date={marketDate} onNavigate={setPage}/>}
     {page==='Trade History'&&<HistoryPage allRows={db.trades} date={historyDate} setDate={setHistoryDate} query={query} setQuery={setQuery} setEditing={setEditing} setModal={setModal}/>}
     {page==='Calendar'&&<CalendarPage db={db} month={month} setMonth={setMonth} basic={false}/>}
     {page==='Holidays'&&<HolidayCalendarPage/>}
@@ -491,28 +491,27 @@ function OpenTradeRows({rows,showDate=false,setEditing,setModal,quotes={}}) {
  return <div className="table-wrap"><table className="journal-table"><thead><tr>{showDate&&<th>Trade date</th>}<th>Stock</th>{!showDate&&<th>Live price</th>}<th>Position</th><th>Entry</th><th>Quantity / lots</th><th>Stop loss</th><th>Target</th><th>Entry time</th><th>State</th><th>Action</th></tr></thead><tbody>{rows.map(trade=><tr key={trade.id}>{showDate&&<td>{tradeDate(trade)}</td>}<td><b>{trade.stockName||trade.symbol}</b><small className="trade-symbol">{trade.symbol}</small></td>{!showDate&&<td><LivePrice quote={quotes[String(trade.symbol||'').toUpperCase()]}/></td>}<td><span className={`position-chip ${directionLabel(trade).toLowerCase()}`}>{directionLabel(trade)}</span></td><td>{money(trade.entry)}</td><td>{trade.quantity||'—'}</td><td>{trade.sl ? money(trade.sl) : '—'}</td><td>{trade.target ? money(trade.target) : '—'}</td><td><span className="trade-time"><Clock3 size={13}/>{tradeTime(trade,'entryTime')}</span></td><td><span className="trade-state"><i/>Active · Pending exit</span></td><td><button className="mini-action success" onClick={()=>{setEditing(trade);setModal({type:'trade'});}}>Record exit</button></td></tr>)}</tbody></table></div>;
 }
 
-function OpenTradesPage({date}) {
- const [planned,setPlanned]=useState([]),[loading,setLoading]=useState(true),[loadError,setLoadError]=useState('');
- const [outcomeEntry,setOutcomeEntry]=useState(null),[outcomeSaving,setOutcomeSaving]=useState(false);
- useEffect(()=>{
-  let active=true;
-  const load=async(clearCurrent=false)=>{
-   setLoading(true);setLoadError('');if(clearCurrent)setPlanned([]);
-   try{
-    const {watchlists=[]}=await api('/watchlists');
-    const todayLists=watchlists.filter(list=>list.tradingDate===date);
-    const details=await Promise.all(todayLists.map(list=>api(`/watchlists/${list._id}`)));
-    const items=details.flatMap(result=>(result.items||[]).map(item=>({...item,watchlistId:result.watchlist._id,watchlistName:result.watchlist.name,tradingType:result.watchlist.tradingType})));
-    if(active)setPlanned(items);
-   }catch(error){if(active)setLoadError(error.message||'Could not load today’s planned stocks.');}
-   finally{if(active)setLoading(false);}
-  };
-  load(true);
-  return()=>{active=false;};
- },[date]);
- const pending=planned.filter(item=>!['Win','Loss','No Trade'].includes(item.outcome));
- const executed=planned.filter(item=>['Win','Loss','No Trade'].includes(item.outcome));
- const liveQuotes=useLiveQuotes(pending.map(item=>item.symbol));
+function OpenTradesPage({date,onNavigate}) {
+ const [planned,setPlanned]=useState([]),[options,setOptions]=useState([]),[sheets,setSheets]=useState([]),[loading,setLoading]=useState(true),[loadError,setLoadError]=useState('');
+ const [outcomeEntry,setOutcomeEntry]=useState(null),[outcomeSaving,setOutcomeSaving]=useState(false),[source,setSource]=useState('all'),[selectedDate,setSelectedDate]=useState('');
+ const load=async()=>{
+   setLoading(true);setLoadError('');
+   const [stocksResult,optionsResult,sheetsResult]=await Promise.allSettled([api('/watchlist-backup'),api('/options'),api('/sheets')]);
+   const errors=[];
+   if(stocksResult.status==='fulfilled')setPlanned((stocksResult.value.watchlists||[]).flatMap(list=>(list.items||[]).map(item=>({...item,date:list.tradingDate,watchlistId:list._id,watchlistName:list.name,tradingType:list.tradingType}))));else errors.push('stocks');
+   if(optionsResult.status==='fulfilled')setOptions(optionsResult.value.entries||[]);else errors.push('options');
+   if(sheetsResult.status==='fulfilled')setSheets(sheetsResult.value.entries||[]);else errors.push('sheets');
+   if(errors.length)setLoadError(`Could not load ${errors.join(', ')} open trades.`);
+   setLoading(false);
+ };
+ useEffect(()=>{load();},[]);
+ const pendingStocks=planned.filter(item=>item.date<=date&&!['Win','Loss','No Trade'].includes(item.outcome));
+ const pendingOptions=options.filter(item=>(item.result||'Pending')==='Pending');
+ const pendingSheets=sheets.filter(item=>(item.result||'Pending')==='Pending');
+ const sourceRows=source==='stocks'?pendingStocks.map(item=>({type:'stock',item,date:item.date})):source==='options'?pendingOptions.map(item=>({type:'option',item,date:item.date})):source==='sheets'?pendingSheets.map(item=>({type:'sheet',item,date:item.date})): [...pendingStocks.map(item=>({type:'stock',item,date:item.date})),...pendingOptions.map(item=>({type:'option',item,date:item.date})),...pendingSheets.map(item=>({type:'sheet',item,date:item.date}))];
+ const dateGroups=Object.values(sourceRows.reduce((groups,row)=>{if(!row.date)return groups;groups[row.date]??={date:row.date,stocks:0,options:0,sheets:0,total:0};groups[row.date][`${row.type}s`]+=1;groups[row.date].total+=1;return groups;},{})).sort((a,b)=>b.date.localeCompare(a.date));
+ const selectedRows=sourceRows.filter(row=>row.date===selectedDate);
+ const liveQuotes=useLiveQuotes(pendingStocks.filter(item=>!selectedDate||item.date===selectedDate).map(item=>item.symbol));
  const executedResult=item=>{const realized=calculateRecordedStockPnl(item),duration=openDurationLabel(item.actualEntryTime,item.actualExitTime);return <span className={`result-badge ${(item.outcome||'Pending').toLowerCase().replaceAll(' ','-')}`}><span>{item.outcome}</span>{realized!==null&&item.outcome!=='No Trade'&&<b className="result-realized-amount">{realized>0?'+':'−'}{money(Math.abs(realized))}</b>}{duration&&<small className="result-time-open">· {duration}</small>}</span>;};
  function selectOutcome(item,outcome){
   const currentOutcome=item.outcome==='Traded'?'Pending':item.outcome||'Pending';
@@ -546,12 +545,21 @@ function OpenTradesPage({date}) {
   }catch(error){setLoadError(error.message||'Could not save this result.');}
   finally{setOutcomeSaving(false);}
  }
-  const stockRows=items=><div className="open-stock-list">{items.map(item=>{const outcome=item.outcome==='Traded'?'Pending':item.outcome||'Pending';return <div className="open-stock-item-wrap" key={item._id}><article className="open-stock-row pending"><div className="open-stock-symbol"><b>{item.stockName||item.symbol}</b><small>{item.symbol} · {item.tradingType||'Planned'}</small>{outcome==='Pending'&&<LivePrice compact quote={liveQuotes[String(item.symbol||'').toUpperCase()]}/>}</div><div className="open-stock-result-actions">{['Pending','Win','Loss','No Trade'].map(value=><button key={value} type="button" disabled={outcomeSaving} className={`result-btn ${value.toLowerCase().replaceAll(' ','-')} ${outcome===value?'selected':''}`} onClick={()=>selectOutcome(item,value)}>{value}</button>)}{outcome==='Pending'?<button type="button" className="btn subtle" disabled={outcomeSaving} onClick={()=>selectOutcome(item,'Pending')}>Edit trade / partial exit</button>:['Win','Loss'].includes(outcome)&&<button type="button" className="btn subtle" disabled={outcomeSaving} onClick={()=>selectOutcome(item,outcome)}>Edit result details</button>}</div></article>{outcomeEntry?.item._id===item._id&&<OutcomeEntryForm entry={outcomeEntry} saving={outcomeSaving} onChange={updateOutcomeEntry} onCancel={()=>setOutcomeEntry(null)} onSubmit={submitOutcomeEntry}/>}</div>})}</div>;
-  const allDone=planned.length>0&&pending.length===0;
-  return <div className="trade-page">
-   <Header eyebrow={`TODAY’S WATCHLIST · ${date}`} title="Today’s Stocks" sub="Review and update only the stocks from today’s Watchlist. Results remain editable today and lock the next day."/>
+  const stockRows=items=><div className="open-stock-list">{items.map(item=>{const outcome=item.outcome==='Traded'?'Pending':item.outcome||'Pending';return <div className="open-stock-item-wrap" key={item._id}><article className="open-stock-row pending"><div className="open-stock-symbol"><b>{item.stockName||item.symbol}</b><small>{item.symbol} · {item.tradingType||'Planned'} · {displayIndiaDate(item.date)}</small>{outcome==='Pending'&&<LivePrice compact quote={liveQuotes[String(item.symbol||'').toUpperCase()]}/>}</div><div className="open-stock-result-actions">{['Pending','Win','Loss','No Trade'].map(value=><button key={value} type="button" disabled={outcomeSaving} className={`result-btn ${value.toLowerCase().replaceAll(' ','-')} ${outcome===value?'selected':''}`} onClick={()=>selectOutcome(item,value)}>{value}</button>)}<button type="button" className="btn subtle" disabled={outcomeSaving} onClick={()=>selectOutcome(item,'Pending')}>Edit trade / partial exit</button></div></article>{outcomeEntry?.item._id===item._id&&<OutcomeEntryForm entry={outcomeEntry} saving={outcomeSaving} onChange={updateOutcomeEntry} onCancel={()=>setOutcomeEntry(null)} onSubmit={submitOutcomeEntry}/>}</div>})}</div>;
+  const labels={all:'All open trades',stocks:'Stocks',options:'Options',sheets:'Sheets'};
+  return <div className="trade-page open-trades-page">
+   <Header eyebrow={`OPEN POSITIONS · ${date}`} title="Open Trades" sub="Choose Stocks, Options, or Sheets, then open a date to review its pending positions." action={<button className="btn subtle" type="button" onClick={load} disabled={loading}><RefreshCw size={15} className={loading?'spin':''}/> Refresh</button>}/>
    {loadError&&<div className="watchlist-error" role="alert">{loadError}</div>}
-   <section className="panel open-stock-panel"><div className="panel-head"><div><h3>{allDone?'Watchlist complete':'Today’s Watchlist stocks'}</h3><p>{planned.length} stocks · {pending.length} pending · {executed.length} final results{allDone?' · all results recorded':''}</p></div><span className={`pill${allDone?' completed':''}`}>{allDone?'Complete':`${pending.length} pending`}</span></div>{loading&&!planned.length?<p className="muted">Loading today’s stocks…</p>:planned.length?stockRows(planned):<Empty icon={CandlestickChart} title="No stocks planned for today" text="Add stocks from the Watchlists tab; they will appear here for today’s session."/>}</section>
+   <section className="open-trades-types" aria-label="Choose open trade type">{[['all','All',pendingStocks.length+pendingOptions.length+pendingSheets.length],['stocks','Stocks',pendingStocks.length],['options','Options',pendingOptions.length],['sheets','Sheets',pendingSheets.length]].map(([key,label,count])=><button key={key} type="button" className={`open-trades-type-card ${source===key?'selected':''}`} aria-pressed={source===key} onClick={()=>{setSource(key);setSelectedDate('');}}><span>{label}</span><b>{count}</b><small>pending {label==='All'?'positions':label.toLowerCase()}</small></button>)}</section>
+   <section className="panel open-trades-dates"><div className="panel-head"><div><h2>{source==='all'?'Open positions by date':`${labels[source]} · dates`}</h2><p>Select a date card to open its pending positions.</p></div><span className="pill">{dateGroups.length} {dateGroups.length===1?'date':'dates'}</span></div>
+    {loading?<p className="muted">Loading open positions…</p>:dateGroups.length?<div className="open-trades-date-grid">{dateGroups.map(group=><button key={group.date} type="button" className={`open-trades-date-card ${selectedDate===group.date?'selected':''}`} aria-pressed={selectedDate===group.date} onClick={()=>setSelectedDate(current=>current===group.date?'':group.date)}><span>{displayIndiaDate(group.date)}</span><b>{group.total} {group.total===1?'open trade':'open trades'}</b><small>{source==='all'?`${group.stocks} stocks · ${group.options} options · ${group.sheets} sheets`:labels[source]}</small><ChevronRight size={17}/></button>)}</div>:<Empty icon={CandlestickChart} title={`No pending ${source==='all'?'trades':labels[source].toLowerCase()}`} text="Pending positions will appear here grouped by trading date."/>}
+   </section>
+   {selectedDate&&<section className="panel open-trades-date-detail"><div className="panel-head"><div><span className="eyebrow">{displayIndiaDate(selectedDate)}</span><h2>{labels[source]} · Open positions</h2><p>{selectedRows.length} pending {selectedRows.length===1?'position':'positions'}</p></div><button className="icon-btn" type="button" aria-label="Close selected date" onClick={()=>setSelectedDate('')}><X size={17}/></button></div>
+    {source!=='options'&&selectedRows.some(row=>row.type==='stock')&&<section className="open-trades-source-section"><h3>Stocks <span>{selectedRows.filter(row=>row.type==='stock').length}</span></h3>{stockRows(selectedRows.filter(row=>row.type==='stock').map(row=>row.item))}</section>}
+    {source!=='stocks'&&selectedRows.some(row=>row.type==='option')&&<section className="open-trades-source-section"><h3>Options <span>{selectedRows.filter(row=>row.type==='option').length}</span></h3><div className="open-trades-position-grid">{selectedRows.filter(row=>row.type==='option').map(({item})=><article className="open-trades-position-card" key={item._id}><div><b>{item.stockName||item.symbol} · {item.strike} {item.optionType}</b><small>{item.contractSymbol} · {item.action} · Expiry {item.expiry||'—'}</small></div><div><small>Entry premium · quantity</small><b>{money(item.entry)} · {item.quantity||item.lots} qty</b></div><div><small>Trading date · entry time</small><b>{displayIndiaDate(item.date)} · {item.entryTime||'—'} IST</b></div><button type="button" className="btn subtle" onClick={()=>onNavigate('Options')}>Open Options to edit</button></article>)}</div></section>}
+    {source!=='sheets'&&selectedRows.some(row=>row.type==='sheet')&&<section className="open-trades-source-section"><h3>Sheets <span>{selectedRows.filter(row=>row.type==='sheet').length}</span></h3><div className="open-trades-position-grid">{selectedRows.filter(row=>row.type==='sheet').map(({item})=><article className="open-trades-position-card" key={item._id}><div><b>{item.symbol}</b><small>Futures · {item.dayContractSymbol||'Contract unavailable'}</small></div><div><small>Entry · quantity</small><b>{money(item.entry)} · {Number(item.quantity).toLocaleString('en-IN')}</b></div><div><small>Stop loss · target</small><b>{money(item.sl)} · {money(item.tp)}</b></div><div><small>Investment · {displayIndiaDate(item.date)}</small><b>{money(item.investmentAmount||(Number(item.entry)*Number(item.quantity)))}</b></div><button type="button" className="btn subtle" onClick={()=>onNavigate('Sheets')}>Open Sheets to edit</button></article>)}</div></section>}
+    {!selectedRows.length&&<Empty icon={CandlestickChart} title="No open positions for this date" text="Choose another date card to review pending positions."/>}
+   </section>}
   </div>;
 }
 
