@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FileSpreadsheet, Plus, Pencil, Trash2, X, RefreshCw, Share2, Download, TrendingUp } from 'lucide-react';
+import { FileSpreadsheet, Plus, Pencil, Trash2, X, RefreshCw, Share2, Download, TrendingUp, ChevronDown, ChevronUp } from 'lucide-react';
 import { api } from '../../services/api.js';
 import { indiaDate } from '../../utils/trading.js';
 import { calculateSheetRealizedPnl } from '../../utils/calendarPerformance.js';
 import StockAutocomplete from '../../components/StockAutocomplete.jsx';
 import InvestmentQuantityInput from '../../components/InvestmentQuantityInput.jsx';
 import { wholeSharesForBudget } from '../../utils/investment.js';
-import LivePrice from '../../components/LivePrice.jsx';
 import useLiveQuotes from '../../hooks/useLiveQuotes.js';
 import { fetchFyersQuote } from '../../services/fyers.js';
 import './sheets.css';
@@ -64,6 +63,7 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
   const [futuresLoading, setFuturesLoading] = useState(false);
   const [selectedSheetDate, setSelectedSheetDate] = useState('');
   const [sheetStatusFilter, setSheetStatusFilter] = useState('All');
+  const [expandedSheetIds, setExpandedSheetIds] = useState(() => new Set());
   const [showPerformanceDetails, setShowPerformanceDetails] = useState(false);
   const [pnlDetailsType, setPnlDetailsType] = useState('');
   const [handledEditRequestId, setHandledEditRequestId] = useState('');
@@ -567,14 +567,32 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
         : visibleEntries.length ? <div className="sheets-entry-list">{visibleEntries.map(entry => {
           const quote = liveQuotes[String(entry.symbol || '').toUpperCase()];
           const unrealizedPnl = sheetUnrealizedPnl(entry, quote);
-          return <article className="panel sheets-entry-card" key={entry._id}>
-          <div className="sheets-stock-identity"><span className="sheets-symbol-mark">{entry.symbol.slice(0, 1)}</span><div><h3>{entry.symbol}</h3><small>{displayDate(entry.date)}</small>{entry.result !== 'Pending' && (entry.exitDate || entry.updatedAt) && <small>Exited {displayDate(entry.exitDate || dateInIndia(entry.updatedAt))}</small>}{entry.result === 'Pending' && <LivePrice compact quote={liveQuotes[String(entry.symbol||'').toUpperCase()]}/>}</div></div>
+          const isExpanded = expandedSheetIds.has(String(entry._id));
+          const exitedQuantity = (entry.exitFills || []).reduce((sum, fill) => sum + Number(fill.quantity || 0), 0);
+          const remainingQuantity = entry.remainingQuantity ?? Math.max(0, Number(entry.quantity || 0) - exitedQuantity);
+          const quoteChange = Number(quote?.change || 0);
+          return <article className={`panel sheets-entry-card${isExpanded ? ' is-expanded' : ''}`} key={entry._id}>
+          <div className="sheets-stock-identity"><span className="sheets-symbol-mark">{entry.symbol.slice(0, 1)}</span><div className="sheets-identity-copy"><h3>{entry.symbol}</h3><small>{displayDate(entry.date)}{entry.dayInstrument === 'Futures' ? ' · Futures' : ''}</small>{entry.result !== 'Pending' && (entry.exitDate || entry.updatedAt) && <small>Exited {displayDate(entry.exitDate || dateInIndia(entry.updatedAt))}</small>}{entry.result === 'Pending' && <div className={`sheets-live-quote${quoteChange > 0 ? ' up' : quoteChange < 0 ? ' down' : ''}`} aria-live="polite"><span className="sheets-live-dot"/><span><small>LTP · {quote?.instrumentType === 'Futures' ? 'FUTURES' : 'LIVE'}</small><b>{Number.isFinite(Number(quote?.price)) ? money(quote.price) : 'Waiting for quote'}</b></span></div>}</div></div>
           <div className="sheets-price"><small>ENTRY</small><b>{entry.entry ? money(entry.entry) : '—'}</b></div>
           <div className="sheets-price"><small>TP</small><b>{Number(entry.tp).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>
           <div className="sheets-price"><small>SL</small><b>{Number(entry.sl).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>
           <div className="sheets-price"><small>QTY · SHARES</small><b>{entry.quantity || '—'}</b>{entry.investmentAmount && <small>BUDGET {money(entry.investmentAmount)}</small>}</div>
           <div className="sheets-result-block"><select className={`sheets-result sheets-result-select ${entry.result.toLowerCase().replaceAll(' ', '-')}`} aria-label={`Result for ${entry.symbol}`} value={entry.result} disabled={updatingId === entry._id} onChange={event => { const nextResult = event.target.value; event.target.value = entry.result; updateResult(entry, nextResult); }}><option>Pending</option><option>TP Hit</option><option>SL Hit</option><option>Exit</option>{['Win','Loss','No Trade'].includes(entry.result) && <option>{entry.result}</option>}</select>{Array.isArray(entry.exitFills) && entry.exitFills.length > 0 && <small className="sheets-exit-price">Avg exit {money(entry.averageExitPrice)} · {entry.remainingQuantity > 0 ? `${entry.remainingQuantity} shares still open` : 'fully exited'}</small>}{entry.result === 'Exit' && !(entry.averageExitPrice > 0) && entry.exitPrice > 0 && <small className="sheets-exit-price">Exited at {money(entry.exitPrice)}</small>}{sheetPnl(entry) !== null && <b className={`sheets-realized ${sheetPnl(entry) > 0 ? 'profit' : sheetPnl(entry) < 0 ? 'loss' : 'flat'}`}>Realized {money(sheetPnl(entry))}</b>}{entry.result === 'Pending' && <div className="sheets-unrealized" aria-live="polite"><small>Unrealized P&amp;L · {entry.remainingQuantity !== null && entry.remainingQuantity !== undefined && Number.isFinite(Number(entry.remainingQuantity)) ? `${entry.remainingQuantity} shares` : 'open position'}</small><b className={unrealizedPnl === null ? '' : unrealizedPnl > 0 ? 'profit' : unrealizedPnl < 0 ? 'loss' : 'flat'}>{unrealizedPnl === null ? 'Waiting for live price' : money(unrealizedPnl)}</b></div>}</div>
-          <div className="sheets-entry-actions"><button className="icon-btn" type="button" onClick={() => editEntry(entry)} aria-label={`Edit ${entry.symbol}`}><Pencil size={15}/></button><button className="icon-btn sheets-delete" type="button" onClick={() => deleteEntry(entry)} aria-label={`Delete ${entry.symbol}`}><Trash2 size={15}/></button></div>
+          <div className="sheets-entry-actions"><button className="icon-btn sheets-expand-toggle" type="button" aria-expanded={isExpanded} aria-controls={`sheet-details-${entry._id}`} onClick={() => setExpandedSheetIds(current => { const next = new Set(current); if (next.has(String(entry._id))) next.delete(String(entry._id)); else next.add(String(entry._id)); return next; })} aria-label={`${isExpanded ? 'Hide' : 'Show'} full details for ${entry.symbol}`}>{isExpanded ? <ChevronUp size={16}/> : <ChevronDown size={16}/>}</button><button className="icon-btn" type="button" onClick={() => editEntry(entry)} aria-label={`Edit ${entry.symbol}`}><Pencil size={15}/></button><button className="icon-btn sheets-delete" type="button" onClick={() => deleteEntry(entry)} aria-label={`Delete ${entry.symbol}`}><Trash2 size={15}/></button></div>
+          {isExpanded && <section className="sheets-expanded-details" id={`sheet-details-${entry._id}`} aria-label={`${entry.symbol} full trade details`}>
+            <div className="sheets-expanded-heading"><div><span className="eyebrow">TRADE DETAILS</span><h4>{entry.symbol} · {displayDate(entry.date)}</h4></div><span className={`sheets-detail-status ${entry.result.toLowerCase().replaceAll(' ', '-')}`}>{entry.result}</span></div>
+            <div className="sheets-expanded-grid">
+              <div><small>Live futures price</small><b className={quoteChange > 0 ? 'profit' : quoteChange < 0 ? 'loss' : ''}>{entry.result === 'Pending' && Number.isFinite(Number(quote?.price)) ? money(quote.price) : entry.result === 'Pending' ? 'Unavailable' : 'Closed'}</b><span>{quote?.instrumentType === 'Futures' ? 'FYERS · futures contract' : quote ? 'FYERS quote' : 'Updates while this page is open'}</span></div>
+              <div><small>Contract</small><b>{entry.dayContractSymbol || 'Not recorded'}</b><span>{entry.dayInstrument || 'Instrument not recorded'}</span></div>
+              <div><small>Entry · Target · Stop</small><b>{money(entry.entry)} · {money(entry.tp)} · {money(entry.sl)}</b><span>Trade levels per share</span></div>
+              <div><small>Quantity remaining</small><b>{Number(remainingQuantity).toLocaleString('en-IN')} / {Number(entry.quantity || 0).toLocaleString('en-IN')} shares</b><span>{entry.investmentAmount ? `Investment budget ${money(entry.investmentAmount)}` : `Position value ${money(Number(entry.entry || 0) * Number(entry.quantity || 0))}`}</span></div>
+              <div><small>Day high · low · close</small><b>{entry.dayHigh ? money(entry.dayHigh) : '—'} · {entry.dayLow ? money(entry.dayLow) : '—'}</b><span>Close {entry.dayClose ? money(entry.dayClose) : 'Not recorded'}</span></div>
+              <div><small>Realized P&amp;L</small><b className={(sheetPnl(entry) || 0) > 0 ? 'profit' : (sheetPnl(entry) || 0) < 0 ? 'loss' : ''}>{sheetPnl(entry) === null ? 'Not realized' : money(sheetPnl(entry))}</b><span>{entry.exitDate ? `Last exit ${displayDate(entry.exitDate)}` : 'Final result not recorded'}</span></div>
+              <div><small>Unrealized P&amp;L</small><b className={unrealizedPnl === null ? '' : unrealizedPnl > 0 ? 'profit' : unrealizedPnl < 0 ? 'loss' : ''}>{unrealizedPnl === null ? 'Unavailable' : money(unrealizedPnl)}</b><span>{entry.result === 'Pending' ? `Based on LTP × ${remainingQuantity} remaining shares` : 'No open quantity'}</span></div>
+            </div>
+            {entry.exitFills?.length > 0 && <div className="sheets-exit-fills"><h5>Exit fills <span>{entry.exitFills.length} recorded</span></h5><div className="sheets-exit-fill-list">{entry.exitFills.map((fill, index) => <div key={`${entry._id}-fill-${index}`}><b>Exit {index + 1}</b><span>{displayDate(fill.date || entry.exitDate || entry.date)}</span><span>{Number(fill.quantity).toLocaleString('en-IN')} shares</span><strong>{money(fill.price)}</strong><em>{money((Number(fill.price) - Number(entry.entry || 0)) * Number(fill.quantity || 0))}</em></div>)}</div></div>}
+            {entry.result === 'Pending' && !quote && <p className="sheets-quote-note">Live quote hasn’t arrived yet. It refreshes automatically while this page is open.</p>}
+          </section>}
         </article>})}</div>
         : <div className="panel sheets-empty"><span className="sheets-empty-icon"><FileSpreadsheet size={22}/></span><b>{periodEntries.length ? `No ${sheetStatusFilter.toLowerCase()} stocks for ${selectedSheetDate ? displayDate(selectedSheetDate) : 'these dates'}` : 'No stocks in Sheets yet'}</b><p>{periodEntries.length ? 'Choose another status or select a different date card.' : 'Add your first stock above. Your saved plans will appear here.'}</p></div>}
     </section>
