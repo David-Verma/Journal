@@ -62,6 +62,9 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
   const [form, setForm] = useState({ name: '', tradingDate: localDate(), tradingType: 'Intraday', description: '' });
   const [marketDays, setMarketDays] = useState([]);
   const [holidaySaving, setHolidaySaving] = useState(false);
+  const [downloadFrom, setDownloadFrom] = useState('');
+  const [downloadTo, setDownloadTo] = useState('');
+  const [downloadBusy, setDownloadBusy] = useState(false);
 
   useEffect(() => () => { if (photoDraft?.url) URL.revokeObjectURL(photoDraft.url); }, [photoDraft?.url]);
 
@@ -137,7 +140,8 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
   }, [watchlists, liveDate]);
 
   useEffect(() => {
-    const refresh = () => {
+    const refresh = event => {
+      if (event.detail?.source === 'WatchlistDashboard') return;
       loadWatchlists();
       if (workspace?._id) loadWorkspace(workspace._id);
     };
@@ -363,7 +367,23 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
       });
       setTodayItems(current => current.map(row => row._id === item._id ? { ...row, ...result.item } : row));
       if (workspace?._id === item.watchlistId) setItems(current => current.map(row => row._id === item._id ? { ...row, ...result.item } : row));
-      window.dispatchEvent(new Event('record:watchlists-refresh'));
+      setWatchlists(current => current.map(list => {
+        if (String(list._id) !== String(item.watchlistId)) return list;
+        const summary = { wins: 0, losses: 0, noTrades: 0, pending: 0, ...(list.resultSummary || {}) };
+        const countKey = value => ({ Win: 'wins', Loss: 'losses', 'No Trade': 'noTrades' }[outcomeLabel(value)] || 'pending');
+        const oldKey = countKey(item.outcome);
+        const newKey = countKey(result.item.outcome);
+        if (oldKey !== newKey) {
+          summary[oldKey] = Math.max(0, (summary[oldKey] || 0) - 1);
+          summary[newKey] = (summary[newKey] || 0) + 1;
+        }
+        const oldPnl = calculateRecordedStockPnl(item);
+        const newPnl = calculateRecordedStockPnl(result.item);
+        if (oldPnl !== null || newPnl !== null) summary.netPnl = (Number(summary.netPnl) || 0) - (oldPnl || 0) + (newPnl || 0);
+        const completed = summary.pending === 0 && (summary.wins + summary.losses + summary.noTrades) > 0;
+        return { ...list, status: completed ? 'Completed' : list.status === 'Completed' ? 'Active' : list.status, resultSummary: summary };
+      }));
+      window.dispatchEvent(new CustomEvent('record:watchlists-refresh', { detail: { source: 'WatchlistDashboard' } }));
       return true;
     } catch (saveError) {
       setError(errorText(saveError));
@@ -428,13 +448,20 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
     if (saved) setOutcomeEntry(null);
   }
 
-  async function exportDailyResults() {
+  async function exportDailyResults(range = {}) {
+    if (range.from && range.to && range.from > range.to) {
+      setError('The start date must be on or before the end date.');
+      return;
+    }
     setError('');
+    setDownloadBusy(true);
     try {
       const result = await api('/watchlist-backup');
-      const rows = (result.watchlists || []).flatMap(list => (list.items || []).map(item => ({
+      const lists = (result.watchlists || []).filter(list => (!range.from || list.tradingDate >= range.from) && (!range.to || list.tradingDate <= range.to));
+      const rows = lists.flatMap(list => (list.items || []).map(item => ({
         symbol: item.symbol, stockName: item.stockName || '', date: list.tradingDate,
         day: list.day || dayForDate(list.tradingDate), tradingType: list.tradingType,
+        entry: item.entry ?? '', target: item.target ?? '', stopLoss: item.stopLoss ?? '', plannedQuantity: item.quantity ?? '', investmentAmount: item.investmentAmount ?? '',
         outcome: item.outcome || 'Pending',
         direction: item.actualDirection || '',
         actualEntry: item.actualEntry ?? '',
@@ -444,18 +471,22 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
         netPnl: calculateRecordedStockPnl(item) ?? '',
         summary: `${outcomeLabel(item.outcome)} — ${list.tradingType} — ${list.name}`
       })));
-      const header = ['Symbol', 'Stock Name', 'Date', 'Day', 'Trading Type', 'Result', 'Direction', 'Actual Entry', 'Actual Exit', 'Quantity / Lot Size', 'Charges', 'Net P&L', 'Summary'];
-      const csv = [header, ...rows.map(row => [row.symbol, row.stockName, row.date, row.day, row.tradingType, row.outcome, row.direction, row.actualEntry, row.actualExit, row.actualQuantity, row.actualCharges, row.netPnl, row.summary])]
+      const header = ['Symbol', 'Stock Name', 'Date', 'Day', 'Trading Type', 'Planned Entry', 'Target', 'Stop Loss', 'Planned Quantity', 'Investment Amount', 'Result', 'Direction', 'Actual Entry', 'Actual Exit', 'Actual Quantity', 'Charges', 'Net P&L', 'Summary'];
+      const csv = [header, ...rows.map(row => [row.symbol, row.stockName, row.date, row.day, row.tradingType, row.entry, row.target, row.stopLoss, row.plannedQuantity, row.investmentAmount, row.outcome, row.direction, row.actualEntry, row.actualExit, row.actualQuantity, row.actualCharges, row.netPnl, row.summary])]
         .map(row => row.map(csvCell).join(',')).join('\r\n');
       const blob = new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = `RECORD-stock-results-${liveDate}.csv`;
+      anchor.download = range.from || range.to
+        ? `RECORD-watchlist-${range.from || 'start'}-to-${range.to || 'latest'}.csv`
+        : `RECORD-watchlist-all-data-${liveDate}.csv`;
       anchor.click();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (exportError) {
       setError(errorText(exportError));
+    } finally {
+      setDownloadBusy(false);
     }
   }
 
@@ -733,6 +764,11 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
       {loading ? <section className="panel watchlist-loading"><RefreshCw className="spin" size={20}/> Loading your watchlists…</section>
         : filteredWatchlists.length ? <div className="watchlist-workspace-grid">{filteredWatchlists.map(list => <WatchlistCard key={list._id} watchlist={list} pro={pro} onOpen={value => loadWorkspace(value._id)} onStatus={updateWatchlist} onDelete={deleteWatchlist}/>)}</div>
           : <section className="panel watchlist-empty"><div className="watchlist-empty-icon"><CalendarDays size={21}/></div><h3>{watchlists.length ? 'No matching watchlists' : 'Create your first watchlist'}</h3><p>{watchlists.length ? 'Adjust your filters or clear them to see your full history.' : 'Choose a name, trading date, and type. Then open it to quickly add stocks.'}</p>{!watchlists.length && <button className="btn primary" type="button" onClick={() => setShowCreate(true)}><Plus size={16}/> Create Watchlist</button>}</section>}
+      <section className="panel watchlist-download-panel">
+        <div className="watchlist-download-copy"><span className="watchlist-download-icon"><Download size={19}/></span><div><h2>Download Data</h2><p>Export your Watchlist stocks, outcomes, trade details, and P&amp;L as a CSV file.</p></div></div>
+        <button className="btn primary" type="button" disabled={downloadBusy} onClick={() => exportDailyResults()}><Download size={16}/>{downloadBusy ? 'Preparing…' : 'Download all data'}</button>
+        <div className="watchlist-download-custom"><b>Custom date range</b><label>From<input type="date" value={downloadFrom} onChange={event => setDownloadFrom(event.target.value)}/></label><label>To<input type="date" value={downloadTo} onChange={event => setDownloadTo(event.target.value)}/></label><button className="btn subtle" type="button" disabled={downloadBusy || (!downloadFrom && !downloadTo)} onClick={() => exportDailyResults({ from: downloadFrom, to: downloadTo })}><Download size={15}/> Download selected dates</button></div>
+      </section>
     </div>
   );
 }

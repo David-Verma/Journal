@@ -644,4 +644,14 @@
 .watchlist-quick-add-message{color:var(--positive,#1ecb91)}
 .stock-quick-add .btn{justify-self:start}
 @media(max-width:760px){.stock-quick-add .btn{width:100%;justify-self:stretch}.watchlist-stock-queue-chip small{display:none}}
+.watchlist-download-panel{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;padding:20px}
+.watchlist-download-copy{display:flex;align-items:center;gap:12px;min-width:0}
+.watchlist-download-copy h2{margin:0 0 4px;font:700 17px Manrope,Inter,sans-serif}
+.watchlist-download-copy p{margin:0;color:var(--muted);font-size:12px;line-height:1.5}
+.watchlist-download-icon{display:grid;place-items:center;flex:none;width:42px;height:42px;border:1px solid color-mix(in srgb,var(--blue) 32%,var(--border));border-radius:12px;background:color-mix(in srgb,var(--blue) 12%,var(--panel));color:var(--blue-light)}
+.watchlist-download-custom{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding-top:14px;border-top:1px solid var(--border-subtle)}
+.watchlist-download-custom>b{margin-right:auto;font-size:12px}
+.watchlist-download-custom label{display:grid;gap:5px;color:var(--muted);font-size:10px}
+.watchlist-download-custom input{min-height:37px;border:1px solid var(--border);border-radius:8px;padding:6px 9px;background:var(--panel2);color:var(--text)}
+@media(max-width:700px){.watchlist-download-panel{grid-template-columns:1fr;padding:15px}.watchlist-download-panel>.btn{width:100%}.watchlist-download-custom{display:grid;grid-template-columns:1fr 1fr;align-items:end}.watchlist-download-custom>b{grid-column:1/-1}.watchlist-download-custom .btn{grid-column:1/-1;width:100%}}
 
