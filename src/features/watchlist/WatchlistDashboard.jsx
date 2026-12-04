@@ -17,7 +17,7 @@ import './watchlist.css';
 const emptyFilters = { search: '', date: '', from: '', to: '', sort: 'date-desc' };
 const errorText = error => error instanceof Error ? error.message : 'Something went wrong.';
 const outcomeLabel = outcome => outcome === 'Traded' || !outcome ? 'Pending' : outcome;
-const csvCell = value => `"${String(value ?? '').replaceAll('"', '""')}"`;
+const xmlEscape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[character]);
 const calendarTomorrow = date => { const [year, month, day] = date.split('-').map(Number); return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10); };
 const calendarDaysBetween = (from, to) => { const parts = value => value.split('-').map(Number); const [fy, fm, fd] = parts(from); const [ty, tm, td] = parts(to); return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86400000); };
 const optionQuantity = option => Number(option.quantity) || (Number(option.lots) || 0) * (Number(option.lotSize) || 0);
@@ -485,16 +485,46 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
           pending ? 'Pending' : noTrade ? 0 : pnl ?? ''
         ];
       }));
-      const header = ['Date', 'Symbol / Name', 'Entry', 'Exit', 'Qty', 'P&L'];
-      const csv = [header, ...rows]
-        .map(row => row.map(csvCell).join(',')).join('\r\n');
-      const blob = new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8;' });
+      const headers = ['Date', 'Symbol / Name', 'Entry', 'Exit', 'Qty', 'P&L'];
+      const borders = '<Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#D7E0EC"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#D7E0EC"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#D7E0EC"/><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#D7E0EC"/></Borders>';
+      const styles = '<Styles>'
+        + '<Style ss:ID="Default" ss:Name="Normal"><Alignment ss:Vertical="Center"/><Font ss:FontName="Aptos" ss:Size="11" ss:Color="#243247"/><Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/>' + borders + '</Style>'
+        + '<Style ss:ID="Header"><Alignment ss:Vertical="Center"/><Font ss:FontName="Aptos Display" ss:Size="11" ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#263B63" ss:Pattern="Solid"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#6888C7"/></Borders></Style>'
+        + '<Style ss:ID="Date"><NumberFormat ss:Format="dd-mmm-yyyy"/><Alignment ss:Vertical="Center"/></Style>'
+        + '<Style ss:ID="Money"><NumberFormat ss:Format="#,##0.00;[Red]-#,##0.00"/><Alignment ss:Horizontal="Right" ss:Vertical="Center"/></Style>'
+        + '<Style ss:ID="Quantity"><NumberFormat ss:Format="#,##0"/><Alignment ss:Horizontal="Right" ss:Vertical="Center"/></Style>'
+        + '<Style ss:ID="Symbol"><Font ss:Bold="1" ss:Color="#243247"/><Alignment ss:Vertical="Center"/></Style>'
+        + '<Style ss:ID="Profit"><NumberFormat ss:Format="#,##0.00"/><Font ss:Bold="1" ss:Color="#07824E"/><Alignment ss:Horizontal="Right" ss:Vertical="Center"/></Style>'
+        + '<Style ss:ID="Loss"><NumberFormat ss:Format="#,##0.00;[Red]-#,##0.00"/><Font ss:Bold="1" ss:Color="#C83245"/><Alignment ss:Horizontal="Right" ss:Vertical="Center"/></Style>'
+        + '<Style ss:ID="Pending"><Font ss:Bold="1" ss:Color="#A66A00"/><Interior ss:Color="#FFF5D9" ss:Pattern="Solid"/><Alignment ss:Horizontal="Center" ss:Vertical="Center"/></Style>'
+        + '<Style ss:ID="Result"><Alignment ss:Horizontal="Center" ss:Vertical="Center"/></Style>'
+        + '</Styles>';
+      const columns = '<Column ss:Width="105"/><Column ss:Width="270"/><Column ss:Width="115"/><Column ss:Width="115"/><Column ss:Width="78"/><Column ss:Width="125"/>';
+      const cell = (value, style = '', type) => {
+        if (value === '' || value === null || value === undefined) return '<Cell' + (style ? ' ss:StyleID="' + style + '"' : '') + '/>';
+        const numeric = typeof value === 'number' && Number.isFinite(value);
+        const cellType = type || (numeric ? 'Number' : 'String');
+        const content = numeric ? String(Number(value.toFixed(2))) : xmlEscape(value);
+        return '<Cell' + (style ? ' ss:StyleID="' + style + '"' : '') + '><Data ss:Type="' + cellType + '">' + content + '</Data></Cell>';
+      };
+      const headerRow = '<Row ss:StyleID="Header" ss:Height="32">' + headers.map(value => cell(value, 'Header')).join('') + '</Row>';
+      const dataRows = rows.map((row, index) => {
+        const [date, symbol, entry, exit, quantity, pnl] = row;
+        const dateCell = date ? cell(`${date}T00:00:00.000`, 'Date', 'DateTime') : cell('');
+        const pnlStyle = pnl === 'Pending' ? 'Pending' : typeof pnl === 'number' && pnl > 0 ? 'Profit' : typeof pnl === 'number' && pnl < 0 ? 'Loss' : 'Money';
+        const resultStyle = exit === 'Pending' || pnl === 'Pending' ? 'Pending' : 'Result';
+        const cells = [dateCell, cell(symbol, 'Symbol'), cell(entry === '' ? '' : Number(entry), 'Money'), cell(typeof exit === 'number' ? exit : exit, typeof exit === 'number' ? 'Money' : resultStyle), cell(quantity === '' ? '' : Number(quantity), 'Quantity'), cell(pnl, pnlStyle)];
+        return '<Row ss:Height="27"' + (index % 2 ? ' ss:StyleID="Default"' : '') + '>' + cells.join('') + '</Row>';
+      }).join('');
+      const workbook = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'
+        + styles + '<Worksheet ss:Name="Watchlist"><Table>' + columns + headerRow + dataRows + '</Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><FreezePanes/><FrozenNoSplit/><SplitHorizontal>1</SplitHorizontal><TopRowBottomPane>1</TopRowBottomPane><ActivePane>2</ActivePane></WorksheetOptions></Worksheet></Workbook>';
+      const blob = new Blob([workbook], { type: 'application/vnd.ms-excel;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
       anchor.download = range.from || range.to
-        ? `RECORD-watchlist-${range.from || 'start'}-to-${range.to || 'latest'}.csv`
-        : `RECORD-watchlist-all-data-${liveDate}.csv`;
+        ? `RECORD-watchlist-${range.from || 'start'}-to-${range.to || 'latest'}.xls`
+        : `RECORD-watchlist-all-data-${liveDate}.xls`;
       anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (exportError) {
@@ -779,7 +809,7 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
         : filteredWatchlists.length ? <div className="watchlist-workspace-grid">{filteredWatchlists.map(list => <WatchlistCard key={list._id} watchlist={list} pro={pro} onOpen={value => loadWorkspace(value._id)} onStatus={updateWatchlist} onDelete={deleteWatchlist}/>)}</div>
           : <section className="panel watchlist-empty"><div className="watchlist-empty-icon"><CalendarDays size={21}/></div><h3>{watchlists.length ? 'No matching watchlists' : 'Create your first watchlist'}</h3><p>{watchlists.length ? 'Adjust your filters or clear them to see your full history.' : 'Choose a name, trading date, and type. Then open it to quickly add stocks.'}</p>{!watchlists.length && <button className="btn primary" type="button" onClick={() => setShowCreate(true)}><Plus size={16}/> Create Watchlist</button>}</section>}
       <section className="panel watchlist-download-panel">
-        <div className="watchlist-download-copy"><span className="watchlist-download-icon"><Download size={19}/></span><div><h2>Download Data</h2><p>Export your Watchlist stocks, outcomes, trade details, and P&amp;L as a CSV file.</p></div></div>
+        <div className="watchlist-download-copy"><span className="watchlist-download-icon"><Download size={19}/></span><div><h2>Download Data</h2><p>Download a formatted Excel sheet with Date, Symbol / Name, Entry, Exit, Qty, and P&amp;L.</p></div></div>
         <button className="btn primary" type="button" disabled={downloadBusy} onClick={() => exportDailyResults()}><Download size={16}/>{downloadBusy ? 'Preparing…' : 'Download all data'}</button>
         <div className="watchlist-download-custom"><b>Custom date range</b><label>From<input type="date" value={downloadFrom} onChange={event => setDownloadFrom(event.target.value)}/></label><label>To<input type="date" value={downloadTo} onChange={event => setDownloadTo(event.target.value)}/></label><button className="btn subtle" type="button" disabled={downloadBusy || (!downloadFrom && !downloadTo)} onClick={() => exportDailyResults({ from: downloadFrom, to: downloadTo })}><Download size={15}/> Download selected dates</button></div>
       </section>
