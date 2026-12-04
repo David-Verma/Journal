@@ -153,7 +153,7 @@ const navGroups = [
 ];
 const mobileTabs = [['Sheets', FileSpreadsheet, 'Sheets'], ['Watchlists', ListPlus, 'Watchlists'], ['Dashboard', LayoutDashboard, 'Dashboard'], ['Live Market', Activity, 'Market'], ['Options', Target, 'Options']];
 function App(){
- const [db,setDb]=useState(seed), [page,setPage]=useState('Dashboard'), [query,setQuery]=useState(''), [theme,setTheme]=useState(()=>{const saved=localStorage.getItem('record-theme');return ['dark','light','black'].includes(saved)?saved:'dark';}), [mobile,setMobile]=useState(false), [modal,setModal]=useState(null), [chartSelection,setChartSelection]=useState(null), [editing,setEditing]=useState(null), [notice,setNotice]=useState(''), [exitPrompt,setExitPrompt]=useState(false), [watchlistAction,setWatchlistAction]=useState(null), [marketDate,setMarketDate]=useState(indiaDate()), [historyDate,setHistoryDate]=useState(indiaDate());
+ const [db,setDb]=useState(seed), [page,setPage]=useState('Dashboard'), [query,setQuery]=useState(''), [theme,setTheme]=useState(()=>{const saved=localStorage.getItem('record-theme');return ['dark','light','black'].includes(saved)?saved:'dark';}), [interfaceMode,setInterfaceMode]=useState(()=>localStorage.getItem('record-interface-mode')==='laptop'?'laptop':'mobile'), [mobile,setMobile]=useState(false), [modal,setModal]=useState(null), [chartSelection,setChartSelection]=useState(null), [editing,setEditing]=useState(null), [notice,setNotice]=useState(''), [exitPrompt,setExitPrompt]=useState(false), [watchlistAction,setWatchlistAction]=useState(null), [marketDate,setMarketDate]=useState(indiaDate()), [historyDate,setHistoryDate]=useState(indiaDate());
  const [month,setMonth]=useState(today().slice(0,7));
  const [openTradeEditRequest,setOpenTradeEditRequest]=useState(null);
  const [token,setToken]=useState(localStorage.getItem('record-token')||''),[authReady,setAuthReady]=useState(false),[user,setUser]=useState(null),[syncError,setSyncError]=useState('');
@@ -266,7 +266,7 @@ function App(){
  function exportCSV(){const rows=[['Date','Stock','Direction','Type','Entry','Exit','SL','Target','Quantity','Charges','Status','Net P&L','Strategy','Notes'],...db.trades.map(t=>[t.date,t.symbol,t.direction,t.tradeType,t.entry,t.exit,t.sl,t.target,t.quantity,t.charges,t.status,t.status==='Closed'?pnl(t):'',t.strategy,t.notes])];const csv=rows.map(r=>r.map(x=>'"'+String(x??'').replaceAll('"','""')+'"').join(',')).join('\n');download(new Blob([csv],{type:'text/csv'}),'record-trades-'+today()+'.csv');}
  function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();URL.revokeObjectURL(a.href);}
  function importJSON(e){const f=e.target.files?.[0];if(!f)return;const r=new FileReader();r.onload=async()=>{try{const v=JSON.parse(String(r.result||''));if(!Array.isArray(v.watchlists)||!Array.isArray(v.trades))throw new Error('Invalid RECORD backup file');if(confirm('Replace current RECORD data with this backup? New workspace and library entries will be safely added without deleting existing cloud watchlists.')){const {watchlistWorkspaces,stockLibrary,...recordData}=v;setDb({...seed,...recordData});if(Array.isArray(watchlistWorkspaces)||Array.isArray(stockLibrary)){await api('/watchlist-backup/restore',{method:'POST',body:JSON.stringify({watchlists:Array.isArray(watchlistWorkspaces)?watchlistWorkspaces:[],stocks:Array.isArray(stockLibrary)?stockLibrary:[]})});setNotice('Backup restored; dated watchlists and library were added safely');}else setNotice('Backup restored');}}catch(error){setNotice(error instanceof Error?`Backup restore failed: ${error.message}`:'Invalid RECORD backup file');}};r.readAsText(f);e.target.value='';}
- return <div className={`app antialiased selection:bg-record-green/20 ${theme==='black'?'true-dark':theme}${page==='Dashboard'?' dashboard-workspace':''}`}>
+ return <div className={`app antialiased selection:bg-record-green/20 ${theme==='black'?'true-dark':theme}${page==='Dashboard'?' dashboard-workspace':''}${interfaceMode==='laptop'?' interface-laptop':''}`}>
   <aside className={'sidebar '+(mobile?'show':'')}>
    <div className="brand"><button type="button" className="brand-home" aria-label="Go to Dashboard" onClick={()=>{setPage('Dashboard');setMobile(false);}}><span className="brand-mark">R</span><span><b>RECORD</b><small>TRADING JOURNAL</small></span></button><button className="icon-btn close-nav" onClick={()=>setMobile(false)}><X size={18}/></button></div>
    <div className="workspace"><UserAvatar user={user}/><div><b>{user?.name||'Personal Workspace'}</b><small>Trading account</small><WorkspaceMarketStatus/></div><ShieldCheck size={15}/></div>
@@ -297,7 +297,7 @@ function App(){
     {page==='Trade History'&&<HistoryPage allRows={db.trades} date={historyDate} setDate={setHistoryDate} query={query} setQuery={setQuery} setEditing={setEditing} setModal={setModal}/>}
     {page==='Calendar'&&<CalendarPage db={db} month={month} setMonth={setMonth} basic={false}/>}
     {page==='Holidays'&&<HolidayCalendarPage/>}
-    {page==='Account Settings'&&<AccountSettingsPage user={user} onUserUpdated={onUserUpdated} lotOverrides={db.lotOverrides||{}} onLotOverridesChange={lotOverrides=>update('lotOverrides',lotOverrides)} pwa={pwa} theme={theme} onThemeChange={setTheme}/>}
+    {page==='Account Settings'&&<AccountSettingsPage user={user} onUserUpdated={onUserUpdated} lotOverrides={db.lotOverrides||{}} onLotOverridesChange={lotOverrides=>update('lotOverrides',lotOverrides)} pwa={pwa} theme={theme} onThemeChange={setTheme} interfaceMode={interfaceMode} onInterfaceModeChange={value=>{localStorage.setItem('record-interface-mode',value);setInterfaceMode(value);}}/>}
    </div>
     <footer>RECORD <span>•</span> Private trading journal <span>•</span> {syncError?`Save issue: ${syncError}`:'Your account is up to date'}</footer>
   </main>
@@ -314,7 +314,7 @@ export default App;
 function UserAvatar({user,className='avatar'}){
  return <span className={className}>{user?.avatarDataUrl?<img src={user.avatarDataUrl} alt=""/>:(user?.name||'T').slice(0,1).toUpperCase()}</span>;
 }
-function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChange,pwa,theme,onThemeChange}){
+function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChange,pwa,theme,onThemeChange,interfaceMode,onInterfaceModeChange}){
  const [name,setName]=useState(user?.name||'');
  const [photo,setPhoto]=useState(user?.avatarDataUrl||'');
  const [photoBusy,setPhotoBusy]=useState(false),[profileBusy,setProfileBusy]=useState(false),[passwordBusy,setPasswordBusy]=useState(false);
@@ -355,6 +355,7 @@ function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChan
  }
  return <div className="account-settings-page">
   <Header eyebrow="ACCOUNT" title="Settings" sub="Manage the profile details and sign-in security for your RECORD account."/>
+  <InterfaceModeSettings mode={interfaceMode} onChange={onInterfaceModeChange}/>
   <ThemeSettings theme={theme} onThemeChange={onThemeChange}/>
   {error&&<div className="watchlist-error" role="alert">{error}</div>}{message&&<div className="settings-success" role="status">{message}</div>}
   <form className="panel settings-card account-profile-card" onSubmit={saveProfile}>
@@ -371,6 +372,10 @@ function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChan
   <MobileDeviceLockSettings pwa={pwa}/>
   <AutomationSettings lotOverrides={lotOverrides} onLotOverridesChange={onLotOverridesChange} pwa={pwa}/>
  </div>;
+}
+function InterfaceModeSettings({mode,onChange}){
+ const options=[['mobile','Mobile interface','Keep the current phone layout and navigation.'],['laptop','Laptop interface','Use the denser laptop style, reshaped to fit your phone screen.']];
+ return <section className="panel theme-settings interface-mode-settings"><div className="settings-card-heading"><div><span className="eyebrow">LAYOUT</span><h2>Switch UI</h2><p>Choose how RECORD is arranged on this device. Your choice is saved here.</p></div></div><div className="theme-choice-list interface-mode-list" role="group" aria-label="Switch user interface">{options.map(([value,label,description])=><button key={value} type="button" aria-pressed={mode===value} className={`theme-choice${mode===value?' selected':''}`} onClick={()=>onChange(value)}><span className="theme-choice-icon">{value==='laptop'?<LayoutDashboard size={17}/>:<Activity size={17}/>}</span><span><b>{label}</b><small>{description}</small></span><i aria-hidden="true">{mode===value?'✓':''}</i></button>)}</div></section>;
 }
 function ThemeSettings({theme,onThemeChange}){
  const options=[['dark','Laptop theme',Moon,'Purple and blue Laptop colors, adapted for mobile screens.'],['black','True dark theme',Moon,'Deep black surfaces across every page and the app bar.'],['light','Light theme',Sun,'Bright surfaces with clear market colors.']];
