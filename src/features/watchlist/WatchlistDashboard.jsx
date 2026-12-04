@@ -406,16 +406,29 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
       return;
     }
     setError('');
+    const itemId = String(item._id || '');
+    const watchlistId = String(item.watchlistId || workspace?._id || '');
+    const symbol = String(item.symbol || '').trim().toUpperCase();
+    const tradingDate = item.tradingDate || item.date || workspace?.tradingDate || '';
+    const validClosedTrade = trade => String(trade.symbol || '').trim().toUpperCase() === symbol
+      && trade.status === 'Closed' && Number(trade.entry) > 0 && Number(trade.exit) > 0 && Number(trade.quantity) > 0;
+    const linkedTrade = (trades || []).find(trade => itemId && String(trade.watchlistItemId || '') === itemId && validClosedTrade(trade));
+    const datedCandidates = (trades || []).filter(trade => validClosedTrade(trade)
+      && (!tradingDate || trade.date === tradingDate || trade.exitDate === tradingDate));
+    const recordedTrade = linkedTrade
+      || datedCandidates.find(trade => watchlistId && String(trade.watchlistId || '') === watchlistId)
+      || (datedCandidates.length === 1 ? datedCandidates[0] : null);
     setOutcomeEntry({
       item,
       outcome,
-      actualEntry: item.actualEntry ?? item.entry ?? todayQuotes[String(item.symbol || '').toUpperCase()]?.price ?? '',
-      actualExit: outcomeLabel(item.outcome) === 'Pending' ? '' : item.actualExit ?? '',
-      actualQuantity: item.actualQuantity ?? '',
-      actualDirection: item.actualDirection || 'Buy',
-      actualCharges: item.actualCharges ?? '0',
-      actualEntryTime: item.actualEntryTime || item.entryTime || indiaTime(),
-      actualExitTime: item.actualExitTime || indiaTime(),
+      recordedTradeMatch: Boolean(recordedTrade),
+      actualEntry: item.actualEntry ?? recordedTrade?.entry ?? item.entry ?? todayQuotes[String(item.symbol || '').toUpperCase()]?.price ?? '',
+      actualExit: item.actualExit ?? recordedTrade?.exit ?? '',
+      actualQuantity: item.actualQuantity ?? recordedTrade?.quantity ?? item.quantity ?? '',
+      actualDirection: item.actualDirection || (recordedTrade?.direction === 'Short' || recordedTrade?.direction === 'Sell' ? 'Sell' : 'Buy'),
+      actualCharges: item.actualCharges ?? recordedTrade?.charges ?? '0',
+      actualEntryTime: item.actualEntryTime || recordedTrade?.entryTime || item.entryTime || indiaTime(),
+      actualExitTime: item.actualExitTime || recordedTrade?.exitTime || indiaTime(),
       partialExitQuantity: '', partialExitPrice: '', partialExitDate: workspace?.tradingDate || indiaDate(), partialExitTime: indiaTime()
     });
   }
@@ -426,6 +439,7 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
     setOutcomeEntry({
       item: resultItem,
       outcome: 'Pending',
+      recordedTradeMatch: false,
       actualEntry: item.actualEntry ?? item.entry ?? todayQuotes[String(item.symbol || '').toUpperCase()]?.price ?? '',
       actualExit: '',
       actualQuantity: item.actualQuantity ?? item.quantity ?? '',

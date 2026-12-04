@@ -32,7 +32,7 @@ export default function OutcomeEntryForm({ entry, saving, onChange, onCancel, on
   }).format(valid ? net : 0);
 
   return <form className="outcome-entry-form" onSubmit={onSubmit}>
-    <div><b>{pending ? `Edit pending trade - ${entry.item.symbol}` : `Record trade - ${entry.item.symbol}`}</b><small>{pending ? 'Save trade details while this stock is Pending, or record a partial exit. You can continue editing until you choose a final result.' : 'Net P&L includes any prior partial exits and determines whether this is saved as a Win or Loss.'}</small></div>
+    <div><b>{pending ? `Edit pending trade - ${entry.item.symbol}` : `Record trade - ${entry.item.symbol}`}</b><small>{pending ? 'Save trade details while this stock is Pending, or record a partial exit. You can continue editing until you choose a final result.' : 'Net P&L includes any prior partial exits and determines whether this is saved as a Win or Loss.'}</small>{entry.recordedTradeMatch && <small className="outcome-trade-match">Filled from the matching closed trade already saved in your account. Review it, then save the result.</small>}</div>
     <div className="form-grid">
       <label>Trade direction<select value={entry.actualDirection} onChange={event => onChange('actualDirection', event.target.value)}><option value="Buy">Buy</option><option value="Sell">Sell</option></select></label>
       <label>Entry time (IST)<input type="time" required value={entry.actualEntryTime || ''} onChange={event => onChange('actualEntryTime', event.target.value)}/></label>
