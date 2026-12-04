@@ -472,21 +472,21 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
     try {
       const result = await api('/watchlist-backup');
       const lists = (result.watchlists || []).filter(list => (!range.from || list.tradingDate >= range.from) && (!range.to || list.tradingDate <= range.to));
-      const rows = lists.flatMap(list => (list.items || []).map(item => ({
-        symbol: item.symbol, stockName: item.stockName || '', date: list.tradingDate,
-        day: list.day || dayForDate(list.tradingDate), tradingType: list.tradingType,
-        entry: item.entry ?? '', target: item.target ?? '', stopLoss: item.stopLoss ?? '', plannedQuantity: item.quantity ?? '', investmentAmount: item.investmentAmount ?? '',
-        outcome: item.outcome || 'Pending',
-        direction: item.actualDirection || '',
-        actualEntry: item.actualEntry ?? '',
-        actualExit: item.actualExit ?? '',
-        actualQuantity: item.actualQuantity ?? '',
-        actualCharges: item.actualCharges ?? '',
-        netPnl: calculateRecordedStockPnl(item) ?? '',
-        summary: `${outcomeLabel(item.outcome)} — ${list.tradingType} — ${list.name}`
-      })));
-      const header = ['Symbol', 'Stock Name', 'Date', 'Day', 'Trading Type', 'Planned Entry', 'Target', 'Stop Loss', 'Planned Quantity', 'Investment Amount', 'Result', 'Direction', 'Actual Entry', 'Actual Exit', 'Actual Quantity', 'Charges', 'Net P&L', 'Summary'];
-      const csv = [header, ...rows.map(row => [row.symbol, row.stockName, row.date, row.day, row.tradingType, row.entry, row.target, row.stopLoss, row.plannedQuantity, row.investmentAmount, row.outcome, row.direction, row.actualEntry, row.actualExit, row.actualQuantity, row.actualCharges, row.netPnl, row.summary])]
+      const rows = lists.flatMap(list => (list.items || []).map(item => {
+        const pending = outcomeLabel(item.outcome) === 'Pending';
+        const noTrade = outcomeLabel(item.outcome) === 'No Trade';
+        const pnl = calculateRecordedStockPnl(item);
+        return [
+          list.tradingDate,
+          `${item.symbol || ''}${item.stockName ? ` - ${item.stockName}` : ''}`,
+          item.actualEntry ?? item.entry ?? '',
+          pending ? 'Pending' : noTrade ? 'No Trade' : item.actualExit ?? '',
+          item.actualQuantity ?? item.quantity ?? '',
+          pending ? 'Pending' : noTrade ? 0 : pnl ?? ''
+        ];
+      }));
+      const header = ['Date', 'Symbol / Name', 'Entry', 'Exit', 'Qty', 'P&L'];
+      const csv = [header, ...rows]
         .map(row => row.map(csvCell).join(',')).join('\r\n');
       const blob = new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
