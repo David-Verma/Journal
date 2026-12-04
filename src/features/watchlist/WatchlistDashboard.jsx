@@ -472,17 +472,17 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
     try {
       const result = await api('/watchlist-backup');
       const lists = (result.watchlists || []).filter(list => (!range.from || list.tradingDate >= range.from) && (!range.to || list.tradingDate <= range.to));
-      const rows = lists.flatMap(list => (list.items || []).map(item => {
-        const pending = outcomeLabel(item.outcome) === 'Pending';
-        const noTrade = outcomeLabel(item.outcome) === 'No Trade';
+      const rows = lists.flatMap(list => (list.items || [])
+        .filter(item => ['Win', 'Loss'].includes(outcomeLabel(item.outcome)))
+        .map(item => {
         const pnl = calculateRecordedStockPnl(item);
         return [
           list.tradingDate,
           `${item.symbol || ''}${item.stockName ? ` - ${item.stockName}` : ''}`,
           item.actualEntry ?? item.entry ?? '',
-          pending ? 'Pending' : noTrade ? 'No Trade' : item.actualExit ?? '',
+          item.actualExit ?? '',
           item.actualQuantity ?? item.quantity ?? '',
-          pending ? 'Pending' : noTrade ? 0 : pnl ?? ''
+          pnl ?? ''
         ];
       }));
       const headers = ['Date', 'Symbol / Name', 'Entry', 'Exit', 'Qty', 'P&L'];
