@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LayoutDashboard, ListPlus, CandlestickChart, History, CalendarDays, CalendarOff, ChartNoAxesCombined, BookOpen, Settings, Search, Plus, Download, Upload, Moon, Sun, Menu, X, ChevronDown, ChevronLeft, ChevronRight, Trash2, Pencil, Eye, TrendingUp, TrendingDown, Wallet, Target, ShieldCheck, CircleHelp, LogOut, FileSpreadsheet, Filter, Check, AlertTriangle, Bot, Send, LockKeyhole, ArrowUpRight, Clock3, Activity, Camera, KeyRound, Save, RefreshCw } from 'lucide-react';
 import { api } from './services/api.js';
+import { hideNativeSplash, isNativeAndroidApp, syncNativeStatusBar } from './native/androidShell.js';
 import Modal from './components/Modal.jsx';
 const StockAutocomplete = React.lazy(() => import('./components/StockAutocomplete.jsx'));
 const InvestmentQuantityInput = React.lazy(() => import('./components/InvestmentQuantityInput.jsx'));
@@ -214,7 +215,7 @@ function App(){
   window.addEventListener('pointerdown',resumeFullscreen,{capture:true,once:true});
   return()=>window.removeEventListener('pointerdown',resumeFullscreen,{capture:true});
  },[authReady,pwa.installed]);
- useEffect(()=>{if(!authReady)return;const splash=document.getElementById('record-boot-splash');if(!splash)return;requestAnimationFrame(()=>splash.classList.add('is-leaving'));const timer=window.setTimeout(()=>splash.remove(),190);return()=>window.clearTimeout(timer);},[authReady]);
+ useEffect(()=>{if(!authReady)return;hideNativeSplash();const splash=document.getElementById('record-boot-splash');if(!splash)return;requestAnimationFrame(()=>splash.classList.add('is-leaving'));const timer=window.setTimeout(()=>splash.remove(),190);return()=>window.clearTimeout(timer);},[authReady]);
  useEffect(()=>{let active=true;(async()=>{if(!token){setAuthReady(true);setRemoteReady(true);return;}try{const [me,remote]=await Promise.all([api('/me'),api('/data')]);if(!active)return;setUser(me.user);const {avatarDataUrl,...accountProfile}=me.user;const nextData={...seed,...remote.data,lotOverrides:remote.data?.lotOverrides||{},profile:{...remote.data.profile,...accountProfile}};skipCloudSync.current=true;setDb(nextData);try{localStorage.setItem('record-data',JSON.stringify(nextData));localStorage.setItem('record-user',JSON.stringify(me.user));}catch{}setSyncError('');setRemoteReady(true);setAuthReady(true);}catch(e){if(!active)return;try{const cachedData=localStorage.getItem('record-data');const cachedUser=localStorage.getItem('record-user');if((!navigator.onLine||e instanceof TypeError)&&cachedData&&cachedUser){setDb({...seed,...JSON.parse(cachedData)});setUser(JSON.parse(cachedUser));setSyncError('Offline view. Reconnect before editing or syncing.');setAuthReady(true);return;}}catch{}localStorage.removeItem('record-token');setToken('');setUser(null);setRemoteReady(false);setAuthReady(true);}})();return()=>{active=false};},[token]);
   useEffect(()=>{
    if(!token||!authReady||!remoteReady||!pwa.online)return;
@@ -230,7 +231,7 @@ function App(){
   },[token,authReady,remoteReady,pwa.online]);
  useEffect(()=>{const timer=window.setInterval(()=>{const next=indiaDate();setMarketDate(current=>current===next?current:next);},30000);return()=>window.clearInterval(timer);},[]);
  useEffect(()=>{const onSaved=event=>notifyRecord('RECORD updated',event.detail?.message||'A change was saved to your account.');window.addEventListener('record:change-saved',onSaved);return()=>window.removeEventListener('record:change-saved',onSaved);},[]);
- useEffect(()=>{localStorage.setItem('record-theme',theme);document.documentElement.dataset.recordTheme=theme;document.documentElement.style.colorScheme=theme==='light'?'light':'dark';const themeColor=document.querySelector('meta[name="theme-color"]');if(themeColor)themeColor.content=theme==='black'?'#050505':theme==='light'?'#f3f7f6':'#0b1117';},[theme]);
+ useEffect(()=>{localStorage.setItem('record-theme',theme);document.documentElement.dataset.recordTheme=theme;document.documentElement.style.colorScheme=theme==='light'?'light':'dark';const themeColor=document.querySelector('meta[name="theme-color"]');if(themeColor)themeColor.content=theme==='black'?'#050505':theme==='light'?'#f3f7f6':'#0b1117';syncNativeStatusBar(theme);},[theme]);
  useEffect(()=>setHistoryDate(marketDate),[marketDate]);
  useEffect(()=>{if(!token||!authReady)return;try{localStorage.setItem('record-data',JSON.stringify(db));localStorage.setItem('record-user',JSON.stringify(user||{}));}catch{setSyncError('Device storage is full. Your account remains saved in the cloud.');}},[db,token,authReady,user]);
  useEffect(()=>{if(!token||!authReady)return;const lots=db.lotOverrides||{};localStorage.setItem('record-lot-overrides',JSON.stringify(lots));window.dispatchEvent(new CustomEvent('record:lot-overrides',{detail:lots}));},[db.lotOverrides,token,authReady]);
@@ -376,9 +377,39 @@ function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChan
    <div className="account-password-fields"><label>Current password<input type="password" autoComplete="current-password" required value={currentPassword} onChange={event=>setCurrentPassword(event.target.value)}/></label><label>New password<input type="password" autoComplete="new-password" minLength="8" required value={newPassword} onChange={event=>setNewPassword(event.target.value)}/></label><label>Confirm new password<input type="password" autoComplete="new-password" minLength="8" required value={confirmPassword} onChange={event=>setConfirmPassword(event.target.value)}/></label></div>
    <div className="settings-save-row"><span>Use at least 8 characters.</span><button className="btn primary" disabled={passwordBusy}><KeyRound size={16}/>{passwordBusy?'Updating…':'Update password'}</button></div>
   </form>
+  <NativeAppUpdateCard/>
   <React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading market settings…</div>}><FyersMarketDataSettings/><AutomationSettings lotOverrides={lotOverrides} onLotOverridesChange={onLotOverridesChange} pwa={pwa}/></React.Suspense>
   <MobileDeviceLockSettings pwa={pwa}/>
  </div>;
+}
+function NativeAppUpdateCard(){
+ const [state,setState]=useState({checking:false,available:null,message:''});
+ if(!isNativeAndroidApp())return null;
+ const appAssets=doc=>{
+  const modulePath=doc.querySelector('script[type="module"][src]')?.getAttribute('src')||'';
+  const styles=[...doc.querySelectorAll('link[rel="stylesheet"][href]')].map(link=>link.getAttribute('href')).sort();
+  return JSON.stringify([modulePath,...styles]);
+ };
+ async function checkForUpdate(){
+  setState({checking:true,available:null,message:'Checking the latest RECORD version…'});
+  try{
+   const checkUrl=new URL(location.href);checkUrl.searchParams.set('recordUpdateCheck',String(Date.now()));
+   const response=await fetch(checkUrl.toString(),{cache:'no-store',credentials:'same-origin'});
+   if(!response.ok)throw new Error('The update check did not complete. Try again when you are online.');
+   const latestDocument=new DOMParser().parseFromString(await response.text(),'text/html');
+   const available=appAssets(latestDocument)!==appAssets(document);
+   setState({checking:false,available,message:available?'A newer app experience is available. Apply it when you are ready.':'You’re using the latest available app experience.'});
+  }catch(error){setState({checking:false,available:null,message:error.message||'Could not check for updates. Check your internet connection and try again.'});}
+ }
+ function applyUpdate(){
+  const updateUrl=new URL(location.href);updateUrl.searchParams.set('recordApplyUpdate',String(Date.now()));
+  location.replace(updateUrl.toString());
+ }
+ return <section className="panel settings-card native-app-update-card" aria-labelledby="native-app-update-title">
+  <div className="settings-card-heading"><div><span className="eyebrow">ANDROID APP</span><h2 id="native-app-update-title">Check for updates</h2><p>Check for the latest RECORD features. Updates apply only when you choose to refresh.</p></div><span className="settings-security-icon"><RefreshCw size={19}/></span></div>
+  {state.message&&<p className={`native-app-update-status${state.available?' available':''}`} role="status">{state.message}</p>}
+  <div className="settings-save-row"><span>Your account and saved trades stay on your account.</span><div className="native-app-update-actions"><button className="btn subtle" type="button" onClick={checkForUpdate} disabled={state.checking}><RefreshCw size={15} className={state.checking?'spin':''}/>{state.checking?'Checking…':'Check now'}</button>{state.available&&<button className="btn primary" type="button" onClick={applyUpdate}><Download size={15}/>Apply update</button>}</div></div>
+ </section>;
 }
 function InterfaceModeSettings({mode,onChange}){
  const options=[['mobile','Mobile interface','Keep the current phone layout and navigation.'],['laptop','Laptop interface','Use the denser laptop style, reshaped to fit your phone screen.']];

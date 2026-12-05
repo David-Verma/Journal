@@ -1,9 +1,16 @@
 node_modules/
 dist/
+.android-build-env/
+.android-config/
+.android-local/
+android/.gradle/
+android/build/
+android/app/build/
+artifacts/
 .env
 .env.*
 !.env.example
 server/.env
 !server/.env.example
 *.log
-.DS_Store   
+.DS_Store
