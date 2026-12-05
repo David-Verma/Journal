@@ -32,12 +32,28 @@ export default function WeeklyTradePage({ entries = [], onEntriesChange }) {
   const [downloadFrom, setDownloadFrom] = useState('');
   const [downloadTo, setDownloadTo] = useState('');
   const [downloadBusy, setDownloadBusy] = useState(false);
+  const [marketHolidays, setMarketHolidays] = useState(() => new Set());
+  const [marketClock, setMarketClock] = useState(() => new Date());
   const entriesRef = useRef(entries);
   const processing = useRef(false);
   const requestRef = useRef(0);
   entriesRef.current = entries;
   const pending = useMemo(() => entries.filter(item => item.result === 'Pending'), [entries]);
   const quotes = useLiveQuotes(pending.map(quoteKey));
+  useEffect(() => {
+    let active = true;
+    const loadHolidays = () => api('/market-days').then(result => {
+      if (active) setMarketHolidays(new Set((result.days || []).filter(day => day.isHoliday).map(day => day.date)));
+    }).catch(() => {});
+    loadHolidays();
+    window.addEventListener('record:market-days-refresh', loadHolidays);
+    const timer = window.setInterval(() => setMarketClock(new Date()), 15000);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('record:market-days-refresh', loadHolidays); };
+  }, []);
+  const todayKey = indiaDate(marketClock);
+  const marketTime = indiaTime(marketClock);
+  const isWeekday = !isWeekend(todayKey);
+  const marketOpen = isWeekday && !marketHolidays.has(todayKey) && marketTime >= '09:15' && marketTime < '15:30';
 
   const loadCandle = useCallback(async (stock, contract) => {
     if (!stock?.symbol || !contract?.symbol) return;
@@ -108,7 +124,7 @@ export default function WeeklyTradePage({ entries = [], onEntriesChange }) {
       sl: Number(candle.low), marginPerLot: Number(margin?.marginPerLot) || null,
       marginTotal: Number(margin?.marginPerLot) || null,
       result: 'Pending', exitPrice: null, realizedPnl: null, autoDetectionEnabled: true,
-      lastCheckedDate: candle.date, createdAt: new Date().toISOString()
+      lastCheckedDate: candle.date, lastMarketClose: Number(candle.close), lastMarketCloseDate: candle.date, createdAt: new Date().toISOString()
     };
     const next = [newEntry, ...entriesRef.current];
     onEntriesChange(next);
@@ -125,12 +141,16 @@ export default function WeeklyTradePage({ entries = [], onEntriesChange }) {
       const current = entriesRef.current;
       let changed = false;
       const next = await Promise.all(current.map(async item => {
-        if (item.result !== 'Pending' || item.autoDetectionEnabled === false || (item.lastCheckedDate || item.date) >= today) return item;
+        if (item.result !== 'Pending' || (item.lastCheckedDate || item.date) >= today) return item;
         let date = addDays(item.lastCheckedDate || item.date, 1);
+        let updated = item;
         while (date <= today) {
           if (isWeekend(date)) { date = addDays(date, 1); continue; }
           try {
             const bar = await dailyCandle(item.symbol, date, item.contractSymbol);
+            const close = Number(bar.close);
+            if (close > 0) updated = { ...updated, lastMarketClose: close, lastMarketCloseDate: date };
+            if (item.autoDetectionEnabled === false) { date = addDays(date, 1); continue; }
             const hitSl = Number(bar.low) <= Number(item.sl);
             const hitTp = Number(bar.high) >= Number(item.tp);
             if (hitSl || hitTp) {
@@ -138,7 +158,7 @@ export default function WeeklyTradePage({ entries = [], onEntriesChange }) {
               const exitPrice = hitSl ? Number(item.sl) : Number(item.tp);
               const realizedPnl = (exitPrice - Number(item.entry)) * Number(item.quantity);
               changed = true;
-              return { ...item, result, exitPrice, realizedPnl, autoDetectionEnabled: false, lastCheckedDate: date, resultDate: date, autoDetected: true };
+              return { ...updated, result, exitPrice, realizedPnl, autoDetectionEnabled: false, lastCheckedDate: date, resultDate: date, autoDetected: true };
             }
           } catch (candleError) {
             if (!/no .*daily candle|market holiday|no data/i.test(candleError.message || '')) return item;
@@ -146,7 +166,7 @@ export default function WeeklyTradePage({ entries = [], onEntriesChange }) {
           date = addDays(date, 1);
         }
         changed = true;
-        return { ...item, lastCheckedDate: today };
+        return { ...updated, lastCheckedDate: today };
       }));
       if (changed) { entriesRef.current = next; onEntriesChange(next); }
     } finally { processing.current = false; }
@@ -161,7 +181,8 @@ export default function WeeklyTradePage({ entries = [], onEntriesChange }) {
   const realized = entries.reduce((sum, item) => sum + (Number(item.realizedPnl) || 0), 0);
   const marginTotal = entries.reduce((sum, item) => sum + (Number(item.marginTotal) || 0), 0);
   const unrealized = pending.reduce((sum, item) => {
-    const ltp = Number(quotes[quoteKey(item)]?.price);
+    const live = Number(quotes[quoteKey(item)]?.price);
+    const ltp = marketOpen ? live : Number(item.lastMarketClose || item.close || item.entry);
     return sum + (ltp > 0 ? (ltp - Number(item.entry)) * Number(item.quantity) : 0);
   }, 0);
   const wins = entries.filter(item => item.result === 'TP Hit' || item.result === 'Win').length;
@@ -188,7 +209,7 @@ export default function WeeklyTradePage({ entries = [], onEntriesChange }) {
       const lotSize = Number(chosen.lotSize || result.lotSize);
       const close = Number(result.close), target = Number((close + 15000 / lotSize).toFixed(2));
       const estimate = await api('/fyers/futures-margin-estimate', { method: 'POST', body: JSON.stringify({ symbol: item.symbol, contractSymbol: chosen.symbol, side: 'Buy' }) }).catch(() => null);
-      const next = entriesRef.current.map(row => row.id === item.id ? { ...row, contractSymbol: chosen.symbol, expiryDate: chosen.expiryDate || chosen.expiry, entry: close, close, high: Number(result.high), low: Number(result.low), sl: Number(result.low), tp: target, lotSize, quantity: lotSize, marginPerLot: Number(estimate?.marginPerLot) || null, marginTotal: Number(estimate?.marginPerLot) || null, result: 'Pending', exitPrice: null, realizedPnl: null, autoDetectionEnabled: true, lastCheckedDate: item.date, autoDetected: false, date: result.date } : row);
+      const next = entriesRef.current.map(row => row.id === item.id ? { ...row, contractSymbol: chosen.symbol, expiryDate: chosen.expiryDate || chosen.expiry, entry: close, close, high: Number(result.high), low: Number(result.low), sl: Number(result.low), tp: target, lotSize, quantity: lotSize, marginPerLot: Number(estimate?.marginPerLot) || null, marginTotal: Number(estimate?.marginPerLot) || null, result: 'Pending', exitPrice: null, realizedPnl: null, autoDetectionEnabled: true, lastCheckedDate: result.date, lastMarketClose: close, lastMarketCloseDate: result.date, autoDetected: false, date: result.date } : row);
       entriesRef.current = next; onEntriesChange(next);
     } catch (changeError) { setError(changeError.message || 'Could not load data for that futures expiry.'); }
   };
@@ -216,7 +237,7 @@ export default function WeeklyTradePage({ entries = [], onEntriesChange }) {
       <article><span><Wallet size={17}/> Total margin</span><b>{money(marginTotal)}</b><small>{entries.length} futures · margin captured per lot</small></article>
       <article><span><TrendingUp size={17}/> Realized return</span><b className={realized < 0 ? 'negative' : 'positive'}>{money(realized)}</b><small>{wins} wins · {losses} losses</small></article>
       <article><span><Activity size={17}/> Total stocks</span><b>{entries.length}</b><small>{pending.length} pending · {entries.length - pending.length} completed</small></article>
-      <article><span><TrendingDown size={17}/> Unrealized P&amp;L</span><b className={unrealized < 0 ? 'negative' : unrealized > 0 ? 'positive' : ''}>{money(unrealized)}</b><small>Live futures price · pending positions</small></article>
+      <article><span><TrendingDown size={17}/> Unrealized P&amp;L</span><b className={unrealized < 0 ? 'negative' : unrealized > 0 ? 'positive' : ''}>{money(unrealized)}</b><small>{marketOpen ? 'Live futures price · pending positions' : 'Last FYERS close · pending positions'}</small></article>
     </section>
 
     <section className="panel weekly-add-card"><div className="weekly-section-heading"><span className="weekly-icon"><Plus size={20}/></span><div><h2>Add a weekly trade</h2><p>Enter a stock name. FYERS fills the latest completed futures candle and margin for one lot.</p></div></div>
@@ -236,9 +257,9 @@ export default function WeeklyTradePage({ entries = [], onEntriesChange }) {
 
     <section className="weekly-records-section"><header className="weekly-records-heading"><div><span className="eyebrow">YOUR FUTURES JOURNAL</span><h2>Weekly trade records</h2><p>{entries.length} saved · EOD TP/SL checks run after 3:35 PM IST while this page is available.</p></div><span className="weekly-count">{pending.length} open</span></header>
       {entries.length ? <div className="weekly-record-list">{entries.map(item => {
-        const quote = quotes[quoteKey(item)]; const ltp = Number(quote?.price); const isOpen = expanded.has(item.id); const unrealizedPnl = item.result === 'Pending' && ltp > 0 ? (ltp - Number(item.entry)) * Number(item.quantity) : null; const pnl = item.result === 'Pending' ? unrealizedPnl : Number(item.realizedPnl); const distance = level => ltp > 0 ? { points: Math.abs(level - ltp), percent: Math.abs(level - ltp) / ltp * 100, reached: (level === Number(item.tp) && ltp >= level) || (level === Number(item.sl) && ltp <= level) } : null;
+        const quote = quotes[quoteKey(item)]; const livePrice = Number(quote?.price); const ltp = marketOpen ? livePrice : Number(item.lastMarketClose || item.close || item.entry); const isOpen = expanded.has(item.id); const unrealizedPnl = item.result === 'Pending' && ltp > 0 ? (ltp - Number(item.entry)) * Number(item.quantity) : null; const pnl = item.result === 'Pending' ? unrealizedPnl : Number(item.realizedPnl); const distance = level => ltp > 0 ? { points: Math.abs(level - ltp), percent: Math.abs(level - ltp) / ltp * 100, reached: (level === Number(item.tp) && ltp >= level) || (level === Number(item.sl) && ltp <= level) } : null;
         const tpDistance = distance(Number(item.tp)), slDistance = distance(Number(item.sl));
-        return <article className={`weekly-record ${isOpen ? 'expanded' : ''}`} key={item.id}><div className="weekly-record-main"><button className="weekly-record-title" type="button" onClick={() => setExpanded(current => { const next = new Set(current); next.has(item.id) ? next.delete(item.id) : next.add(item.id); return next; })}><span className="weekly-symbol-mark">{item.symbol.slice(0,1)}</span><span><b>{item.symbol}</b><small>{item.name} · {readableDate(item.date)}</small><small className="weekly-contract-label">{item.contractSymbol}</small></span><ChevronDown size={17}/></button><div className="weekly-record-level"><small>Entry / TP / SL</small><b>{price(item.entry)} <i>/</i> {price(item.tp)} <i>/</i> {price(item.sl)}</b><small>{quantity(item.lotSize)} units · {item.expiryDate || 'Futures'}</small></div><div className="weekly-record-price"><small>{item.result === 'Pending' ? 'Live futures price' : `Exit · ${readableDate(item.resultDate || item.date)}`}</small><b>{item.result === 'Pending' ? price(ltp) : price(item.exitPrice)}</b><span className={pnl > 0 ? 'positive' : pnl < 0 ? 'negative' : ''}>{pnl === null || !Number.isFinite(pnl) ? 'P&L unavailable' : money(pnl)}</span></div><span className={`weekly-result-badge ${item.result === 'Pending' ? 'pending' : item.result.includes('SL') || item.result === 'Loss' ? 'loss' : 'win'}`}>{item.result}</span><div className="weekly-record-actions"><button type="button" className="icon-btn" title="Open details" onClick={() => setExpanded(current => new Set(current).add(item.id))}><Info size={16}/></button><button type="button" className="icon-btn danger" title="Delete weekly trade" onClick={() => deleteEntry(item)}><Trash2 size={16}/></button></div></div>
+        return <article className={`weekly-record ${isOpen ? 'expanded' : ''}`} key={item.id}><div className="weekly-record-main"><button className="weekly-record-title" type="button" onClick={() => setExpanded(current => { const next = new Set(current); next.has(item.id) ? next.delete(item.id) : next.add(item.id); return next; })}><span className="weekly-symbol-mark">{item.symbol.slice(0,1)}</span><span><b>{item.symbol}</b><small>{item.name} · {readableDate(item.date)}</small><small className="weekly-contract-label">{item.contractSymbol}</small></span><ChevronDown size={17}/></button><div className="weekly-record-level"><small>Entry / TP / SL</small><b>{price(item.entry)} <i>/</i> {price(item.tp)} <i>/</i> {price(item.sl)}</b><small>{quantity(item.lotSize)} units · {item.expiryDate || 'Futures'}</small></div><div className="weekly-record-price"><small>{item.result === 'Pending' ? marketOpen ? 'Live futures price' : `Last close · ${readableDate(item.lastMarketCloseDate || item.date)}` : `Exit · ${readableDate(item.resultDate || item.date)}`}</small><b>{item.result === 'Pending' ? price(ltp) : price(item.exitPrice)}</b><span className={pnl > 0 ? 'positive' : pnl < 0 ? 'negative' : ''}>{pnl === null || !Number.isFinite(pnl) ? 'P&L unavailable' : money(pnl)}</span></div><span className={`weekly-result-badge ${item.result === 'Pending' ? 'pending' : item.result.includes('SL') || item.result === 'Loss' ? 'loss' : 'win'}`}>{item.result}</span><div className="weekly-record-actions"><button type="button" className="icon-btn" title="Open details" onClick={() => setExpanded(current => new Set(current).add(item.id))}><Info size={16}/></button><button type="button" className="icon-btn danger" title="Delete weekly trade" onClick={() => deleteEntry(item)}><Trash2 size={16}/></button></div></div>
           {isOpen && <div className="weekly-detail-panel"><div className="weekly-detail-contract"><label>Futures contract<select value={item.contractSymbol} disabled={item.result !== 'Pending'} onChange={event => changeFuture(item, event.target.value)}>{(item.contracts || [{ symbol: item.contractSymbol, expiryDate: item.expiryDate, lotSize: item.lotSize }]).map(contract => <option key={contract.symbol} value={contract.symbol}>{contract.expiryDate || contract.expiry || 'Expiry'} · {contract.symbol}</option>)}</select></label><button type="button" className="text-btn" onClick={() => setExpanded(current => { const next = new Set(current); next.delete(item.id); return next; })}><X size={15}/> Close details</button></div><div className="weekly-detail-grid"><span><small>Source candle</small><b>{readableDate(item.date)}</b></span><span><small>Daily high / low / close</small><b>{price(item.high)} / {price(item.low)} / {price(item.close)}</b></span><span><small>Lot size</small><b>{quantity(item.lotSize)} units · one lot</b></span><span><small>FYERS margin · one lot</small><b>{item.marginPerLot ? money(item.marginPerLot) : 'Not available'}</b></span><span><small>Target distance from LTP</small><b>{tpDistance ? `${tpDistance.reached ? 'Reached' : price(tpDistance.points)} · ${tpDistance.percent.toFixed(2)}%` : 'Waiting for quote'}</b></span><span><small>Stop distance from LTP</small><b>{slDistance ? `${slDistance.reached ? 'Reached' : price(slDistance.points)} · ${slDistance.percent.toFixed(2)}%` : 'Waiting for quote'}</b></span><span><small>Auto EOD detection</small><b>{item.autoDetectionEnabled ? 'On · next check after market close' : 'Off · manually reviewed'}</b></span><span><small>Net result</small><b className={pnl > 0 ? 'positive' : pnl < 0 ? 'negative' : ''}>{pnl === null || !Number.isFinite(pnl) ? 'Unavailable' : money(pnl)}</b></span></div><div className="weekly-detail-actions"><label>Set result<select value={item.result} onChange={event => changeResult(item, event.target.value)}><option value="Pending">Pending</option><option value="TP Hit">TP Hit · Win</option><option value="SL Hit">SL Hit · Loss</option></select></label>{item.autoDetected && <p><Check size={14}/> Automatically marked from FYERS daily high/low. Editing disables automatic checks.</p>}</div></div>}
         </article>;
       })}</div> : <div className="panel weekly-empty"><span className="weekly-icon"><CalendarDays size={21}/></span><h3>No weekly trades yet</h3><p>Search a stock above to load its latest completed future candle and one-lot FYERS margin.</p></div>}
