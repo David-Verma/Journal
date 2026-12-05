@@ -58,6 +58,7 @@ export default function WeeklyTradePage({ entries = [], onEntriesChange }) {
   const entriesRef = useRef(entries);
   const processing = useRef(false);
   const requestRef = useRef(0);
+  const legacyRefreshAttempts = useRef(new Set());
   entriesRef.current = entries;
   const pending = useMemo(() => entries.filter(item => item.result === 'Pending'), [entries]);
   const quotes = useLiveQuotes(pending.map(quoteKey));
@@ -243,6 +244,13 @@ export default function WeeklyTradePage({ entries = [], onEntriesChange }) {
   };
 
   const refreshWeeklySetup = item => changeFuture(item, item.contractSymbol);
+
+  useEffect(() => {
+    entries.filter(item => item.result === 'Pending' && item.candleInterval !== '1W' && item.contractSymbol && !legacyRefreshAttempts.current.has(item.id)).forEach(item => {
+      legacyRefreshAttempts.current.add(item.id);
+      refreshWeeklySetup(item);
+    });
+  }, [entries]);
 
   async function exportData(range = {}) {
     if (range.from && range.to && range.from > range.to) { setError('The start date must be on or before the end date.'); return; }
