@@ -2,15 +2,15 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LayoutDashboard, ListPlus, CandlestickChart, History, CalendarDays, CalendarOff, ChartNoAxesCombined, BookOpen, Settings, Search, Plus, Download, Upload, Moon, Sun, Menu, X, ChevronDown, ChevronLeft, ChevronRight, Trash2, Pencil, Eye, TrendingUp, TrendingDown, Wallet, Target, ShieldCheck, CircleHelp, LogOut, FileSpreadsheet, Filter, Check, AlertTriangle, Bot, Send, LockKeyhole, ArrowUpRight, Clock3, Activity, Camera, KeyRound, Save, RefreshCw } from 'lucide-react';
 import { api } from './services/api.js';
 import Modal from './components/Modal.jsx';
-import StockAutocomplete from './components/StockAutocomplete.jsx';
-import InvestmentQuantityInput from './components/InvestmentQuantityInput.jsx';
-import AutomationSettings from './features/settings/AutomationSettings.jsx';
+const StockAutocomplete = React.lazy(() => import('./components/StockAutocomplete.jsx'));
+const InvestmentQuantityInput = React.lazy(() => import('./components/InvestmentQuantityInput.jsx'));
+const AutomationSettings = React.lazy(() => import('./features/settings/AutomationSettings.jsx'));
 import MobileDeviceLock, { MobileDeviceLockSettings } from './features/settings/MobileDeviceLock.jsx';
 import { usePwa } from './pwa/usePwa.js';
 import { notifyRecord } from './pwa/register.js';
-import OutcomeEntryForm from './features/watchlist/components/OutcomeEntryForm.jsx';
-import TradeModal from './features/trading/TradeModal.jsx';
-import FyersMarketDataSettings from './features/settings/FyersMarketDataSettings.jsx';
+const OutcomeEntryForm = React.lazy(() => import('./features/watchlist/components/OutcomeEntryForm.jsx'));
+const TradeModal = React.lazy(() => import('./features/trading/TradeModal.jsx'));
+const FyersMarketDataSettings = React.lazy(() => import('./features/settings/FyersMarketDataSettings.jsx'));
 import useLiveQuotes from './hooks/useLiveQuotes.js';
 import LivePrice from './components/LivePrice.jsx';
 import MarketWallClock, { WorkspaceMarketStatus } from './components/MarketWallClock.jsx';
@@ -148,17 +148,22 @@ function rangePerformance(rows, { start, end }) {
   return { totalTrades, wins, losses, neutral, noTrades, net, pricedCount: priced.length, winRate: totalTrades ? wins / totalTrades * 100 : 0, bestDay: days[0] || null, worstDay: days.at(-1) || null, bestStock: stocks[0] || null, worstStock: stocks.at(-1) || null, averageDay: days.length ? net / days.length : 0, sources: ['Stock', 'Sheet', 'Option'].map(source => ({ source, net: priced.filter(row => source==='Stock' ? ['Stock'].includes(row.source) : row.source===`${source}s`).reduce((sum, row) => sum + row.pnl, 0), count: selected.filter(row => source==='Stock' ? row.source==='Stock' : row.source===`${source}s`).length })) };
 }
 function load(){ try { return {...seed,...JSON.parse(localStorage.getItem('record-data')||'{}')}; } catch { return seed; } }
+function loadCachedUser(){ try { return JSON.parse(localStorage.getItem('record-user')||'null'); } catch { return null; } }
 const navGroups = [
   ['WORKSPACE', [['Dashboard',LayoutDashboard],['Watchlists',ListPlus],['Weekly Trade',TrendingUp],['Sheets',FileSpreadsheet],['Options',Target],['Live Market',Activity]]],
   ['TRADING', [['Open Trades',CandlestickChart],['Trade History',History],['Calendar',CalendarDays],['Holidays',CalendarOff]]]
 ];
 const mobileTabs = [['Sheets', FileSpreadsheet, 'Sheets'], ['Watchlists', ListPlus, 'Watchlists'], ['Dashboard', LayoutDashboard, 'Dashboard'], ['Weekly Trade', TrendingUp, 'Weekly'], ['Live Market', Activity, 'Market'], ['Options', Target, 'Options']];
 function App(){
- const [db,setDb]=useState(seed), [page,setPage]=useState('Dashboard'), [query,setQuery]=useState(''), [theme,setTheme]=useState(()=>{const saved=localStorage.getItem('record-theme');return ['dark','light','black'].includes(saved)?saved:'dark';}), [interfaceMode,setInterfaceMode]=useState(()=>localStorage.getItem('record-interface-mode')==='laptop'?'laptop':'mobile'), [mobile,setMobile]=useState(false), [modal,setModal]=useState(null), [chartSelection,setChartSelection]=useState(null), [editing,setEditing]=useState(null), [notice,setNotice]=useState(''), [exitPrompt,setExitPrompt]=useState(false), [watchlistAction,setWatchlistAction]=useState(null), [marketDate,setMarketDate]=useState(indiaDate()), [historyDate,setHistoryDate]=useState(indiaDate());
+ const cachedToken=localStorage.getItem('record-token')||'';
+ const cachedUser=loadCachedUser();
+ const hasCachedWorkspace=Boolean(cachedToken&&cachedUser&&localStorage.getItem('record-data'));
+ const skipCloudSync=useRef(false);
+ const [db,setDb]=useState(()=>load()), [page,setPage]=useState('Dashboard'), [query,setQuery]=useState(''), [theme,setTheme]=useState(()=>{const saved=localStorage.getItem('record-theme');return ['dark','light','black'].includes(saved)?saved:'dark';}), [interfaceMode,setInterfaceMode]=useState(()=>localStorage.getItem('record-interface-mode')==='laptop'?'laptop':'mobile'), [mobile,setMobile]=useState(false), [modal,setModal]=useState(null), [chartSelection,setChartSelection]=useState(null), [editing,setEditing]=useState(null), [notice,setNotice]=useState(''), [exitPrompt,setExitPrompt]=useState(false), [watchlistAction,setWatchlistAction]=useState(null), [marketDate,setMarketDate]=useState(indiaDate()), [historyDate,setHistoryDate]=useState(indiaDate());
  const updateWeeklyEntries=useCallback(entries=>setDb(current=>({...current,weeklyTrades:entries})),[]);
  const [month,setMonth]=useState(today().slice(0,7));
  const [openTradeEditRequest,setOpenTradeEditRequest]=useState(null);
- const [token,setToken]=useState(localStorage.getItem('record-token')||''),[authReady,setAuthReady]=useState(false),[user,setUser]=useState(null),[syncError,setSyncError]=useState('');
+ const [token,setToken]=useState(cachedToken),[authReady,setAuthReady]=useState(()=>!cachedToken||hasCachedWorkspace),[user,setUser]=useState(cachedUser),[syncError,setSyncError]=useState(''),[remoteReady,setRemoteReady]=useState(()=>!cachedToken);
  const pwa=usePwa();
  const mobileNavigation=useRef(null), allowPwaExit=useRef(false);
  mobileNavigation.current={page,modal,mobile,exitPrompt};
@@ -209,10 +214,10 @@ function App(){
   window.addEventListener('pointerdown',resumeFullscreen,{capture:true,once:true});
   return()=>window.removeEventListener('pointerdown',resumeFullscreen,{capture:true});
  },[authReady,pwa.installed]);
- useEffect(()=>{if(!authReady)return;const splash=document.getElementById('record-boot-splash');if(!splash)return;requestAnimationFrame(()=>splash.classList.add('is-leaving'));const timer=window.setTimeout(()=>splash.remove(),440);return()=>window.clearTimeout(timer);},[authReady]);
- useEffect(()=>{let active=true;(async()=>{if(!token){setAuthReady(true);return;}try{const me=await api('/me');const remote=await api('/data');if(!active)return;setUser(me.user);const {avatarDataUrl,...accountProfile}=me.user;const nextData={...seed,...remote.data,lotOverrides:remote.data?.lotOverrides||{},profile:{...remote.data.profile,...accountProfile}};setDb(nextData);try{localStorage.setItem('record-data',JSON.stringify(nextData));localStorage.setItem('record-user',JSON.stringify(me.user));}catch{}setSyncError('');setAuthReady(true);}catch(e){if(!active)return;try{const cachedData=localStorage.getItem('record-data');const cachedUser=localStorage.getItem('record-user');if((!navigator.onLine||e instanceof TypeError)&&cachedData&&cachedUser){setDb({...seed,...JSON.parse(cachedData)});setUser(JSON.parse(cachedUser));setSyncError('Offline view. Reconnect before editing or syncing.');setAuthReady(true);return;}}catch{}localStorage.removeItem('record-token');setToken('');setUser(null);setAuthReady(true);}})();return()=>{active=false};},[token]);
+ useEffect(()=>{if(!authReady)return;const splash=document.getElementById('record-boot-splash');if(!splash)return;requestAnimationFrame(()=>splash.classList.add('is-leaving'));const timer=window.setTimeout(()=>splash.remove(),190);return()=>window.clearTimeout(timer);},[authReady]);
+ useEffect(()=>{let active=true;(async()=>{if(!token){setAuthReady(true);setRemoteReady(true);return;}try{const [me,remote]=await Promise.all([api('/me'),api('/data')]);if(!active)return;setUser(me.user);const {avatarDataUrl,...accountProfile}=me.user;const nextData={...seed,...remote.data,lotOverrides:remote.data?.lotOverrides||{},profile:{...remote.data.profile,...accountProfile}};skipCloudSync.current=true;setDb(nextData);try{localStorage.setItem('record-data',JSON.stringify(nextData));localStorage.setItem('record-user',JSON.stringify(me.user));}catch{}setSyncError('');setRemoteReady(true);setAuthReady(true);}catch(e){if(!active)return;try{const cachedData=localStorage.getItem('record-data');const cachedUser=localStorage.getItem('record-user');if((!navigator.onLine||e instanceof TypeError)&&cachedData&&cachedUser){setDb({...seed,...JSON.parse(cachedData)});setUser(JSON.parse(cachedUser));setSyncError('Offline view. Reconnect before editing or syncing.');setAuthReady(true);return;}}catch{}localStorage.removeItem('record-token');setToken('');setUser(null);setRemoteReady(false);setAuthReady(true);}})();return()=>{active=false};},[token]);
   useEffect(()=>{
-   if(!token||!authReady||!pwa.online)return;
+   if(!token||!authReady||!remoteReady||!pwa.online)return;
    let active=true,busy=false;
    const capture=async()=>{
     if(busy)return;busy=true;
@@ -222,18 +227,18 @@ function App(){
    };
    capture();const interval=window.setInterval(capture,5*60*1000);
    return()=>{active=false;window.clearInterval(interval);};
-  },[token,authReady,pwa.online]);
+  },[token,authReady,remoteReady,pwa.online]);
  useEffect(()=>{const timer=window.setInterval(()=>{const next=indiaDate();setMarketDate(current=>current===next?current:next);},30000);return()=>window.clearInterval(timer);},[]);
  useEffect(()=>{const onSaved=event=>notifyRecord('RECORD updated',event.detail?.message||'A change was saved to your account.');window.addEventListener('record:change-saved',onSaved);return()=>window.removeEventListener('record:change-saved',onSaved);},[]);
  useEffect(()=>{localStorage.setItem('record-theme',theme);document.documentElement.dataset.recordTheme=theme;document.documentElement.style.colorScheme=theme==='light'?'light':'dark';const themeColor=document.querySelector('meta[name="theme-color"]');if(themeColor)themeColor.content=theme==='black'?'#050505':theme==='light'?'#f3f7f6':'#0b1117';},[theme]);
  useEffect(()=>setHistoryDate(marketDate),[marketDate]);
  useEffect(()=>{if(!token||!authReady)return;try{localStorage.setItem('record-data',JSON.stringify(db));localStorage.setItem('record-user',JSON.stringify(user||{}));}catch{setSyncError('Device storage is full. Your account remains saved in the cloud.');}},[db,token,authReady,user]);
  useEffect(()=>{if(!token||!authReady)return;const lots=db.lotOverrides||{};localStorage.setItem('record-lot-overrides',JSON.stringify(lots));window.dispatchEvent(new CustomEvent('record:lot-overrides',{detail:lots}));},[db.lotOverrides,token,authReady]);
- useEffect(()=>{if(!token||!authReady||!pwa.online)return;const t=setTimeout(()=>{api('/data',{method:'PUT',body:JSON.stringify({data:db})}).then(()=>setSyncError('')).catch(e=>setSyncError(e.message));},500);return()=>clearTimeout(t);},[db,token,authReady,pwa.online]);
+ useEffect(()=>{if(!token||!authReady||!remoteReady||!pwa.online)return;if(skipCloudSync.current){skipCloudSync.current=false;return;}const t=setTimeout(()=>{api('/data',{method:'PUT',body:JSON.stringify({data:db})}).then(()=>setSyncError('')).catch(e=>setSyncError(e.message));},500);return()=>clearTimeout(t);},[db,token,authReady,remoteReady,pwa.online]);
  useEffect(()=>{if(notice){const t=setTimeout(()=>setNotice(''),2600);return()=>clearTimeout(t)}},[notice]);
- function signOut(){localStorage.removeItem('record-token');localStorage.removeItem('record-data');localStorage.removeItem('record-user');localStorage.removeItem('record-lot-overrides');setToken('');setUser(null);setDb(seed);setPage('Dashboard');setAuthReady(true);}
+ function signOut(){localStorage.removeItem('record-token');localStorage.removeItem('record-data');localStorage.removeItem('record-user');localStorage.removeItem('record-lot-overrides');setToken('');setUser(null);setDb(seed);setPage('Dashboard');setRemoteReady(true);setAuthReady(true);}
  function onUserUpdated(updated){setUser(updated);const {avatarDataUrl,...accountProfile}=updated;setDb(current=>({...current,profile:{...current.profile,...accountProfile}}));}
- function onAuthenticated(result){localStorage.removeItem('record-data');localStorage.removeItem('record-user');localStorage.removeItem('record-lot-overrides');localStorage.setItem('record-token',result.token);setUser(result.user);setToken(result.token);setAuthReady(false);}
+ function onAuthenticated(result){localStorage.removeItem('record-data');localStorage.removeItem('record-user');localStorage.removeItem('record-lot-overrides');localStorage.setItem('record-token',result.token);setUser(result.user);setToken(result.token);setRemoteReady(false);setAuthReady(false);}
  if(!authReady)return <div className="auth-screen"><div className="auth-card"><div className="loading-brand"><span className="brand-mark">R</span><i className="loading-ring"/></div><h2>Loading your RECORD</h2><p>Preparing your trading workspace…</p></div></div>;
  if(!token)return <AuthScreen onAuthenticated={onAuthenticated}/>;
   const open=db.trades.filter(t=>t.status==='Open');
@@ -305,8 +310,8 @@ function App(){
     <footer>RECORD <span>•</span> Private trading journal <span>•</span> {syncError?`Save issue: ${syncError}`:'Your account is up to date'}</footer>
   </main>
   <nav className="mobile-bottom-nav" aria-label="Main navigation">{mobileTabs.map(([key,Icon,label])=><button key={key} type="button" className={page===key?'active':''} aria-current={page===key?'page':undefined} onClick={()=>{setPage(key);setMobile(false);}}><Icon size={21}/><span>{label}</span></button>)}</nav>
-  {modal?.type==='watch'&&<WatchModal onClose={()=>setModal(null)} onSave={addWatch} strategies={db.strategies} initial={modal.prefill}/>}
-  {modal?.type==='trade'&&<TradeModal onClose={()=>{setModal(null);setEditing(null)}} onSave={saveTrade} initial={editing||modal.prefill||null} strategies={db.strategies}/>}
+  {modal?.type==='watch'&&<React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading stock form…</div>}><WatchModal onClose={()=>setModal(null)} onSave={addWatch} strategies={db.strategies} initial={modal.prefill}/></React.Suspense>}
+  {modal?.type==='trade'&&<React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading trade form…</div>}><TradeModal onClose={()=>{setModal(null);setEditing(null)}} onSave={saveTrade} initial={editing||modal.prefill||null} strategies={db.strategies}/></React.Suspense>}
   {chartSelection&&<React.Suspense fallback={null}><MarketChartModal item={chartSelection} onClose={()=>setChartSelection(null)}/></React.Suspense>}
   {notice&&<div className="toast"><Check size={17}/>{notice}</div>}
   {exitPrompt&&<div className="mobile-exit-backdrop" role="presentation"><section className="mobile-exit-card" role="dialog" aria-modal="true" aria-labelledby="mobile-exit-title"><span className="mobile-exit-mark">R</span><h2 id="mobile-exit-title">Leave RECORD?</h2><p>Your journal is saved. Would you like to exit the app?</p><div><button className="btn subtle" type="button" onClick={()=>setExitPrompt(false)}>Stay in app</button><button className="btn primary" type="button" onClick={()=>{setExitPrompt(false);allowPwaExit.current=true;window.history.go(-2);window.setTimeout(()=>{if(document.visibilityState==='visible')window.close();},180);}}>Exit app</button></div></section></div>}
@@ -371,9 +376,8 @@ function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChan
    <div className="account-password-fields"><label>Current password<input type="password" autoComplete="current-password" required value={currentPassword} onChange={event=>setCurrentPassword(event.target.value)}/></label><label>New password<input type="password" autoComplete="new-password" minLength="8" required value={newPassword} onChange={event=>setNewPassword(event.target.value)}/></label><label>Confirm new password<input type="password" autoComplete="new-password" minLength="8" required value={confirmPassword} onChange={event=>setConfirmPassword(event.target.value)}/></label></div>
    <div className="settings-save-row"><span>Use at least 8 characters.</span><button className="btn primary" disabled={passwordBusy}><KeyRound size={16}/>{passwordBusy?'Updating…':'Update password'}</button></div>
   </form>
-  <FyersMarketDataSettings/>
+  <React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading market settings…</div>}><FyersMarketDataSettings/><AutomationSettings lotOverrides={lotOverrides} onLotOverridesChange={onLotOverridesChange} pwa={pwa}/></React.Suspense>
   <MobileDeviceLockSettings pwa={pwa}/>
-  <AutomationSettings lotOverrides={lotOverrides} onLotOverridesChange={onLotOverridesChange} pwa={pwa}/>
  </div>;
 }
 function InterfaceModeSettings({mode,onChange}){
@@ -596,7 +600,7 @@ function OpenTradesPage({date,onNavigate,onEditPosition}) {
   }catch(error){setLoadError(error.message||'Could not save this result.');}
   finally{setOutcomeSaving(false);}
  }
-  const stockRows=items=><div className="open-stock-list">{items.map(item=>{const outcome=item.outcome==='Traded'?'Pending':item.outcome||'Pending';const quote=liveQuotes[String(item.symbol||'').toUpperCase()];const entryPrice=Number(item.actualEntry||item.entry)||0;const quantity=Number(item.remainingQuantity??item.actualQuantity??item.quantity)||0;const openPnl=quote?.price>0&&entryPrice>0&&quantity>0?(quote.price-entryPrice)*quantity:null;return <div className="open-stock-item-wrap" key={item._id}><article className="open-stock-row pending"><div className="open-stock-symbol"><b>{item.stockName||item.symbol}</b><small>{item.symbol} · {item.tradingType||'Planned'} · {displayIndiaDate(item.date)}</small></div><div className="open-trades-stock-details"><div><small>Entry / live</small><b>{entryPrice?money(entryPrice):'—'} / {quote?.price>0?money(quote.price):'Waiting'}</b></div><div><small>Target / stop</small><b>{item.target?money(item.target):'—'} / {item.stopLoss?money(item.stopLoss):'—'}</b></div><div><small>Quantity / investment</small><b>{quantity.toLocaleString('en-IN')} / {money(entryPrice*quantity)}</b></div><div><small>Open P&amp;L</small><b className={openPnl===null?'':openPnl>0?'profit':openPnl<0?'loss':''}>{openPnl===null?'Waiting for quote':money(openPnl)}</b></div><div><small>Current result</small><b>{outcome}</b></div></div><div className="open-stock-result-actions">{['Pending','Win','Loss','No Trade'].map(value=><button key={value} type="button" disabled={outcomeSaving} className={`result-btn ${value.toLowerCase().replaceAll(' ','-')} ${outcome===value?'selected':''}`} onClick={()=>selectOutcome(item,value)}>{value}</button>)}<button type="button" className="btn subtle" disabled={outcomeSaving} onClick={()=>selectOutcome(item,'Pending')}>Edit trade / partial exit</button></div></article>{outcomeEntry?.item._id===item._id&&<OutcomeEntryForm entry={outcomeEntry} saving={outcomeSaving} onChange={updateOutcomeEntry} onCancel={()=>setOutcomeEntry(null)} onSubmit={submitOutcomeEntry}/>}</div>})}</div>;
+  const stockRows=items=><div className="open-stock-list">{items.map(item=>{const outcome=item.outcome==='Traded'?'Pending':item.outcome||'Pending';const quote=liveQuotes[String(item.symbol||'').toUpperCase()];const entryPrice=Number(item.actualEntry||item.entry)||0;const quantity=Number(item.remainingQuantity??item.actualQuantity??item.quantity)||0;const openPnl=quote?.price>0&&entryPrice>0&&quantity>0?(quote.price-entryPrice)*quantity:null;return <div className="open-stock-item-wrap" key={item._id}><article className="open-stock-row pending"><div className="open-stock-symbol"><b>{item.stockName||item.symbol}</b><small>{item.symbol} · {item.tradingType||'Planned'} · {displayIndiaDate(item.date)}</small></div><div className="open-trades-stock-details"><div><small>Entry / live</small><b>{entryPrice?money(entryPrice):'—'} / {quote?.price>0?money(quote.price):'Waiting'}</b></div><div><small>Target / stop</small><b>{item.target?money(item.target):'—'} / {item.stopLoss?money(item.stopLoss):'—'}</b></div><div><small>Quantity / investment</small><b>{quantity.toLocaleString('en-IN')} / {money(entryPrice*quantity)}</b></div><div><small>Open P&amp;L</small><b className={openPnl===null?'':openPnl>0?'profit':openPnl<0?'loss':''}>{openPnl===null?'Waiting for quote':money(openPnl)}</b></div><div><small>Current result</small><b>{outcome}</b></div></div><div className="open-stock-result-actions">{['Pending','Win','Loss','No Trade'].map(value=><button key={value} type="button" disabled={outcomeSaving} className={`result-btn ${value.toLowerCase().replaceAll(' ','-')} ${outcome===value?'selected':''}`} onClick={()=>selectOutcome(item,value)}>{value}</button>)}<button type="button" className="btn subtle" disabled={outcomeSaving} onClick={()=>selectOutcome(item,'Pending')}>Edit trade / partial exit</button></div></article>{outcomeEntry?.item._id===item._id&&<React.Suspense fallback={<div className="panel page-loading" role="status">Loading result form…</div>}><OutcomeEntryForm entry={outcomeEntry} saving={outcomeSaving} onChange={updateOutcomeEntry} onCancel={()=>setOutcomeEntry(null)} onSubmit={submitOutcomeEntry}/></React.Suspense>}</div>})}</div>;
   const labels={all:'All open trades',stocks:'Stocks',options:'Options',sheets:'Sheets'};
   return <div className="trade-page open-trades-page">
    <Header eyebrow={`OPEN POSITIONS · ${date}`} title="Open Trades" sub="Choose Stocks, Options, or Sheets, then open a date to review its pending positions." action={<button className="btn subtle" type="button" onClick={load} disabled={loading}><RefreshCw size={15} className={loading?'spin':''}/> Refresh</button>}/>
