@@ -438,6 +438,7 @@ function DashboardHeroCandles(){
 function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSettings,onOpenChart,onAddTrade,onOpenSheets,onOpenHistory,onOpenMarket,onOpenCalendar}){
  const [todayCounts,setTodayCounts]=useState({planned:0,pending:0});
  const [nextSession,setNextSession]=useState('');
+ const [marketHolidays,setMarketHolidays]=useState([]);
  const [plannedStocks,setPlannedStocks]=useState([]);
  const [sheetEntries,setSheetEntries]=useState([]),[optionEntries,setOptionEntries]=useState([]);
  const [historyLoading,setHistoryLoading]=useState(true);
@@ -477,8 +478,8 @@ function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSetting
   let active=true;
   const loadNextSession=async()=>{
    let holidays=[];
-   try{const result=await api('/market-days');holidays=(result.days||[]).filter(day=>day.isHoliday).map(day=>day.date);}catch{}
-   const next=nextMarketDate(date,holidays);
+   try{const result=await api('/market-days');holidays=(result.days||[]).filter(day=>day.isHoliday);setMarketHolidays(holidays); }catch{setMarketHolidays([]);}
+   const next=nextMarketDate(date,holidays.map(day=>day.date));
    if(active)setNextSession(displayIndiaDate(next));
   };
   loadNextSession();
@@ -490,7 +491,7 @@ function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSetting
   <div className="dashboard-session-strip"><span className="dashboard-strip-date"><CalendarDays size={19}/><span><b>Today</b><small>{displayIndiaDate(date)}</small></span></span><span className="dashboard-strip-market"><i/>NSE market · 09:15–15:30 IST</span><span className="dashboard-strip-hint">Live prices update while this page is open</span></div>
   <DashboardMarketData onOpenSettings={onOpenSettings} onOpenChart={onOpenChart}/>
   <div className="stat-grid dashboard-stats"><Stat label="All-time net realized P&L" value={money(lifetime.net)} sub={historyError|| (historyLoading?'Loading complete account history…':`${lifetime.wins} wins · ${lifetime.losses} losses · trades, watchlists, Sheets & Options`)} icon={Wallet} tone={lifetime.net>=0?'green':'red'} onClick={()=>setShowPnlBreakdown(true)}/><Stat label="All-time win rate" value={lifetime.winRate.toFixed(1)+'%'} sub={historyError||`${lifetime.wins} wins · ${lifetime.losses} losses`} icon={Target} tone="blue"/><Stat label="Today realized P&L" value={money(todayPerformance.net)} sub={historyError|| (historyLoading?'Loading today’s results…':`${todayPerformance.totalTrades} completed · ${todayPerformance.noTrades} no trade`)} icon={CalendarDays} tone={todayPerformance.net>=0?'green':'red'} onClick={()=>setShowTodayPnl(true)}/></div>
-  <DashboardOverview rows={pnlRows} date={date} onOpenCalendar={onOpenCalendar}/>
+  <DashboardOverview rows={pnlRows} date={date} holidays={marketHolidays} onOpenCalendar={onOpenCalendar}/>
   <nav className="dashboard-quick-actions" aria-label="Quick actions"><button type="button" className="quick-trade" onClick={onAddTrade}><span><Plus size={19}/></span><b>Add trade</b></button><button type="button" className="quick-watch" onClick={()=>onWatchlistAction('tomorrow')}><span><ListPlus size={19}/></span><b>Add to watchlist</b></button><button type="button" className="quick-today" onClick={()=>onWatchlistAction('today')}><span><CalendarDays size={19}/></span><b>Today’s stocks</b></button><button type="button" className="quick-sheets" onClick={onOpenSheets}><span><FileSpreadsheet size={19}/></span><b>Open Sheets</b></button><button type="button" className="quick-history" onClick={onOpenHistory}><span><History size={19}/></span><b>View history</b></button><button type="button" className="quick-market" onClick={onOpenMarket}><span><ChartNoAxesCombined size={19}/></span><b>Market overview</b></button></nav>
    <section className="dashboard-focus-grid" aria-label="Trading day shortcuts">
    <article className="dashboard-action-card plan-card"><div className="dashboard-card-icon"><CalendarDays size={25}/></div><div className="dashboard-card-copy"><span className="eyebrow">PLAN AHEAD</span><h2>Add Stock for Next Trading Day</h2><p>Build your watchlist and get tomorrow’s ideas ready before the market opens.</p><span className="next-session-date"><CalendarDays size={14}/> Next session · {nextSession||displayIndiaDate(nextMarketDate(date))}</span></div><button className="btn primary dashboard-card-button" onClick={()=>onWatchlistAction('tomorrow')}>Add Stocks <ArrowUpRight size={18}/></button></article>
