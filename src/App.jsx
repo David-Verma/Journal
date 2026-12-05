@@ -20,9 +20,9 @@ import { fetchFyersQuote } from './services/fyers.js';
 import { grossPnl, indiaDate, indiaTime, money, nextTradingDate as nextMarketDate, pnl } from './utils/trading.js';
 import { calculateDailyPerformance, calculateRecordedStockPnl, calculateSheetAverageExitPrice, calculateSheetRealizedPnl, shiftCalendarMonth, summarizeMonth, summarizeWeek, weekStartForDate } from './utils/calendarPerformance.js';
 import './styles/colorful-workspace.css';
-import WeeklyTradePage from './features/weekly/WeeklyTradePage.jsx';
 
 const WatchlistDashboard = React.lazy(() => import('./features/watchlist/WatchlistDashboard.jsx'));
+const WeeklyTradePage = React.lazy(() => import('./features/weekly/WeeklyTradePage.jsx'));
 const SheetsPage = React.lazy(() => import('./features/sheets/SheetsPage.jsx'));
 const StockLibraryPage = React.lazy(() => import('./features/watchlist/StockLibraryPage.jsx'));
 const LiveMarketPage = React.lazy(() => import('./features/market/LiveMarketPage.jsx'));
@@ -155,6 +155,7 @@ const navGroups = [
 const mobileTabs = [['Sheets', FileSpreadsheet, 'Sheets'], ['Watchlists', ListPlus, 'Watchlists'], ['Dashboard', LayoutDashboard, 'Dashboard'], ['Weekly Trade', TrendingUp, 'Weekly'], ['Live Market', Activity, 'Market'], ['Options', Target, 'Options']];
 function App(){
  const [db,setDb]=useState(seed), [page,setPage]=useState('Dashboard'), [query,setQuery]=useState(''), [theme,setTheme]=useState(()=>{const saved=localStorage.getItem('record-theme');return ['dark','light','black'].includes(saved)?saved:'dark';}), [interfaceMode,setInterfaceMode]=useState(()=>localStorage.getItem('record-interface-mode')==='laptop'?'laptop':'mobile'), [mobile,setMobile]=useState(false), [modal,setModal]=useState(null), [chartSelection,setChartSelection]=useState(null), [editing,setEditing]=useState(null), [notice,setNotice]=useState(''), [exitPrompt,setExitPrompt]=useState(false), [watchlistAction,setWatchlistAction]=useState(null), [marketDate,setMarketDate]=useState(indiaDate()), [historyDate,setHistoryDate]=useState(indiaDate());
+ const updateWeeklyEntries=useCallback(entries=>setDb(current=>({...current,weeklyTrades:entries})),[]);
  const [month,setMonth]=useState(today().slice(0,7));
  const [openTradeEditRequest,setOpenTradeEditRequest]=useState(null);
  const [token,setToken]=useState(localStorage.getItem('record-token')||''),[authReady,setAuthReady]=useState(false),[user,setUser]=useState(null),[syncError,setSyncError]=useState('');
@@ -238,7 +239,6 @@ function App(){
   const open=db.trades.filter(t=>t.status==='Open');
   const todayOpen=open.filter(trade=>tradeDate(trade)===marketDate), earlierOpen=open.filter(trade=>tradeDate(trade)!==marketDate);
  const update=(key,value)=>setDb(d=>({...d,[key]:value}));
- const updateWeeklyEntries=useCallback(entries=>setDb(current=>({...current,weeklyTrades:entries})),[]);
  function addWatch(item){if(modal?.editId){update('watchlists',db.watchlists.map(w=>w.id===modal.editId?{...w,...item}:w));setNotice('Watchlist idea updated');}else{update('watchlists',[{...item,id:id(),createdAt:new Date().toISOString(),status:'Planned'},...db.watchlists]);setNotice('Stock saved for that date');}setModal(null);}
   function saveTrade(item){
     const now=new Date(),time=indiaTime(now),wasClosed=editing?.status==='Closed';
