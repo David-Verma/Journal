@@ -385,6 +385,82 @@ router.get('/daily-candle', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.get('/weekly-candle', async (req, res, next) => {
+  try {
+    if (!configured()) return res.status(503).json({ error: 'FYERS is not configured on the server.' });
+    const underlying = String(req.query.symbol || '').trim().toUpperCase();
+    const referenceDate = String(req.query.date || '').trim();
+    if (!fyersSymbol(underlying)) return res.status(400).json({ error: 'Enter a valid NSE stock symbol.' });
+    const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(referenceDate) ? new Date(`${referenceDate}T00:00:00.000Z`) : null;
+    if (!parsedDate || Number.isNaN(parsedDate.valueOf()) || parsedDate.toISOString().slice(0, 10) !== referenceDate) {
+      return res.status(400).json({ error: 'Choose a valid date for the weekly futures lookup.' });
+    }
+    const credentials = await sessionFor(req.user._id);
+    if (!credentials) return res.status(401).json({ error: 'Connect FYERS to load historical weekly futures prices.' });
+    const normalizedSymbol = underlying === 'SOLARIND' ? 'SOLARINDS' : underlying;
+    const underlyingKey = normalizedUnderlying(normalizedSymbol);
+    const requestedContract = String(req.query.contractSymbol || '').trim().toUpperCase();
+    const allowedContracts = (futuresMasterCache.allContracts.get(underlyingKey) || []).slice(0, 3);
+    const selectedFuture = requestedContract
+      ? allowedContracts.find(item => item.symbol === requestedContract)
+      : (await nearestFuturesContracts([])).get(underlyingKey);
+    if (!selectedFuture) return res.status(404).json({ error: requestedContract
+      ? 'That futures contract is no longer among the three available expiries. Refresh contracts and choose again.'
+      : `No active futures contract is available for ${underlying}.` });
+
+    const referenceDay = new Date(`${referenceDate}T12:00:00.000Z`).getUTCDay();
+    const mondayOffset = (referenceDay + 6) % 7;
+    const weekMonday = new Date(`${referenceDate}T00:00:00.000Z`);
+    weekMonday.setUTCDate(weekMonday.getUTCDate() - mondayOffset);
+    const today = istDateKey(Date.now());
+    const nowTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+    const isHistoricalDate = referenceDate < today;
+    const weekIsComplete = isHistoricalDate || referenceDay === 6 || referenceDay === 0 || (referenceDay === 5 && nowTime >= '15:35');
+    if (!weekIsComplete) weekMonday.setUTCDate(weekMonday.getUTCDate() - 7);
+    const latestAllowedWeek = weekMonday.toISOString().slice(0, 10);
+    const rangeStart = new Date(`${latestAllowedWeek}T00:00:00.000Z`);
+    rangeStart.setUTCDate(rangeStart.getUTCDate() - 84);
+    const url = new URL(`${fyersApiBase}/data/history`);
+    url.searchParams.set('symbol', selectedFuture.symbol);
+    url.searchParams.set('resolution', '1W');
+    url.searchParams.set('date_format', '1');
+    url.searchParams.set('range_from', rangeStart.toISOString().slice(0, 10));
+    url.searchParams.set('range_to', referenceDate);
+    url.searchParams.set('cont_flag', '1');
+    const response = await fetch(url, {
+      headers: { Authorization: `${process.env.FYERS_APP_ID}:${credentials.accessToken}` },
+      signal: AbortSignal.timeout(12000)
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || body.s === 'error') return res.status(response.status === 401 ? 401 : 502).json({ error: body.message || `FYERS could not load weekly futures prices for ${underlying}.` });
+    const candles = (Array.isArray(body.candles) ? body.candles : []).filter(row => Array.isArray(row)
+      && Number(row[0]) > 0 && Number(row[1]) > 0 && Number(row[2]) > 0 && Number(row[3]) > 0 && Number(row[4]) > 0
+      && Number(row[2]) >= Number(row[3]));
+    const candle = candles
+      .filter(row => {
+        const candleDate = istDateKey(Number(row[0]) * 1000);
+        const day = new Date(`${candleDate}T12:00:00.000Z`).getUTCDay();
+        const offset = (day + 6) % 7;
+        const candleMonday = new Date(`${candleDate}T00:00:00.000Z`);
+        candleMonday.setUTCDate(candleMonday.getUTCDate() - offset);
+        return candleMonday.toISOString().slice(0, 10) <= latestAllowedWeek;
+      })
+      .sort((a, b) => Number(b[0]) - Number(a[0]))[0];
+    if (!candle) return res.status(404).json({ error: `FYERS has no completed weekly futures candle for ${underlying}.` });
+    const candleDate = istDateKey(Number(candle[0]) * 1000);
+    const weekday = new Date(`${candleDate}T12:00:00.000Z`).getUTCDay();
+    const candleMonday = new Date(`${candleDate}T00:00:00.000Z`);
+    candleMonday.setUTCDate(candleMonday.getUTCDate() - ((weekday + 6) % 7));
+    const weekStart = candleMonday.toISOString().slice(0, 10);
+    const weekEnd = new Date(candleMonday);
+    weekEnd.setUTCDate(weekEnd.getUTCDate() + 4);
+    const high = Number(candle[2]), low = Number(candle[3]), close = Number(candle[4]);
+    if (!(high >= low && close > 0)) return res.status(502).json({ error: 'FYERS returned invalid weekly OHLC values. No prices were filled.' });
+    res.set('Cache-Control', 'private, max-age=60');
+    res.json({ symbol: normalizedSymbol, date: weekEnd.toISOString().slice(0, 10), candleDate, weekStart, weekEnd: weekEnd.toISOString().slice(0, 10), open: Number(candle[1]), high, low, close, volume: Number(candle[5]) || 0, source: 'FYERS completed weekly candle', interval: '1W', instrumentType: 'Futures', contractSymbol: selectedFuture.symbol, expiry: selectedFuture.expiry, lotSize: selectedFuture.lotSize, asOf: new Date().toISOString() });
+  } catch (error) { next(error); }
+});
+
 router.get('/options-chain', async (req, res, next) => {
   try {
     if (!configured()) return res.status(503).json({ error: 'FYERS is not configured on the server.' });
