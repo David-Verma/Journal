@@ -147,10 +147,13 @@ async function quotePairs(symbols) {
   const optionSymbols = new Set(symbols.filter(isOptionContract));
   const stockSymbols = symbols.filter(symbol => !indexSymbols[symbol] && !optionSymbols.has(symbol));
   const contracts = stockSymbols.length ? await nearestFuturesContracts(stockSymbols) : new Map();
+  const listedFutures = new Map([...futuresMasterCache.allContracts.values()].flat().map(contract => [contract.symbol, contract]));
   return symbols.map(symbol => {
     const indexSymbol = indexSymbols[symbol];
     if (indexSymbol) return { symbol, primary: indexSymbol, fallback: null, expiry: null, instrumentType: 'Index' };
     if (optionSymbols.has(symbol)) return { symbol, primary: symbol, fallback: null, expiry: null, instrumentType: 'Options' };
+    const listedFuture = listedFutures.get(symbol);
+    if (listedFuture) return { symbol, primary: listedFuture.symbol, fallback: null, expiry: listedFuture.expiry, instrumentType: 'Futures' };
     const underlying = normalizedUnderlying(symbol === 'SOLARIND' ? 'SOLARINDS' : symbol);
     const future = contracts.get(underlying);
     return {
@@ -500,7 +503,12 @@ router.post('/futures-margin-estimate', async (req, res, next) => {
     if (!sideName) return res.status(400).json({ error: 'Choose Buy or Sell.' });
     const futures = await nearestFuturesContracts([]);
     const underlying = normalizedUnderlying(requested === 'SOLARIND' ? 'SOLARINDS' : requested);
-    const contract = futures.get(underlying);
+    const requestedContract = String(req.body?.contractSymbol || '').trim().toUpperCase();
+    const currentContracts = futuresMasterCache.allContracts.get(underlying) || [];
+    const contract = requestedContract
+      ? currentContracts.slice(0, 3).find(item => item.symbol === requestedContract)
+      : futures.get(underlying);
+    if (requestedContract && !contract) return res.status(400).json({ error: 'Choose one of the currently available FYERS futures contracts.' });
     if (!contract?.lotSize) return res.status(404).json({ error: `No current futures lot is available for ${requested}.` });
     const [quote] = await fetchFyersQuotes([contract.symbol], credentials.accessToken);
     const price = Number(quote?.[1]?.lp);

@@ -1,0 +1,247 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, AlertCircle, ArrowDownRight, ArrowUpRight, CalendarDays, Check, ChevronDown, Clock3, Download, FileSpreadsheet, Info, Pencil, Plus, RefreshCw, Target, Trash2, TrendingDown, TrendingUp, Wallet, X } from 'lucide-react';
+import { api } from '../../services/api.js';
+import StockAutocomplete from '../../components/StockAutocomplete.jsx';
+import useLiveQuotes from '../../hooks/useLiveQuotes.js';
+import { indiaDate, indiaTime, money } from '../../utils/trading.js';
+import './weekly-trade.css';
+
+const addDays = (date, amount) => { const next = new Date(`${date}T00:00:00.000Z`); next.setUTCDate(next.getUTCDate() + amount); return next.toISOString().slice(0, 10); };
+const isWeekend = date => [0, 6].includes(new Date(`${date}T12:00:00.000Z`).getUTCDay());
+const readableDate = date => date ? new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${date}T12:00:00+05:30`)) : '—';
+const price = value => Number.isFinite(Number(value)) && Number(value) > 0 ? `₹${Number(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—';
+const quantity = value => Number(value || 0).toLocaleString('en-IN');
+const quoteKey = trade => trade.contractSymbol || trade.symbol;
+const dailyCandle = async (symbol, date, contractSymbol) => {
+  const query = new URLSearchParams({ symbol, date, contractSymbol });
+  return api(`/fyers/daily-candle?${query}`);
+};
+
+export default function WeeklyTradePage({ entries = [], onEntriesChange }) {
+  const [symbol, setSymbol] = useState('');
+  const [selectedStock, setSelectedStock] = useState(null);
+  const [contracts, setContracts] = useState([]);
+  const [contractSymbol, setContractSymbol] = useState('');
+  const [candle, setCandle] = useState(null);
+  const [margin, setMargin] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [marginLoading, setMarginLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [expanded, setExpanded] = useState(() => new Set());
+  const [downloadFrom, setDownloadFrom] = useState('');
+  const [downloadTo, setDownloadTo] = useState('');
+  const [downloadBusy, setDownloadBusy] = useState(false);
+  const entriesRef = useRef(entries);
+  const processing = useRef(false);
+  const requestRef = useRef(0);
+  entriesRef.current = entries;
+  const pending = useMemo(() => entries.filter(item => item.result === 'Pending'), [entries]);
+  const quotes = useLiveQuotes(pending.map(quoteKey));
+
+  const loadCandle = useCallback(async (stock, contract) => {
+    if (!stock?.symbol || !contract?.symbol) return;
+    const requestId = ++requestRef.current;
+    setLoading(true); setCandle(null); setMargin(null); setError(''); setNotice('');
+    const today = indiaDate();
+    const lastAllowed = indiaTime() >= '15:35' ? today : addDays(today, -1);
+    try {
+      let found = null;
+      for (let offset = 0; offset < 15 && !found; offset += 1) {
+        const date = addDays(lastAllowed, -offset);
+        try { found = await dailyCandle(stock.symbol, date, contract.symbol); }
+        catch (candleError) {
+          if (!/no .*daily candle|market holiday|no data/i.test(candleError.message || '')) throw candleError;
+        }
+      }
+      if (requestId !== requestRef.current) return;
+      if (!found) throw new Error(`FYERS has no completed daily candle for ${stock.symbol} in the last 15 days.`);
+      const lotSize = Number(contract.lotSize || found.lotSize);
+      const close = Number(found.close), low = Number(found.low);
+      if (!(close > 0 && low > 0 && Number.isInteger(lotSize) && lotSize > 0)) throw new Error('FYERS returned incomplete close, low, or lot-size data.');
+      const target = Number((close + 15000 / lotSize).toFixed(2));
+      setCandle({ ...found, lotSize, entry: close, sl: low, tp: target });
+      setLoading(false);
+      setMarginLoading(true);
+      try {
+        const estimate = await api('/fyers/futures-margin-estimate', { method: 'POST', body: JSON.stringify({ symbol: stock.symbol, contractSymbol: contract.symbol, side: 'Buy' }) });
+        if (requestId === requestRef.current) setMargin(estimate);
+      } catch (marginError) {
+        if (requestId === requestRef.current) setNotice(marginError.message || 'FYERS margin is unavailable right now. You can still save the setup.');
+      } finally { if (requestId === requestRef.current) setMarginLoading(false); }
+    } catch (loadError) {
+      if (requestId === requestRef.current) { setError(loadError.message || 'Could not load the FYERS futures candle.'); setLoading(false); }
+    }
+  }, []);
+
+  const chooseStock = async stock => {
+    const lookupId = ++requestRef.current;
+    const chosen = { symbol: String(stock.symbol || '').toUpperCase(), name: stock.name || stock.symbol };
+    setSymbol(chosen.symbol); setSelectedStock(chosen); setContracts([]); setContractSymbol(''); setCandle(null); setMargin(null); setError(''); setNotice('');
+    setLoading(true);
+    try {
+      const result = await api(`/fyers/futures-contracts?symbol=${encodeURIComponent(chosen.symbol)}`);
+      if (lookupId !== requestRef.current) return;
+      const available = result.contracts || [];
+      if (!available.length) throw new Error(`FYERS has no active futures contract for ${chosen.symbol}.`);
+      setContracts(available); setContractSymbol(available[0].symbol);
+      await loadCandle(chosen, available[0]);
+    } catch (loadError) { if (lookupId === requestRef.current) { setError(loadError.message || 'Could not load FYERS futures contracts.'); setLoading(false); } }
+  };
+
+  useEffect(() => {
+    if (!selectedStock || !contractSymbol || !contracts.length) return;
+    const contract = contracts.find(item => item.symbol === contractSymbol);
+    if (contract && !candle && !loading) loadCandle(selectedStock, contract);
+  }, [selectedStock, contractSymbol, contracts, candle, loading, loadCandle]);
+
+  const saveSetup = async () => {
+    if (!selectedStock || !candle || !contractSymbol) return;
+    const contract = contracts.find(item => item.symbol === contractSymbol);
+    const newEntry = {
+      id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      symbol: selectedStock.symbol, name: selectedStock.name, date: candle.date,
+      contractSymbol, expiryDate: contract?.expiryDate || contract?.expiry || candle.expiry, contracts,
+      entry: candle.close, high: candle.high, low: candle.low, close: candle.close,
+      lotSize: Number(contract?.lotSize || candle.lotSize), quantity: Number(contract?.lotSize || candle.lotSize),
+      tp: Number((Number(candle.close) + 15000 / Number(contract?.lotSize || candle.lotSize)).toFixed(2)),
+      sl: Number(candle.low), marginPerLot: Number(margin?.marginPerLot) || null,
+      marginTotal: Number(margin?.marginPerLot) || null,
+      result: 'Pending', exitPrice: null, realizedPnl: null, autoDetectionEnabled: true,
+      lastCheckedDate: candle.date, createdAt: new Date().toISOString()
+    };
+    const next = [newEntry, ...entriesRef.current];
+    onEntriesChange(next);
+    entriesRef.current = next;
+    setNotice(`${newEntry.symbol} saved using ${contractSymbol}.`);
+    setSymbol(''); setSelectedStock(null); setContracts([]); setContractSymbol(''); setCandle(null); setMargin(null);
+  };
+
+  const checkEndOfDay = useCallback(async () => {
+    if (processing.current || indiaTime() < '15:35') return;
+    processing.current = true;
+    try {
+      const today = indiaDate();
+      const current = entriesRef.current;
+      let changed = false;
+      const next = await Promise.all(current.map(async item => {
+        if (item.result !== 'Pending' || item.autoDetectionEnabled === false || (item.lastCheckedDate || item.date) >= today) return item;
+        let date = addDays(item.lastCheckedDate || item.date, 1);
+        while (date <= today) {
+          if (isWeekend(date)) { date = addDays(date, 1); continue; }
+          try {
+            const bar = await dailyCandle(item.symbol, date, item.contractSymbol);
+            const hitSl = Number(bar.low) <= Number(item.sl);
+            const hitTp = Number(bar.high) >= Number(item.tp);
+            if (hitSl || hitTp) {
+              const result = hitSl ? 'SL Hit' : 'TP Hit';
+              const exitPrice = hitSl ? Number(item.sl) : Number(item.tp);
+              const realizedPnl = (exitPrice - Number(item.entry)) * Number(item.quantity);
+              changed = true;
+              return { ...item, result, exitPrice, realizedPnl, autoDetectionEnabled: false, lastCheckedDate: date, resultDate: date, autoDetected: true };
+            }
+          } catch (candleError) {
+            if (!/no .*daily candle|market holiday|no data/i.test(candleError.message || '')) return item;
+          }
+          date = addDays(date, 1);
+        }
+        changed = true;
+        return { ...item, lastCheckedDate: today };
+      }));
+      if (changed) { entriesRef.current = next; onEntriesChange(next); }
+    } finally { processing.current = false; }
+  }, [onEntriesChange]);
+
+  useEffect(() => {
+    checkEndOfDay();
+    const timer = window.setInterval(checkEndOfDay, 5 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [checkEndOfDay]);
+
+  const realized = entries.reduce((sum, item) => sum + (Number(item.realizedPnl) || 0), 0);
+  const marginTotal = entries.reduce((sum, item) => sum + (Number(item.marginTotal) || 0), 0);
+  const unrealized = pending.reduce((sum, item) => {
+    const ltp = Number(quotes[quoteKey(item)]?.price);
+    return sum + (ltp > 0 ? (ltp - Number(item.entry)) * Number(item.quantity) : 0);
+  }, 0);
+  const wins = entries.filter(item => item.result === 'TP Hit' || item.result === 'Win').length;
+  const losses = entries.filter(item => item.result === 'SL Hit' || item.result === 'Loss').length;
+
+  const changeResult = (item, result) => {
+    const exitPrice = result === 'TP Hit' || result === 'Win' ? Number(item.tp) : result === 'SL Hit' || result === 'Loss' ? Number(item.sl) : null;
+    const realizedPnl = exitPrice ? (exitPrice - Number(item.entry)) * Number(item.quantity) : null;
+    const next = entriesRef.current.map(row => row.id === item.id ? { ...row, result, exitPrice, realizedPnl, autoDetectionEnabled: false, autoDetected: false, resultDate: indiaDate() } : row);
+    entriesRef.current = next; onEntriesChange(next);
+  };
+
+  const deleteEntry = item => {
+    if (!window.confirm(`Delete ${item.symbol} from Weekly Trade?`)) return;
+    const next = entriesRef.current.filter(row => row.id !== item.id);
+    entriesRef.current = next; onEntriesChange(next);
+  };
+
+  const changeFuture = async (item, nextSymbol) => {
+    const chosen = item.contracts?.find(contract => contract.symbol === nextSymbol);
+    if (!chosen) return;
+    try {
+      const result = await dailyCandle(item.symbol, item.date, chosen.symbol);
+      const lotSize = Number(chosen.lotSize || result.lotSize);
+      const close = Number(result.close), target = Number((close + 15000 / lotSize).toFixed(2));
+      const estimate = await api('/fyers/futures-margin-estimate', { method: 'POST', body: JSON.stringify({ symbol: item.symbol, contractSymbol: chosen.symbol, side: 'Buy' }) }).catch(() => null);
+      const next = entriesRef.current.map(row => row.id === item.id ? { ...row, contractSymbol: chosen.symbol, expiryDate: chosen.expiryDate || chosen.expiry, entry: close, close, high: Number(result.high), low: Number(result.low), sl: Number(result.low), tp: target, lotSize, quantity: lotSize, marginPerLot: Number(estimate?.marginPerLot) || null, marginTotal: Number(estimate?.marginPerLot) || null, result: 'Pending', exitPrice: null, realizedPnl: null, autoDetectionEnabled: true, lastCheckedDate: item.date, autoDetected: false, date: result.date } : row);
+      entriesRef.current = next; onEntriesChange(next);
+    } catch (changeError) { setError(changeError.message || 'Could not load data for that futures expiry.'); }
+  };
+
+  async function exportData(range = {}) {
+    if (range.from && range.to && range.from > range.to) { setError('The start date must be on or before the end date.'); return; }
+    setDownloadBusy(true); setError('');
+    try {
+      const rows = entries.filter(item => (!range.from || item.date >= range.from) && (!range.to || item.date <= range.to));
+      const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[ch]);
+      const cols = '<Column ss:Width="105"/><Column ss:Width="135"/><Column ss:Width="250"/><Column ss:Width="115"/><Column ss:Width="115"/><Column ss:Width="115"/><Column ss:Width="85"/><Column ss:Width="115"/><Column ss:Width="135"/><Column ss:Width="130"/><Column ss:Width="110"/>';
+      const headers = ['Date', 'Symbol', 'Future contract', 'Entry', 'Target', 'Stop loss', 'Lot qty', 'Result', 'Margin / lot', 'Realized P&L', 'Unrealized P&L'];
+      const head = '<Row ss:StyleID="Header" ss:Height="30">' + headers.map(value => `<Cell ss:StyleID="Header"><Data ss:Type="String">${esc(value)}</Data></Cell>`).join('') + '</Row>';
+      const body = rows.map(item => { const ltp = Number(quotes[quoteKey(item)]?.price); const upnl = item.result === 'Pending' && ltp > 0 ? (ltp - Number(item.entry)) * Number(item.quantity) : ''; const values = [item.date, item.symbol, item.contractSymbol, item.entry, item.tp, item.sl, item.quantity, item.result, item.marginPerLot ?? '', item.realizedPnl ?? '', upnl]; return '<Row ss:Height="25">' + values.map((value, index) => { const type = typeof value === 'number' && Number.isFinite(value) ? 'Number' : 'String'; const style = index === 0 ? 'Date' : [3,4,5,8,9,10].includes(index) ? 'Money' : index === 6 ? 'Qty' : 'Default'; const cellValue = type === 'Number' ? String(Number(value.toFixed(2))) : esc(value); return `<Cell ss:StyleID="${style}"><Data ss:Type="${type}">${cellValue}</Data></Cell>`; }).join('') + '</Row>'; }).join('');
+      const styles = '<Styles><Style ss:ID="Default"><Font ss:FontName="Aptos" ss:Size="11" ss:Color="#243247"/><Alignment ss:Vertical="Center"/></Style><Style ss:ID="Header"><Font ss:FontName="Aptos Display" ss:Size="11" ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#263B63" ss:Pattern="Solid"/><Alignment ss:Vertical="Center"/></Style><Style ss:ID="Date"><NumberFormat ss:Format="dd-mmm-yyyy"/><Alignment ss:Vertical="Center"/></Style><Style ss:ID="Money"><NumberFormat ss:Format="#,##0.00;[Red]-#,##0.00"/><Alignment ss:Horizontal="Right" ss:Vertical="Center"/></Style><Style ss:ID="Qty"><NumberFormat ss:Format="#,##0"/><Alignment ss:Horizontal="Right" ss:Vertical="Center"/></Style></Styles>';
+      const xml = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' + styles + '<Worksheet ss:Name="Weekly Trade"><Table>' + cols + head + body + '</Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><FreezePanes/><FrozenNoSplit/><SplitHorizontal>1</SplitHorizontal><TopRowBottomPane>1</TopRowBottomPane><ActivePane>2</ActivePane></WorksheetOptions></Worksheet></Workbook>';
+      const blob = new Blob([xml], { type: 'application/vnd.ms-excel;charset=utf-8' }); const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = range.from || range.to ? `RECORD-weekly-${range.from || 'start'}-to-${range.to || 'latest'}.xls` : `RECORD-weekly-trade-${indiaDate()}.xls`; anchor.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1200);
+    } catch (downloadError) { setError(downloadError.message || 'Could not create the spreadsheet.'); }
+    finally { setDownloadBusy(false); }
+  }
+
+  return <div className="weekly-trade-page">
+    <header className="page-head"><div><span className="eyebrow">WORKSPACE · FUTURES JOURNAL</span><h1>Weekly Trade</h1><p>Add a stock name to load its nearest FYERS future. Entry, stop, target, lot size, and one-lot margin are calculated for you.</p></div><span className="weekly-live-pill"><i/>FYERS futures</span></header>
+    <section className="weekly-stats" aria-label="Weekly trade totals">
+      <article><span><Wallet size={17}/> Total margin</span><b>{money(marginTotal)}</b><small>{entries.length} futures · margin captured per lot</small></article>
+      <article><span><TrendingUp size={17}/> Realized return</span><b className={realized < 0 ? 'negative' : 'positive'}>{money(realized)}</b><small>{wins} wins · {losses} losses</small></article>
+      <article><span><Activity size={17}/> Total stocks</span><b>{entries.length}</b><small>{pending.length} pending · {entries.length - pending.length} completed</small></article>
+      <article><span><TrendingDown size={17}/> Unrealized P&amp;L</span><b className={unrealized < 0 ? 'negative' : unrealized > 0 ? 'positive' : ''}>{money(unrealized)}</b><small>Live futures price · pending positions</small></article>
+    </section>
+
+    <section className="panel weekly-add-card"><div className="weekly-section-heading"><span className="weekly-icon"><Plus size={20}/></span><div><h2>Add a weekly trade</h2><p>Enter a stock name. FYERS fills the latest completed futures candle and margin for one lot.</p></div></div>
+      <label className="weekly-symbol-label">Stock name / symbol</label>
+      <StockAutocomplete value={symbol} onChange={event => { requestRef.current += 1; setLoading(false); setSymbol(event.target.value); setSelectedStock(null); setContracts([]); setContractSymbol(''); setCandle(null); setMargin(null); setError(''); setNotice(''); }} onSelect={chooseStock} placeholder="Search and select a stock" aria-label="Search a stock for weekly futures"/>
+      {selectedStock && <div className="weekly-contract-picker"><label><span>FYERS futures contract</span><select value={contractSymbol} onChange={event => { setContractSymbol(event.target.value); setCandle(null); setMargin(null); }}><option value="">Choose contract</option>{contracts.map(contract => <option key={contract.symbol} value={contract.symbol}>{contract.expiryDate || contract.expiry || 'Expiry'} · {contract.symbol} · Lot {quantity(contract.lotSize)}</option>)}</select></label><button className="btn subtle" type="button" disabled={loading || marginLoading} onClick={() => contracts.find(item => item.symbol === contractSymbol) && loadCandle(selectedStock, contracts.find(item => item.symbol === contractSymbol))}><RefreshCw size={15}/> Refresh FYERS</button></div>}
+      {loading && <p className="weekly-loading"><RefreshCw size={15} className="spin"/> Finding the latest completed futures candle…</p>}
+      {error && <p className="weekly-message error" role="alert"><AlertCircle size={15}/>{error}</p>}
+      {notice && <p className="weekly-message info" role="status"><Info size={15}/>{notice}</p>}
+      {candle && <div className="weekly-preview"><div className="weekly-preview-top"><div><span className="eyebrow">AUTOMATIC FUTURES PLAN</span><h3>{selectedStock.name} <small>{selectedStock.symbol}</small></h3><p>{candle.contractSymbol} · candle {readableDate(candle.date)} · lot {quantity(candle.lotSize)}</p></div><span className="weekly-source-badge"><Check size={14}/> FYERS</span></div>
+        <div className="weekly-level-grid"><div><small>Entry · close</small><b>{price(candle.close)}</b></div><div><small>Stop loss · low</small><b className="negative">{price(candle.low)}</b></div><div><small>Target · close + ₹15,000 ÷ lot</small><b className="positive">{price(candle.tp)}</b></div><div><small>Daily high</small><b>{price(candle.high)}</b></div></div>
+        <div className="weekly-preview-bottom"><span><Wallet size={15}/>{marginLoading ? 'Checking FYERS margin…' : margin ? `${money(margin.marginPerLot)} margin for 1 lot` : 'Margin estimate unavailable'}</span><button className="btn primary" type="button" onClick={saveSetup}><Plus size={16}/> Add weekly trade</button></div>
+      </div>}
+    </section>
+
+    <section className="panel weekly-download-card"><div><span className="weekly-icon"><Download size={19}/></span><div><h2>Download data</h2><p>Formatted spreadsheet for all weekly trades or a custom date range.</p></div></div><button className="btn primary" type="button" disabled={downloadBusy} onClick={() => exportData()}><FileSpreadsheet size={16}/>{downloadBusy ? 'Preparing…' : 'Download all data'}</button><div className="weekly-date-range"><b>Custom dates</b><label>From<input type="date" value={downloadFrom} onChange={event => setDownloadFrom(event.target.value)}/></label><label>To<input type="date" value={downloadTo} onChange={event => setDownloadTo(event.target.value)}/></label><button className="btn subtle" type="button" disabled={downloadBusy || (!downloadFrom && !downloadTo)} onClick={() => exportData({ from: downloadFrom, to: downloadTo })}><Download size={15}/> Download selected dates</button></div></section>
+
+    <section className="weekly-records-section"><header className="weekly-records-heading"><div><span className="eyebrow">YOUR FUTURES JOURNAL</span><h2>Weekly trade records</h2><p>{entries.length} saved · EOD TP/SL checks run after 3:35 PM IST while this page is available.</p></div><span className="weekly-count">{pending.length} open</span></header>
+      {entries.length ? <div className="weekly-record-list">{entries.map(item => {
+        const quote = quotes[quoteKey(item)]; const ltp = Number(quote?.price); const isOpen = expanded.has(item.id); const unrealizedPnl = item.result === 'Pending' && ltp > 0 ? (ltp - Number(item.entry)) * Number(item.quantity) : null; const pnl = item.result === 'Pending' ? unrealizedPnl : Number(item.realizedPnl); const distance = level => ltp > 0 ? { points: Math.abs(level - ltp), percent: Math.abs(level - ltp) / ltp * 100, reached: (level === Number(item.tp) && ltp >= level) || (level === Number(item.sl) && ltp <= level) } : null;
+        const tpDistance = distance(Number(item.tp)), slDistance = distance(Number(item.sl));
+        return <article className={`weekly-record ${isOpen ? 'expanded' : ''}`} key={item.id}><div className="weekly-record-main"><button className="weekly-record-title" type="button" onClick={() => setExpanded(current => { const next = new Set(current); next.has(item.id) ? next.delete(item.id) : next.add(item.id); return next; })}><span className="weekly-symbol-mark">{item.symbol.slice(0,1)}</span><span><b>{item.symbol}</b><small>{item.name} · {readableDate(item.date)}</small><small className="weekly-contract-label">{item.contractSymbol}</small></span><ChevronDown size={17}/></button><div className="weekly-record-level"><small>Entry / TP / SL</small><b>{price(item.entry)} <i>/</i> {price(item.tp)} <i>/</i> {price(item.sl)}</b><small>{quantity(item.lotSize)} units · {item.expiryDate || 'Futures'}</small></div><div className="weekly-record-price"><small>{item.result === 'Pending' ? 'Live futures price' : `Exit · ${readableDate(item.resultDate || item.date)}`}</small><b>{item.result === 'Pending' ? price(ltp) : price(item.exitPrice)}</b><span className={pnl > 0 ? 'positive' : pnl < 0 ? 'negative' : ''}>{pnl === null || !Number.isFinite(pnl) ? 'P&L unavailable' : money(pnl)}</span></div><span className={`weekly-result-badge ${item.result === 'Pending' ? 'pending' : item.result.includes('SL') || item.result === 'Loss' ? 'loss' : 'win'}`}>{item.result}</span><div className="weekly-record-actions"><button type="button" className="icon-btn" title="Open details" onClick={() => setExpanded(current => new Set(current).add(item.id))}><Info size={16}/></button><button type="button" className="icon-btn danger" title="Delete weekly trade" onClick={() => deleteEntry(item)}><Trash2 size={16}/></button></div></div>
+          {isOpen && <div className="weekly-detail-panel"><div className="weekly-detail-contract"><label>Futures contract<select value={item.contractSymbol} disabled={item.result !== 'Pending'} onChange={event => changeFuture(item, event.target.value)}>{(item.contracts || [{ symbol: item.contractSymbol, expiryDate: item.expiryDate, lotSize: item.lotSize }]).map(contract => <option key={contract.symbol} value={contract.symbol}>{contract.expiryDate || contract.expiry || 'Expiry'} · {contract.symbol}</option>)}</select></label><button type="button" className="text-btn" onClick={() => setExpanded(current => { const next = new Set(current); next.delete(item.id); return next; })}><X size={15}/> Close details</button></div><div className="weekly-detail-grid"><span><small>Source candle</small><b>{readableDate(item.date)}</b></span><span><small>Daily high / low / close</small><b>{price(item.high)} / {price(item.low)} / {price(item.close)}</b></span><span><small>Lot size</small><b>{quantity(item.lotSize)} units · one lot</b></span><span><small>FYERS margin · one lot</small><b>{item.marginPerLot ? money(item.marginPerLot) : 'Not available'}</b></span><span><small>Target distance from LTP</small><b>{tpDistance ? `${tpDistance.reached ? 'Reached' : price(tpDistance.points)} · ${tpDistance.percent.toFixed(2)}%` : 'Waiting for quote'}</b></span><span><small>Stop distance from LTP</small><b>{slDistance ? `${slDistance.reached ? 'Reached' : price(slDistance.points)} · ${slDistance.percent.toFixed(2)}%` : 'Waiting for quote'}</b></span><span><small>Auto EOD detection</small><b>{item.autoDetectionEnabled ? 'On · next check after market close' : 'Off · manually reviewed'}</b></span><span><small>Net result</small><b className={pnl > 0 ? 'positive' : pnl < 0 ? 'negative' : ''}>{pnl === null || !Number.isFinite(pnl) ? 'Unavailable' : money(pnl)}</b></span></div><div className="weekly-detail-actions"><label>Set result<select value={item.result} onChange={event => changeResult(item, event.target.value)}><option value="Pending">Pending</option><option value="TP Hit">TP Hit · Win</option><option value="SL Hit">SL Hit · Loss</option></select></label>{item.autoDetected && <p><Check size={14}/> Automatically marked from FYERS daily high/low. Editing disables automatic checks.</p>}</div></div>}
+        </article>;
+      })}</div> : <div className="panel weekly-empty"><span className="weekly-icon"><CalendarDays size={21}/></span><h3>No weekly trades yet</h3><p>Search a stock above to load its latest completed future candle and one-lot FYERS margin.</p></div>}
+    </section>
+  </div>;
+}

@@ -1495,6 +1495,9 @@ input:disabled, select:disabled, button:disabled { cursor: not-allowed; }
 }
 /* Laptop-style interface, adapted to a phone viewport when selected in Settings. */
 @media (max-width: 700px) {
+  .mobile-bottom-nav { grid-template-columns:repeat(6,minmax(0,1fr));left:8px;right:8px;gap:2px;padding:6px; }
+  .mobile-bottom-nav button { min-height:55px;font-size:8px; }
+  .mobile-bottom-nav button svg { width:19px;height:19px; }
   .app.interface-laptop {
     background-image:radial-gradient(ellipse at 85% 0%,color-mix(in srgb,var(--blue) 14%,transparent),transparent 35%),radial-gradient(ellipse at 0% 85%,color-mix(in srgb,var(--purple) 11%,transparent),transparent 32%);
   }

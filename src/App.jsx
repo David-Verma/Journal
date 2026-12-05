@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LayoutDashboard, ListPlus, CandlestickChart, History, CalendarDays, CalendarOff, ChartNoAxesCombined, BookOpen, Settings, Search, Plus, Download, Upload, Moon, Sun, Menu, X, ChevronDown, ChevronLeft, ChevronRight, Trash2, Pencil, Eye, TrendingUp, TrendingDown, Wallet, Target, ShieldCheck, CircleHelp, LogOut, FileSpreadsheet, Filter, Check, AlertTriangle, Bot, Send, LockKeyhole, ArrowUpRight, Clock3, Activity, Camera, KeyRound, Save, RefreshCw } from 'lucide-react';
 import { api } from './services/api.js';
 import Modal from './components/Modal.jsx';
@@ -20,6 +20,7 @@ import { fetchFyersQuote } from './services/fyers.js';
 import { grossPnl, indiaDate, indiaTime, money, nextTradingDate as nextMarketDate, pnl } from './utils/trading.js';
 import { calculateDailyPerformance, calculateRecordedStockPnl, calculateSheetAverageExitPrice, calculateSheetRealizedPnl, shiftCalendarMonth, summarizeMonth, summarizeWeek, weekStartForDate } from './utils/calendarPerformance.js';
 import './styles/colorful-workspace.css';
+import WeeklyTradePage from './features/weekly/WeeklyTradePage.jsx';
 
 const WatchlistDashboard = React.lazy(() => import('./features/watchlist/WatchlistDashboard.jsx'));
 const SheetsPage = React.lazy(() => import('./features/sheets/SheetsPage.jsx'));
@@ -47,7 +48,7 @@ const durationLabel = minutes => {
 const openDurationLabel = (entryTime, exitTime) => durationLabel(durationMinutesBetween(entryTime, exitTime));
 const id = () => crypto.randomUUID ? crypto.randomUUID() : String(Date.now()+Math.random());
 const seed = {
-  watchlists: [], trades: [], lotOverrides: {}, strategies: ['Breakout','Pullback','Reversal','Support / Resistance','Other'],
+  watchlists: [], trades: [], weeklyTrades: [], lotOverrides: {}, strategies: ['Breakout','Pullback','Reversal','Support / Resistance','Other'],
   profile: {name:'Trader', email:'local@record.app'}
 };
 function performanceRows(trades = [], stocks = [], sheets = [], options = []) {
@@ -148,10 +149,10 @@ function rangePerformance(rows, { start, end }) {
 }
 function load(){ try { return {...seed,...JSON.parse(localStorage.getItem('record-data')||'{}')}; } catch { return seed; } }
 const navGroups = [
-  ['WORKSPACE', [['Dashboard',LayoutDashboard],['Watchlists',ListPlus],['Sheets',FileSpreadsheet],['Options',Target],['Live Market',Activity]]],
+  ['WORKSPACE', [['Dashboard',LayoutDashboard],['Watchlists',ListPlus],['Weekly Trade',TrendingUp],['Sheets',FileSpreadsheet],['Options',Target],['Live Market',Activity]]],
   ['TRADING', [['Open Trades',CandlestickChart],['Trade History',History],['Calendar',CalendarDays],['Holidays',CalendarOff]]]
 ];
-const mobileTabs = [['Sheets', FileSpreadsheet, 'Sheets'], ['Watchlists', ListPlus, 'Watchlists'], ['Dashboard', LayoutDashboard, 'Dashboard'], ['Live Market', Activity, 'Market'], ['Options', Target, 'Options']];
+const mobileTabs = [['Sheets', FileSpreadsheet, 'Sheets'], ['Watchlists', ListPlus, 'Watchlists'], ['Dashboard', LayoutDashboard, 'Dashboard'], ['Weekly Trade', TrendingUp, 'Weekly'], ['Live Market', Activity, 'Market'], ['Options', Target, 'Options']];
 function App(){
  const [db,setDb]=useState(seed), [page,setPage]=useState('Dashboard'), [query,setQuery]=useState(''), [theme,setTheme]=useState(()=>{const saved=localStorage.getItem('record-theme');return ['dark','light','black'].includes(saved)?saved:'dark';}), [interfaceMode,setInterfaceMode]=useState(()=>localStorage.getItem('record-interface-mode')==='laptop'?'laptop':'mobile'), [mobile,setMobile]=useState(false), [modal,setModal]=useState(null), [chartSelection,setChartSelection]=useState(null), [editing,setEditing]=useState(null), [notice,setNotice]=useState(''), [exitPrompt,setExitPrompt]=useState(false), [watchlistAction,setWatchlistAction]=useState(null), [marketDate,setMarketDate]=useState(indiaDate()), [historyDate,setHistoryDate]=useState(indiaDate());
  const [month,setMonth]=useState(today().slice(0,7));
@@ -237,6 +238,7 @@ function App(){
   const open=db.trades.filter(t=>t.status==='Open');
   const todayOpen=open.filter(trade=>tradeDate(trade)===marketDate), earlierOpen=open.filter(trade=>tradeDate(trade)!==marketDate);
  const update=(key,value)=>setDb(d=>({...d,[key]:value}));
+ const updateWeeklyEntries=useCallback(entries=>setDb(current=>({...current,weeklyTrades:entries})),[]);
  function addWatch(item){if(modal?.editId){update('watchlists',db.watchlists.map(w=>w.id===modal.editId?{...w,...item}:w));setNotice('Watchlist idea updated');}else{update('watchlists',[{...item,id:id(),createdAt:new Date().toISOString(),status:'Planned'},...db.watchlists]);setNotice('Stock saved for that date');}setModal(null);}
   function saveTrade(item){
     const now=new Date(),time=indiaTime(now),wasClosed=editing?.status==='Closed';
@@ -288,6 +290,7 @@ function App(){
     <React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading {page}…</div>}>
     {page==='Dashboard'&&<Dashboard trades={db.trades} date={marketDate} onWatchlistAction={openWatchlistAction} onManageHolidays={()=>setPage('Holidays')} onOpenSettings={()=>setPage('Settings')} onOpenChart={openMarketChart} onAddTrade={()=>{setEditing(null);setModal({type:'trade'});}} onOpenSheets={()=>setPage('Sheets')} onOpenHistory={()=>setPage('Trade History')} onOpenMarket={()=>setPage('Live Market')} onOpenCalendar={()=>{setMonth(marketDate.slice(0,7));setPage('Calendar');}}/>}
     {page==='Watchlists'&&<WatchlistDashboard pro={true} strategies={db.strategies||[]} trades={db.trades} onRecordTrade={executeWatchlistItem} onOpenLibrary={()=>setPage('Stock Library')} initialAction={watchlistAction} onActionHandled={()=>setWatchlistAction(null)}/>}
+    {page==='Weekly Trade'&&<WeeklyTradePage entries={db.weeklyTrades||[]} onEntriesChange={updateWeeklyEntries}/>}
     {page==='Sheets'&&<SheetsPage initialEditId={openTradeEditRequest?.type==='sheet'?openTradeEditRequest.id:''} onInitialEditHandled={()=>setOpenTradeEditRequest(null)}/>}
     {page==='Options'&&<OptionsPage initialEditId={openTradeEditRequest?.type==='option'?openTradeEditRequest.id:''} onInitialEditHandled={()=>setOpenTradeEditRequest(null)}/>}
     {page==='Live Market'&&<LiveMarketPage onOpenChart={openMarketChart}/>}
