@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - native-android-premium-ui
+      - main
 
 concurrency:
   group: record-android-${{ github.ref }}
