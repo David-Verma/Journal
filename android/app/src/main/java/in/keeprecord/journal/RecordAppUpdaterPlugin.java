@@ -17,6 +17,22 @@ import com.getcapacitor.JSObject;
 @CapacitorPlugin(name = "RecordAppUpdater")
 public class RecordAppUpdaterPlugin extends Plugin {
     @PluginMethod
+    public void getInstalledVersion(PluginCall call) {
+        try {
+            android.content.pm.PackageInfo info = getContext().getPackageManager()
+                .getPackageInfo(getContext().getPackageName(), 0);
+            long code = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                ? info.getLongVersionCode() : info.versionCode;
+            JSObject result = new JSObject();
+            result.put("versionCode", code);
+            result.put("versionName", info.versionName == null ? "Unknown" : info.versionName);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("Could not read the installed RECORD version: " + error.getMessage());
+        }
+    }
+
+    @PluginMethod
     public void downloadAndInstall(PluginCall call) {
         String url = call.getString("url");
         String fileName = call.getString("fileName", "RECORD-update.apk");
