@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { createDeviceLock, DEVICE_LOCK_EVENT, readDeviceLock, saveDeviceLock, verifyDevicePin } from './deviceLock.js';
+import { isNativeAndroidApp } from '../../native/androidShell.js';
+import { authenticateRecordBiometric, checkRecordBiometric } from '../../native/biometric.js';
 import './mobile-device-lock.css';
 
 const isMobileApp = () => window.matchMedia('(max-width: 767px)').matches && (navigator.maxTouchPoints > 0 || 'ontouchstart' in window);
@@ -8,6 +10,7 @@ const isStandalone = () => window.matchMedia?.('(display-mode: standalone)').mat
 
 export function MobileDeviceLockSettings({ pwa }) {
   const [available, setAvailable] = useState(false);
+  const [biometricAvailable, setBiometricAvailable] = useState(false);
   const [config, setConfig] = useState(readDeviceLock);
   const [currentPin, setCurrentPin] = useState('');
   const [pin, setPin] = useState('');
@@ -18,9 +21,13 @@ export function MobileDeviceLockSettings({ pwa }) {
 
   useEffect(() => {
     const update = event => setConfig(event.detail || readDeviceLock());
-    const check = () => setAvailable(Boolean(pwa.installed && isStandalone() && isMobileApp()));
+    const check = async () => {
+      const native = isNativeAndroidApp();
+      setAvailable(Boolean(native || (pwa.installed && isStandalone() && isMobileApp())));
+      if (native) { try { const result = await checkRecordBiometric(); setBiometricAvailable(Boolean(result.available)); } catch { setBiometricAvailable(false); } }
+    };
     check(); window.addEventListener('resize', check); window.addEventListener(DEVICE_LOCK_EVENT, update); window.addEventListener('storage', update);
-    return () => { window.removeEventListener('resize', check); window.removeEventListener(DEVICE_LOCK_EVENT, update); window.removeEventListener('storage', update); };
+    return () => { window.removeEventListener('resize', check); window.removeEventListener('resize', check); window.removeEventListener(DEVICE_LOCK_EVENT, update); window.removeEventListener('storage', update); };
   }, [pwa.installed]);
 
   if (!available) return null;
@@ -46,6 +53,20 @@ export function MobileDeviceLockSettings({ pwa }) {
     finally { setBusy(false); }
   }
 
+  async function toggleBiometric() {
+    setError(''); setMessage('');
+    if (!config?.enabled) { setError('Enable the app passcode first.'); return; }
+    if (!biometricAvailable) { setError('No enrolled fingerprint or secure device credential is available. Set it up in Android Settings first.'); return; }
+    setBusy(true);
+    try {
+      await authenticateRecordBiometric();
+      const next = { ...config, biometricEnabled: !config.biometricEnabled };
+      saveDeviceLock(next); setConfig(next);
+      setMessage(next.biometricEnabled ? 'Fingerprint / device unlock enabled.' : 'Biometric unlock disabled.');
+    } catch (authError) { setError(authError.message || 'Could not verify your identity.'); }
+    finally { setBusy(false); }
+  }
+
   function updateTimeout(value) {
     if (!config?.enabled) return;
     const next = { ...config, timeoutMinutes: Number(value) };
@@ -55,6 +76,7 @@ export function MobileDeviceLockSettings({ pwa }) {
   return <section className="panel device-lock-settings">
     <div className="settings-card-heading"><div><span className="eyebrow">THIS MOBILE DEVICE</span><h2>App lock</h2><p>Protect your open journal with a passcode when you leave the app or after inactivity.</p></div><span className="settings-security-icon"><LockKeyhole size={19}/></span></div>
     <div className="device-lock-note"><ShieldCheck size={17}/><span>RECORD account sign-in remains unchanged. This passcode is a private screen lock for this installed app on this phone.</span></div>
+    {isNativeAndroidApp() && <div className="device-biometric-row"><div><b>Fingerprint / phone screen lock</b><small>{biometricAvailable ? 'Use Android biometric authentication or your phone PIN to unlock RECORD.' : 'Set up a fingerprint or secure screen lock in Android Settings first.'}</small></div><button type="button" className={`btn ${config?.biometricEnabled?'primary':'subtle'}`} onClick={toggleBiometric} disabled={busy || !config?.enabled || !biometricAvailable}>{config?.biometricEnabled?'Enabled':'Enable'}</button></div>}
     {config?.enabled && <label className="device-lock-timeout">Lock after inactivity<select value={config.timeoutMinutes || 5} onChange={event => updateTimeout(event.target.value)}><option value="1">1 minute</option><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></label>}
     <form className="device-lock-form" onSubmit={enableOrUpdate}>
       {config?.enabled && <label>Current app passcode<input inputMode="numeric" autoComplete="current-password" type="password" pattern="[0-9]{6,8}" minLength="6" maxLength="8" value={currentPin} onChange={event => setCurrentPin(event.target.value.replace(/\D/g, '').slice(0, 8))} required/></label>}
@@ -68,11 +90,11 @@ export function MobileDeviceLockSettings({ pwa }) {
 
 export default function MobileDeviceLock({ pwa, onSignOut }) {
   const [config, setConfig] = useState(readDeviceLock);
-  const [locked, setLocked] = useState(() => Boolean(readDeviceLock()?.enabled && isStandalone() && isMobileApp()));
+  const [locked, setLocked] = useState(() => Boolean(readDeviceLock()?.enabled && (isNativeAndroidApp() || (isStandalone() && isMobileApp()))));
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const active = Boolean(pwa.installed && isStandalone() && isMobileApp() && config?.enabled);
+  const active = Boolean(config?.enabled && (isNativeAndroidApp() || (pwa.installed && isStandalone() && isMobileApp())));
 
   useEffect(() => {
     const update = event => { const next = event.detail || readDeviceLock(); setConfig(next); if (!next?.enabled) setLocked(false); };
@@ -95,6 +117,13 @@ export default function MobileDeviceLock({ pwa, onSignOut }) {
     return () => { window.clearTimeout(timer); ['pointerdown', 'keydown', 'touchstart'].forEach(type => window.removeEventListener(type, reset)); document.removeEventListener('visibilitychange', onVisibility); };
   }, [active, locked, config?.timeoutMinutes]);
 
+  async function unlockWithBiometric() {
+    setError(''); setBusy(true);
+    try { await authenticateRecordBiometric(); setLocked(false); setPin(''); }
+    catch (unlockError) { setError(unlockError.message || 'Biometric authentication was not completed.'); }
+    finally { setBusy(false); }
+  }
+
   async function unlock(event) {
     event.preventDefault(); setError(''); setBusy(true);
     try { if (!(await verifyDevicePin(pin, config))) throw new Error('That passcode is not correct.'); setLocked(false); setPin(''); }
@@ -103,5 +132,5 @@ export default function MobileDeviceLock({ pwa, onSignOut }) {
   }
 
   if (!active || !locked) return null;
-  return <div className="device-lock-screen" role="dialog" aria-modal="true" aria-labelledby="device-lock-title"><div className="device-lock-card"><span className="device-lock-mark">R</span><div className="eyebrow">PRIVATE MOBILE JOURNAL</div><h1 id="device-lock-title">RECORD is locked</h1><p>Enter your app passcode to continue.</p><form onSubmit={unlock}><label className="visually-hidden" htmlFor="record-device-passcode">App passcode</label><input id="record-device-passcode" autoFocus inputMode="numeric" autoComplete="current-password" type="password" pattern="[0-9]{6,8}" minLength="6" maxLength="8" value={pin} onChange={event => setPin(event.target.value.replace(/\D/g, '').slice(0, 8))} placeholder="6–8 digit passcode" required/><button className="btn primary" type="submit" disabled={busy}><LockKeyhole size={16}/>{busy ? 'Unlocking…' : 'Unlock app'}</button></form>{error && <p className="device-lock-error" role="alert">{error}</p>}<button className="device-lock-reset" type="button" onClick={() => { saveDeviceLock(null); onSignOut(); }}>Forgot passcode? Sign out and reset app lock</button></div></div>;
+  return <div className="device-lock-screen" role="dialog" aria-modal="true" aria-labelledby="device-lock-title"><div className="device-lock-card"><span className="device-lock-mark">R</span><div className="eyebrow">PRIVATE MOBILE JOURNAL</div><h1 id="device-lock-title">RECORD is locked</h1><p>Enter your app passcode to continue.</p>{isNativeAndroidApp() && config?.biometricEnabled && <button className="btn primary device-biometric-unlock" type="button" onClick={unlockWithBiometric} disabled={busy}><LockKeyhole size={17}/>{busy?'Verifying…':'Unlock with fingerprint'}</button>}<form onSubmit={unlock}><label className="visually-hidden" htmlFor="record-device-passcode">App passcode</label><input id="record-device-passcode" autoFocus inputMode="numeric" autoComplete="current-password" type="password" pattern="[0-9]{6,8}" minLength="6" maxLength="8" value={pin} onChange={event => setPin(event.target.value.replace(/\D/g, '').slice(0, 8))} placeholder="6–8 digit passcode" required/><button className="btn primary" type="submit" disabled={busy}><LockKeyhole size={16}/>{busy ? 'Unlocking…' : 'Unlock app'}</button></form>{error && <p className="device-lock-error" role="alert">{error}</p>}<button className="device-lock-reset" type="button" onClick={() => { saveDeviceLock(null); onSignOut(); }}>Forgot passcode? Sign out and reset app lock</button></div></div>;
 }
