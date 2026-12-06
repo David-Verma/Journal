@@ -1,6 +1,6 @@
 {
-  "versionCode": 15,
-  "versionName": "1.14",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.14/app-release.apk",
-  "changelog": "Fixes repeated update notifications by matching the installed app version correctly. Includes the dashboard market session countdown for weekends, exchange holidays and trading days."
+  "versionCode": 16,
+  "versionName": "1.15",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.15/app-release.apk",
+  "changelog": "Replaces the static NSE hours ribbon with the live holiday-aware market session countdown, checks installed Android versionCode to prevent repeated update prompts, and adds double-back-to-exit behaviour."
 }
