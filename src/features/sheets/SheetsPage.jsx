@@ -551,7 +551,7 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
   return <div className="sheets-page">
     <header className="page-head sheets-heading">
       <div><div className="eyebrow">METHOD B · SHEET</div><h1>Method B = See Today, Trade Today, Exit Tomorrow</h1><p>Save entry, target, stop loss, and quantity. Mark TP Hit or SL Hit to calculate profit or loss automatically.</p><small className="sheets-auto-result-note">Pending long setups check the latest quote about every 10 seconds and mark TP/SL when reached. You can edit the result anytime.</small></div>
-      <div className="sheets-export-actions"><button className="btn primary" type="button" onClick={shareExcel} disabled={!entries.length || sharing}><Share2 size={16}/>{sharing ? 'Preparing file…' : 'Share Excel'}</button><button className="btn subtle" type="button" onClick={downloadExcel} disabled={!entries.length}><Download size={16}/> Download Excel</button></div>
+      <div className="sheets-export-actions"><button className="btn primary" type="button" onClick={shareExcel} disabled={!entries.length || sharing}><Share2 size={16}/>{sharing ? 'Preparing file…' : 'Share Excel'}</button><button className="btn subtle" type="button" onClick={downloadExcel} disabled={!entries.length}><Download size={16}/> Download &amp; Open</button></div>
     </header>
 
     <section className="sheets-overview" aria-label="Sheet totals">
