@@ -2,12 +2,26 @@ package in.keeprecord.journal;
 
 import android.os.Bundle;
 import android.graphics.Color;
+import android.widget.Toast;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private long lastBackPressedAt = 0L;
+
+    @Override
+    public void onBackPressed() {
+        long now = System.currentTimeMillis();
+        if (now - lastBackPressedAt < 2000L) {
+            finishAndRemoveTask();
+            return;
+        }
+        lastBackPressedAt = now;
+        Toast.makeText(this, "Press back again to exit RECORD", Toast.LENGTH_SHORT).show();
+    }
+
 
     private void applyImmersiveMode() {
         getWindow().setStatusBarColor(Color.TRANSPARENT);
