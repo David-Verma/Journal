@@ -405,7 +405,7 @@ function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChan
 function NativeAppUpdateCard(){
  const [state,setState]=useState({checking:false,latest:null,error:'',done:false});
  if(!isNativeAndroidApp())return null;
- const currentVersion='1.4';
+ const currentVersion='1.5';
  async function checkForUpdate(){
   setState({checking:true,latest:null,error:'',done:false});
   try{
