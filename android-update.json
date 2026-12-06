@@ -1,6 +1,6 @@
 {
-  "versionCode": 4,
-  "versionName": "1.3",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.3/app-debug.apk",
-  "changelog": "Corrected installed-version display and update detection; includes the updated Android settings layout, True Black and White themes, FYERS, biometric lock, and profile controls."
+  "versionCode": 5,
+  "versionName": "1.4",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.4/app-release.apk",
+  "changelog": "First release signed with the permanent Android signing key; includes the latest Android interface and update flow."
 }
