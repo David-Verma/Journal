@@ -429,7 +429,7 @@ function NativeAppUpdateCard(){
    if(!started?.downloadId)throw new Error('Android did not start the APK download.');
    for(let attempt=0;attempt<360;attempt++){
     await new Promise(resolve=>setTimeout(resolve,1500));
-    const progress=await RecordAppUpdater.checkDownloadStatus({downloadId:started.downloadId});
+    const progress=await RecordAppUpdater.checkDownloadStatus({downloadId:String(started.downloadId)});
     if(progress.status==='running'){
      setState(current=>({...current,installing:true,message:progress.progress>=0?'Downloading update inside RECORD… '+progress.progress+'%':'Downloading update inside RECORD…'}));
      continue;
