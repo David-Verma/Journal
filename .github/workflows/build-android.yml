@@ -65,12 +65,12 @@ jobs:
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.5
-          name: RECORD Android v1.5
+          tag_name: android-v1.6
+          name: RECORD Android v1.6
           body: |
-            RECORD Android v1.5
-            - Redesigned Android Settings into separate, clearly grouped cards.
-            - Includes Theme, App Updates, FYERS, Biometric & App Lock, Profile Details, and Change Password cards.
+            RECORD Android v1.6
+            - Prevented trade exit dates from being recorded on Saturdays and Sundays; weekend auto-close dates fall back to the previous weekday.
+            - Includes the redesigned Android Settings cards.
           files: android/app/build/outputs/apk/release/app-release.apk
           make_latest: true
 
