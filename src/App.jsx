@@ -325,6 +325,13 @@ export default App;
 function UserAvatar({user,className='avatar'}){
  return <span className={className}>{user?.avatarDataUrl?<img src={user.avatarDataUrl} alt=""/>:(user?.name||'T').slice(0,1).toUpperCase()}</span>;
 }
+function NativeSettingsCard({title,description,icon:Icon,children,className=''}) {
+ return <section className={`native-settings-card ${className}`}>
+  <div className="native-settings-card-head"><span className="native-settings-card-icon"><Icon size={19}/></span><div><h2>{title}</h2><p>{description}</p></div></div>
+  <div className="native-settings-card-body">{children}</div>
+ </section>;
+}
+
 function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChange,pwa,theme,onThemeChange,interfaceMode,onInterfaceModeChange}){
  const [name,setName]=useState(user?.name||'');
  const [photo,setPhoto]=useState(user?.avatarDataUrl||'');
@@ -367,21 +374,31 @@ function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChan
  return <div className="account-settings-page">
   <Header eyebrow="ACCOUNT" title="Settings" sub="Manage the profile details and sign-in security for your RECORD account."/>
   {error&&<div className="watchlist-error" role="alert">{error}</div>}{message&&<div className="settings-success" role="status">{message}</div>}
-  <div className="native-settings-group"><div className="native-settings-group-title">THEME</div><ThemeSettings theme={theme} onThemeChange={onThemeChange}/><NativeAppUpdateCard/></div>
-  <div className="native-settings-group"><div className="native-settings-group-title">CONNECT FYERS</div><React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading Fyers settings…</div>}><FyersMarketDataSettings/></React.Suspense></div>
-  <div className="native-settings-group"><div className="native-settings-group-title">BIOMETRIC</div><MobileDeviceLockSettings pwa={pwa}/></div>
-  <div className="native-settings-group"><div className="native-settings-group-title">PROFILE</div>
-   <form className="panel settings-card account-profile-card" onSubmit={saveProfile}>
-    <div className="settings-card-heading"><div><span className="eyebrow">PROFILE PHOTO</span><h2>Personal details</h2><p>Update your name and profile photo.</p></div></div>
-    <div className="account-profile-layout"><div className="account-photo-control"><UserAvatar user={{...user,name,avatarDataUrl:photo}} className="account-photo-preview"/><label className="btn subtle account-photo-button"><Camera size={16}/>{photoBusy?'Preparing photo…':'Change photo'}<input type="file" accept="image/*" disabled={photoBusy} onChange={event=>{choosePhoto(event.target.files?.[0]);event.target.value='';}}/></label>{photo&&<button className="text-btn" type="button" onClick={()=>setPhoto('')}>Remove photo</button>}</div><div className="account-profile-fields"><label>Full name<input required maxLength="80" value={name} onChange={event=>setName(event.target.value)}/></label><label>Email address<input value={user?.email||''} readOnly/><small>Email address is read-only.</small></label><label>Account ID<input value={user?.accountNumber||'—'} readOnly/></label></div></div>
-    <div className="settings-save-row"><span>Your profile photo is resized before it is saved to your account.</span><button className="btn primary" disabled={profileBusy||photoBusy||!name.trim()}><Save size={16}/>{profileBusy?'Saving…':'Save profile'}</button></div>
-   </form>
-   <form className="panel settings-card account-password-card" onSubmit={updatePassword}>
-    <div className="settings-card-heading"><div><span className="eyebrow">PASSWORD</span><h2>Change password</h2><p>Confirm your current password before setting a new one.</p></div><span className="settings-security-icon"><KeyRound size={19}/></span></div>
-    <div className="account-password-fields"><label>Current password<input type="password" autoComplete="current-password" required value={currentPassword} onChange={event=>setCurrentPassword(event.target.value)}/></label><label>New password<input type="password" autoComplete="new-password" minLength="8" required value={newPassword} onChange={event=>setNewPassword(event.target.value)}/></label><label>Confirm new password<input type="password" autoComplete="new-password" minLength="8" required value={confirmPassword} onChange={event=>setConfirmPassword(event.target.value)}/></label></div>
-    <div className="settings-save-row"><span>Use at least 8 characters.</span><button className="btn primary" disabled={passwordBusy}><KeyRound size={16}/>{passwordBusy?'Updating…':'Update password'}</button></div>
-   </form>
-  </div>
+  {isNativeAndroidApp()?<>
+   <div className="native-settings-grid">
+    <NativeSettingsCard title="Theme" description="Choose the look of your RECORD app." icon={Moon} className="native-settings-theme"><ThemeSettings theme={theme} onThemeChange={onThemeChange}/></NativeSettingsCard>
+    <NativeSettingsCard title="App updates" description="Check and install the latest RECORD Android version." icon={RefreshCw}><NativeAppUpdateCard/></NativeSettingsCard>
+    <NativeSettingsCard title="Connect FYERS" description="Manage your live market data connection." icon={Activity}><React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading FYERS settings…</div>}><FyersMarketDataSettings/></React.Suspense></NativeSettingsCard>
+    <NativeSettingsCard title="Biometric & app lock" description="Secure RECORD with your phone fingerprint or screen lock." icon={ShieldCheck}><MobileDeviceLockSettings pwa={pwa}/></NativeSettingsCard>
+    <NativeSettingsCard title="Profile details" description="Update your display name and profile photo." icon={Camera}>
+     <form className="panel settings-card account-profile-card" onSubmit={saveProfile}>
+      <div className="account-profile-layout"><div className="account-photo-control"><UserAvatar user={{...user,name,avatarDataUrl:photo}} className="account-photo-preview"/><label className="btn subtle account-photo-button"><Camera size={16}/>{photoBusy?'Preparing photo…':'Change photo'}<input type="file" accept="image/*" disabled={photoBusy} onChange={event=>{choosePhoto(event.target.files?.[0]);event.target.value='';}}/></label>{photo&&<button className="text-btn" type="button" onClick={()=>setPhoto('')}>Remove photo</button>}</div><div className="account-profile-fields"><label>Full name<input required maxLength="80" value={name} onChange={event=>setName(event.target.value)}/></label><label>Email address<input value={user?.email||''} readOnly/><small>Email address is read-only.</small></label><label>Account ID<input value={user?.accountNumber||'—'} readOnly/></label></div></div>
+      <div className="settings-save-row"><span>Your profile photo is resized before it is saved to your account.</span><button className="btn primary" disabled={profileBusy||photoBusy||!name.trim()}><Save size={16}/>{profileBusy?'Saving…':'Save profile'}</button></div>
+     </form>
+    </NativeSettingsCard>
+    <NativeSettingsCard title="Change password" description="Update your RECORD account sign-in password." icon={KeyRound}>
+     <form className="panel settings-card account-password-card" onSubmit={updatePassword}>
+      <div className="account-password-fields"><label>Current password<input type="password" autoComplete="current-password" required value={currentPassword} onChange={event=>setCurrentPassword(event.target.value)}/></label><label>New password<input type="password" autoComplete="new-password" minLength="8" required value={newPassword} onChange={event=>setNewPassword(event.target.value)}/></label><label>Confirm new password<input type="password" autoComplete="new-password" minLength="8" required value={confirmPassword} onChange={event=>setConfirmPassword(event.target.value)}/></label></div>
+      <div className="settings-save-row"><span>Use at least 8 characters.</span><button className="btn primary" disabled={passwordBusy}><KeyRound size={16}/>{passwordBusy?'Updating…':'Update password'}</button></div>
+     </form>
+    </NativeSettingsCard>
+   </div>
+  </>:<>
+   <ThemeSettings theme={theme} onThemeChange={onThemeChange}/>
+   <MobileDeviceLockSettings pwa={pwa}/>
+   <React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading market settings…</div>}><FyersMarketDataSettings/><AutomationSettings lotOverrides={lotOverrides} onLotOverridesChange={onLotOverridesChange} pwa={pwa}/></React.Suspense>
+   <InterfaceModeSettings mode={interfaceMode} onChange={onInterfaceModeChange}/>
+  </>}
   {!isNativeAndroidApp()&&<><InterfaceModeSettings mode={interfaceMode} onChange={onInterfaceModeChange}/><ThemeSettings theme={theme} onThemeChange={onThemeChange}/><MobileDeviceLockSettings pwa={pwa}/><React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading market settings…</div>}><FyersMarketDataSettings/><AutomationSettings lotOverrides={lotOverrides} onLotOverridesChange={onLotOverridesChange} pwa={pwa}/></React.Suspense></>}  {!isNativeAndroidApp()&&<MobileDeviceLockSettings pwa={pwa}/>}
  </div>;
 }
