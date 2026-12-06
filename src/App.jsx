@@ -22,6 +22,7 @@ import { fetchFyersQuote } from './services/fyers.js';
 import { grossPnl, indiaDate, indiaTime, money, nextTradingDate as nextMarketDate, pnl } from './utils/trading.js';
 import { calculateDailyPerformance, calculateRecordedStockPnl, calculateSheetAverageExitPrice, calculateSheetRealizedPnl, shiftCalendarMonth, summarizeMonth, summarizeWeek, weekStartForDate } from './utils/calendarPerformance.js';
 import './styles/colorful-workspace.css';
+import './styles/native-premium-dashboard.css';
 
 const WatchlistDashboard = React.lazy(() => import('./features/watchlist/WatchlistDashboard.jsx'));
 const WeeklyTradePage = React.lazy(() => import('./features/weekly/WeeklyTradePage.jsx'));
@@ -298,7 +299,7 @@ function App(){
    {pwa.updateAvailable&&<div className="pwa-global-banner update" role="status"><span>A RECORD update is ready to install.</span><button className="btn subtle" type="button" onClick={pwa.applyUpdate}><RefreshCw size={14}/> Update now</button></div>}
    <div className="content">
     <React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading {page}…</div>}>
-    {page==='Dashboard'&&<Dashboard trades={db.trades} date={marketDate} onWatchlistAction={openWatchlistAction} onManageHolidays={()=>setPage('Holidays')} onOpenSettings={()=>setPage('Account Settings')} onOpenChart={openMarketChart} onAddTrade={()=>{setEditing(null);setModal({type:'trade'});}} onOpenSheets={()=>setPage('Sheets')} onOpenHistory={()=>setPage('Trade History')} onOpenMarket={()=>setPage('Live Market')} onOpenCalendar={()=>{setMonth(marketDate.slice(0,7));setPage('Calendar');}}/>}
+    {page==='Dashboard'&&<Dashboard trades={db.trades} date={marketDate} onWatchlistAction={openWatchlistAction} onManageHolidays={()=>setPage('Holidays')} onOpenSettings={()=>setPage('Account Settings')} onOpenChart={openMarketChart} onAddTrade={()=>{setEditing(null);setModal({type:'trade'});}} onOpenSheets={()=>setPage('Sheets')} onOpenHistory={()=>setPage('Trade History')} onOpenMarket={()=>setPage('Live Market')} onOpenWeekly={()=>setPage('Weekly Trade')} onOpenMore={()=>setNativeMoreOpen(true)} onOpenCalendar={()=>{setMonth(marketDate.slice(0,7));setPage('Calendar');}}/>}
     {page==='Watchlists'&&<WatchlistDashboard pro={true} strategies={db.strategies||[]} trades={db.trades} onRecordTrade={executeWatchlistItem} onOpenLibrary={()=>setPage('Stock Library')} initialAction={watchlistAction} onActionHandled={()=>setWatchlistAction(null)}/>}
     {page==='Weekly Trade'&&<WeeklyTradePage entries={db.weeklyTrades||[]} onEntriesChange={updateWeeklyEntries}/>}
     {page==='Sheets'&&<SheetsPage initialEditId={openTradeEditRequest?.type==='sheet'?openTradeEditRequest.id:''} onInitialEditHandled={()=>setOpenTradeEditRequest(null)}/>}
@@ -530,7 +531,7 @@ function DashboardHeroCandles(){
   {candles.map((candle,index)=>{const x=45+index*56, bodyTop=Math.min(candle.open,candle.close), bodyHeight=Math.max(8,Math.abs(candle.open-candle.close));return <g key={index} className={`dashboard-hero-candle ${candle.up?'up':'down'}`} style={{opacity:index<visibleCount?1:0,transform:index<visibleCount?'translateY(0)':'translateY(7px)'}}><line x1={x+7} y1={candle.high} x2={x+7} y2={candle.low} className="dashboard-hero-wick"/><rect x={x} y={bodyTop} width="14" height={bodyHeight} rx="2" className="dashboard-hero-body"/></g>;})}
  </svg>;
 }
-function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSettings,onOpenChart,onAddTrade,onOpenSheets,onOpenHistory,onOpenMarket,onOpenCalendar}){
+function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSettings,onOpenChart,onAddTrade,onOpenSheets,onOpenHistory,onOpenMarket,onOpenCalendar,onOpenWeekly,onOpenMore}){
  const [todayCounts,setTodayCounts]=useState({planned:0,pending:0});
  const [nextSession,setNextSession]=useState('');
  const [marketHolidays,setMarketHolidays]=useState([]);
@@ -581,31 +582,22 @@ function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSetting
   window.addEventListener('record:market-days-refresh',loadNextSession);
   return()=>{active=false;window.removeEventListener('record:market-days-refresh',loadNextSession);};
  },[date]);
- if(isNativeAndroidApp()) return <div className="record-dashboard kite-native-dashboard">
+ if(isNativeAndroidApp()) return <div className="record-dashboard kite-native-dashboard record-premium-dashboard">
   <DashboardMarketSession/>
-  <section className="kite-page-heading"><div><span className="kite-overline">YOUR ACCOUNT</span><h1>Dashboard</h1><p>Your trading performance, market activity and plans in one place.</p></div><button type="button" className="kite-icon-button" onClick={onOpenSettings} aria-label="Open settings"><Settings size={19}/></button></section>
-  <DashboardMarketData onOpenSettings={onOpenSettings} onOpenChart={onOpenChart}/>
-  <section className="kite-portfolio-card">
-   <div className="kite-card-top"><span>NET REALIZED P&amp;L <i>ALL TIME</i></span><button type="button" onClick={()=>setShowPnlBreakdown(true)}>Details <ArrowUpRight size={14}/></button></div>
-   <strong className={lifetime.net>=0?'positive':'negative'}>{money(lifetime.net)}</strong>
-   <div className="kite-portfolio-foot"><span>{historyLoading?'Syncing account…':historyError||'Across trades, watchlists, Sheets & Options'}</span><span>{lifetime.totalTrades} closed trades</span></div>
-  </section>
-  <section className="kite-metric-grid">
-   <button type="button" onClick={()=>setShowPnlBreakdown(true)}><span>Win rate</span><b>{lifetime.winRate.toFixed(1)}%</b><small>{lifetime.wins} wins · {lifetime.losses} losses</small></button>
-   <button type="button" onClick={()=>setShowTodayPnl(true)}><span>Today's P&amp;L</span><b className={todayPerformance.net>=0?'positive':'negative'}>{money(todayPerformance.net)}</b><small>{todayPerformance.totalTrades} completed · {todayPerformance.noTrades} no trade</small></button>
-  </section>
-  <section className="kite-quick-actions" aria-label="Trading shortcuts">
-   <button type="button" onClick={onAddTrade}><span className="kite-action-symbol">＋</span><b>New trade</b></button>
-   <button type="button" onClick={()=>onWatchlistAction('tomorrow')}><span className="kite-action-symbol">＋</span><b>Watchlist</b></button>
-   <button type="button" onClick={onOpenSheets}><span className="kite-action-symbol">▤</span><b>Sheets</b></button>
-   <button type="button" onClick={onOpenHistory}><span className="kite-action-symbol">↗</span><b>History</b></button>
-  </section>
+  <section className="kite-page-heading premium-dashboard-heading"><div><span className="kite-overline">YOUR ACCOUNT</span><h1>Dashboard</h1><p>Your trading performance, market activity and plans in one place.</p></div><button type="button" className="kite-icon-button" onClick={onOpenSettings} aria-label="Open settings"><Settings size={19}/></button></section>
+  <DashboardMarketData onOpenSettings={onOpenSettings} onOpenChart={onOpenChart} nativePremium openTradesCount={trades.filter(trade=>trade.status!=='Closed').length} winRate={lifetime.winRate}/>
+  <nav className="premium-dashboard-actions" aria-label="Dashboard shortcuts">
+   <button type="button" className="action-add" onClick={onAddTrade}><span><Plus size={22}/></span><b>Add Trade</b></button>
+   <button type="button" className="action-watch" onClick={()=>onWatchlistAction('tomorrow')}><span><Bookmark size={22}/></span><b>Watchlist</b></button>
+   <button type="button" className="action-weekly" onClick={onOpenWeekly}><span><CalendarDays size={22}/></span><b>Weekly</b></button>
+   <button type="button" className="action-analytics" onClick={()=>setShowPnlBreakdown(true)}><span><ChartNoAxesCombined size={22}/></span><b>Analytics</b></button>
+   <button type="button" className="action-more" onClick={onOpenMore}><span><MoreHorizontal size={22}/></span><b>More</b></button>
+  </nav>
+  <section className="kite-portfolio-card"><div className="kite-card-top"><span>NET REALIZED P&amp;L <i>ALL TIME</i></span><button type="button" onClick={()=>setShowPnlBreakdown(true)}>Details <ArrowUpRight size={14}/></button></div><strong className={lifetime.net>=0?'positive':'negative'}>{money(lifetime.net)}</strong><div className="kite-portfolio-foot"><span>{historyLoading?'Syncing account…':historyError||'Across trades, watchlists, Sheets & Options'}</span><span>{lifetime.totalTrades} closed trades</span></div></section>
+  <section className="kite-metric-grid"><button type="button" onClick={()=>setShowPnlBreakdown(true)}><span>Win rate</span><b>{lifetime.winRate.toFixed(1)}%</b><small>{lifetime.wins} wins · {lifetime.losses} losses</small></button><button type="button" onClick={()=>setShowTodayPnl(true)}><span>Today's P&amp;L</span><b className={todayPerformance.net>=0?'positive':'negative'}>{money(todayPerformance.net)}</b><small>{todayPerformance.totalTrades} completed · {todayPerformance.noTrades} no trade</small></button></section>
   <section className="kite-section-heading"><div><span className="kite-overline">PERFORMANCE</span><h2>Trading overview</h2></div><button type="button" onClick={onOpenCalendar}>Calendar <ArrowUpRight size={14}/></button></section>
   <DashboardOverview rows={pnlRows} date={date} holidays={marketHolidays} onOpenCalendar={onOpenCalendar}/>
-  <section className="kite-next-session">
-   <div><span className="kite-overline">PLAN YOUR NEXT SESSION</span><h2>{nextSession||displayIndiaDate(nextMarketDate(date))}</h2><p>Prepare stocks before the market opens.</p></div>
-   <button type="button" onClick={()=>onWatchlistAction('tomorrow')}>Add stocks <ArrowUpRight size={16}/></button>
-  </section>
+  <section className="kite-next-session"><div><span className="kite-overline">PLAN YOUR NEXT SESSION</span><h2>{nextSession||displayIndiaDate(nextMarketDate(date))}</h2><p>Prepare stocks before the market opens.</p></div><button type="button" onClick={()=>onWatchlistAction('tomorrow')}>Add stocks <ArrowUpRight size={16}/></button></section>
   <section className="kite-session-summary"><div><span>Today's watchlist</span><b>{todayCounts.planned}</b><small>{todayCounts.pending} pending</small></div><button type="button" onClick={()=>onWatchlistAction('today')}>View today's stocks <ArrowUpRight size={15}/></button></section>
   <section className="kite-holiday-row"><CalendarOff size={17}/><div><b>Market holidays</b><small>Maintain exchange holidays and session planning.</small></div><button type="button" onClick={onManageHolidays}>Manage</button></section>
   {showPnlBreakdown&&<PnlPerformanceDialog rows={pnlRows} loading={historyLoading} onClose={()=>setShowPnlBreakdown(false)}/>}
