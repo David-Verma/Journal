@@ -656,3 +656,5 @@
 .watchlist-download-custom input{min-height:37px;border:1px solid var(--border);border-radius:8px;padding:6px 9px;background:var(--panel2);color:var(--text)}
 @media(max-width:700px){.watchlist-download-panel{grid-template-columns:1fr;padding:15px}.watchlist-download-panel>.btn{width:100%}.watchlist-download-custom{display:grid;grid-template-columns:1fr 1fr;align-items:end}.watchlist-download-custom>b{grid-column:1/-1}.watchlist-download-custom .btn{grid-column:1/-1;width:100%}}
 
+
+.watchlist-export-buttons{display:flex;gap:9px;flex-wrap:wrap}.watchlist-download-custom{flex-wrap:wrap}.watchlist-export-notice{grid-column:1/-1;margin:0;color:var(--green);font-size:11px;line-height:1.5}
