@@ -1,6 +1,6 @@
 {
-  "versionCode": 9,
-  "versionName": "1.8",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.8/app-release.apk",
-  "changelog": "Redesigned Android Settings into organized tap-to-open tiles, grouping appearance, preferences, market connection, updates, security and profile controls."
+  "versionCode": 10,
+  "versionName": "1.9",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.9/app-release.apk",
+  "changelog": "Fixes the in-app updater by tracking Android download progress directly and opening the installer after the APK finishes downloading."
 }
