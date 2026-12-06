@@ -155,7 +155,7 @@ const navGroups = [
   ['TRADING', [['Open Trades',CandlestickChart],['Trade History',History],['Calendar',CalendarDays],['Holidays',CalendarOff]]]
 ];
 const mobileTabs = [['Sheets', FileSpreadsheet, 'Sheets'], ['Watchlists', ListPlus, 'Watchlists'], ['Dashboard', LayoutDashboard, 'Dashboard'], ['Weekly Trade', TrendingUp, 'Weekly'], ['Live Market', Activity, 'Market'], ['Options', Target, 'Options']];
-const nativeMobileTabs = [['Watchlists', Bookmark, 'Watchlist'], ['Open Trades', Briefcase, 'Orders'], ['Dashboard', LayoutDashboard, 'Dashboard'], ['Options', Gavel, 'IPO & Bids'], ['Account Settings', Settings, 'Settings']];
+const nativeMobileTabs = [['Watchlists', Bookmark, 'Watchlist'], ['Open Trades', Briefcase, 'Open Trades'], ['Dashboard', LayoutDashboard, 'Dashboard'], ['Weekly Trade', TrendingUp, 'Weekly Trade'], ['Account Settings', Settings, 'Settings']];
 function App(){
  const cachedToken=localStorage.getItem('record-token')||'';
  const cachedUser=loadCachedUser();
@@ -296,7 +296,7 @@ function App(){
    {pwa.updateAvailable&&<div className="pwa-global-banner update" role="status"><span>A RECORD update is ready to install.</span><button className="btn subtle" type="button" onClick={pwa.applyUpdate}><RefreshCw size={14}/> Update now</button></div>}
    <div className="content">
     <React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading {page}…</div>}>
-    {page==='Dashboard'&&<Dashboard trades={db.trades} date={marketDate} onWatchlistAction={openWatchlistAction} onManageHolidays={()=>setPage('Holidays')} onOpenSettings={()=>setPage('Settings')} onOpenChart={openMarketChart} onAddTrade={()=>{setEditing(null);setModal({type:'trade'});}} onOpenSheets={()=>setPage('Sheets')} onOpenHistory={()=>setPage('Trade History')} onOpenMarket={()=>setPage('Live Market')} onOpenCalendar={()=>{setMonth(marketDate.slice(0,7));setPage('Calendar');}}/>}
+    {page==='Dashboard'&&<Dashboard trades={db.trades} date={marketDate} onWatchlistAction={openWatchlistAction} onManageHolidays={()=>setPage('Holidays')} onOpenSettings={()=>setPage('Account Settings')} onOpenChart={openMarketChart} onAddTrade={()=>{setEditing(null);setModal({type:'trade'});}} onOpenSheets={()=>setPage('Sheets')} onOpenHistory={()=>setPage('Trade History')} onOpenMarket={()=>setPage('Live Market')} onOpenCalendar={()=>{setMonth(marketDate.slice(0,7));setPage('Calendar');}}/>}
     {page==='Watchlists'&&<WatchlistDashboard pro={true} strategies={db.strategies||[]} trades={db.trades} onRecordTrade={executeWatchlistItem} onOpenLibrary={()=>setPage('Stock Library')} initialAction={watchlistAction} onActionHandled={()=>setWatchlistAction(null)}/>}
     {page==='Weekly Trade'&&<WeeklyTradePage entries={db.weeklyTrades||[]} onEntriesChange={updateWeeklyEntries}/>}
     {page==='Sheets'&&<SheetsPage initialEditId={openTradeEditRequest?.type==='sheet'?openTradeEditRequest.id:''} onInitialEditHandled={()=>setOpenTradeEditRequest(null)}/>}
