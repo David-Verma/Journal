@@ -15,6 +15,7 @@ const FyersMarketDataSettings = React.lazy(() => import('./features/settings/Fye
 import useLiveQuotes from './hooks/useLiveQuotes.js';
 import LivePrice from './components/LivePrice.jsx';
 import MarketWallClock, { WorkspaceMarketStatus } from './components/MarketWallClock.jsx';
+import DashboardMarketSession from './components/DashboardMarketSession.jsx';
 import DashboardMarketData from './components/DashboardMarketData.jsx';
 import { DashboardOverview } from './components/DashboardOverview.jsx';
 import { fetchFyersQuote } from './services/fyers.js';
@@ -605,7 +606,7 @@ function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSetting
  </div>;
  return <div className="record-dashboard dashboard-home">
   <Header eyebrow="YOUR TRADING WORKSPACE" title="Dashboard" sub="A clear view of your performance, trades and plans for the trading day." action={<><DashboardHeroCandles/><MarketWallClock/></>}/>
-  <div className="dashboard-session-strip"><span className="dashboard-strip-date"><CalendarDays size={19}/><span><b>Today</b><small>{displayIndiaDate(date)}</small></span></span><span className="dashboard-strip-market"><i/>NSE market · 09:15–15:30 IST</span><span className="dashboard-strip-hint">Live prices update while this page is open</span></div>
+  <DashboardMarketSession date={date}/>
   <DashboardMarketData onOpenSettings={onOpenSettings} onOpenChart={onOpenChart}/>
   <div className="stat-grid dashboard-stats"><Stat label="All-time net realized P&L" value={money(lifetime.net)} sub={historyError|| (historyLoading?'Loading complete account history…':`${lifetime.wins} wins · ${lifetime.losses} losses · trades, watchlists, Sheets & Options`)} icon={Wallet} tone={lifetime.net>=0?'green':'red'} onClick={()=>setShowPnlBreakdown(true)}/><Stat label="All-time win rate" value={lifetime.winRate.toFixed(1)+'%'} sub={historyError||`${lifetime.wins} wins · ${lifetime.losses} losses`} icon={Target} tone="blue"/><Stat label="Today realized P&L" value={money(todayPerformance.net)} sub={historyError|| (historyLoading?'Loading today’s results…':`${todayPerformance.totalTrades} completed · ${todayPerformance.noTrades} no trade`)} icon={CalendarDays} tone={todayPerformance.net>=0?'green':'red'} onClick={()=>setShowTodayPnl(true)}/></div>
   <DashboardOverview rows={pnlRows} date={date} holidays={marketHolidays} onOpenCalendar={onOpenCalendar}/>
