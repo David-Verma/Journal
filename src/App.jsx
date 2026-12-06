@@ -407,7 +407,7 @@ function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChan
 function NativeAppUpdateCard(){
  const [state,setState]=useState({checking:false,installing:false,latest:null,error:'',done:false,message:''});
  if(!isNativeAndroidApp())return null;
- const currentVersion='1.7';
+ const currentVersion='1.8';
  async function checkForUpdate(){
   setState({checking:true,installing:false,latest:null,error:'',done:false,message:''});
   try{
@@ -415,7 +415,7 @@ function NativeAppUpdateCard(){
    if(!response.ok)throw new Error('Could not reach the RECORD update server. Please try again.');
    const latest=await response.json();
    if(!latest.versionName||!latest.apkUrl||!/^https:\/\/github\.com\//i.test(latest.apkUrl))throw new Error('The official update information is incomplete or invalid.');
-   setState({checking:false,installing:false,latest:latest.versionCode>7?latest:null,error:'',done:true,message:''});
+   setState({checking:false,installing:false,latest:latest.versionCode>8?latest:null,error:'',done:true,message:''});
   }catch(error){setState({checking:false,installing:false,latest:null,error:error.message||'Update check failed.',done:false,message:''});}
  }
  async function downloadAndInstall(){
