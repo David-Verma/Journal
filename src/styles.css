@@ -2270,3 +2270,9 @@ input:disabled, select:disabled, button:disabled { cursor: not-allowed; }
 .native-android-app.dark .account-settings-page .settings-card-heading p { color:#92999f!important; }
 .native-android-app.dark .account-settings-page .panel { box-shadow:none!important; }
 .native-android-app.dark .native-app-update-card .settings-save-row { align-items:center;gap:12px;flex-wrap:wrap; }
+
+.native-android-app.light .native-settings-group-title { color:#167b61; }
+.native-android-app.light .native-app-update-card,
+.native-android-app.light .account-settings-page .panel { background:#fff!important;color:#17212f!important;border-color:#dce3ec!important; }
+.native-android-app.light .native-app-update-status { color:#344256!important; }
+.native-android-app.light .native-update-release { background:#effaf5;color:#17212f;border-color:#a8dfc9; }
