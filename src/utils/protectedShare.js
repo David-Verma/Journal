@@ -23,7 +23,7 @@ async function createProtectedShareFile(sourceFile) {
 <style>body{margin:0;background:#080b10;color:#eef2f8;font:16px system-ui;display:grid;min-height:100vh;place-items:center}.card{box-sizing:border-box;width:min(440px,calc(100% - 32px));padding:26px;border:1px solid #28364b;border-radius:20px;background:#111a27}h1{font-size:22px;margin:0 0 8px}p{color:#aab6c7;line-height:1.5}input,button{box-sizing:border-box;width:100%;padding:14px;border-radius:11px;font:inherit}input{margin:12px 0;background:#080b10;color:white;border:1px solid #35435a}button{border:0;background:#00bd91;color:#001b14;font-weight:800}#status{min-height:24px;font-size:13px}</style>
 <div class="card"><h1>RECORD protected export</h1><p>This spreadsheet is encrypted. Enter the password shared by the sender to unlock and download it.</p><form id="unlock"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><button>Unlock spreadsheet</button></form><p id="status" role="status"></p></div>
 <script>
-const encoded='\${encoded}';
+const encoded='${encoded}';
 const from64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 document.getElementById('unlock').addEventListener('submit',async e=>{
  e.preventDefault();const status=document.getElementById('status');const button=e.currentTarget.querySelector('button');button.disabled=true;status.textContent='Decrypting…';
@@ -32,7 +32,7 @@ document.getElementById('unlock').addEventListener('submit',async e=>{
  finally{button.disabled=false;}
 });
 </script></html>`;
-  return new File([html], sourceFile.name.replace(/\\.xls$/i, '') + '-protected.html', { type: 'text/html' });
+  return new File([html], sourceFile.name.replace(/\.xls$/i, '') + '-protected.html', { type: 'text/html' });
 }
 function downloadInBrowser(file) {
   const url = URL.createObjectURL(file); const anchor = document.createElement('a');
@@ -48,7 +48,7 @@ export async function saveAndOpenExport(file) {
   }
   downloadInBrowser(file);
 }
-export async function shareProtectedExport(file, { title = 'RECORD export', text = 'Password-protected RECORD spreadsheet. Password: fourzero' } = {}) {
+export async function shareProtectedExport(file, { title = 'RECORD export', text = 'Password-protected RECORD spreadsheet. Ask the sender for the password.' } = {}) {
   const protectedFile = await createProtectedShareFile(file);
   if (isNativeAndroidApp()) {
     const bytes = new Uint8Array(await protectedFile.arrayBuffer());
