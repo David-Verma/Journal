@@ -1,0 +1,6 @@
+{
+  "versionCode": 2,
+  "versionName": "1.1",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.1/app-debug.apk",
+  "changelog": "Kite-inspired true-black theme, improved settings layout, visible Android update checker, refreshed bottom navigation and clearer app-lock setup."
+}
