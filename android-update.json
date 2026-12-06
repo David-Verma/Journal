@@ -1,6 +1,6 @@
 {
-  "versionCode": 7,
-  "versionName": "1.6",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.6/app-release.apk",
-  "changelog": "Prevents trade exit dates from being recorded on Saturdays and Sundays. Weekend auto-close dates default to the previous weekday."
-}
+  "versionCode": 8,
+  "versionName": "1.7",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.7/app-release.apk",
+  "changelog": "Adds an in-app Android updater: download the APK inside RECORD and open Android's installer without launching Chrome."
+}\n
