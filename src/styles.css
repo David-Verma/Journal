@@ -2078,3 +2078,51 @@ input:disabled, select:disabled, button:disabled { cursor: not-allowed; }
 @media(prefers-reduced-motion:reduce) {
  .native-android-app *, .native-android-app *::before, .native-android-app *::after { animation-duration:.01ms!important;transition-duration:.01ms!important; }
 }
+
+/* Native Watchlists screen: preserve the existing watchlist data and workflows. */
+.native-android-app .watchlist-dashboard { display:grid;gap:15px; }
+.native-android-app .watchlist-dashboard>.page-head { align-items:center; }
+.native-android-app .watchlist-dashboard>.page-head .eyebrow { color:var(--app-subtle); }
+.native-android-app .watchlist-dashboard>.page-head h1 { font-size:28px!important; }
+.native-android-app .watchlist-dashboard>.page-head p { display:none; }
+.native-android-app .watchlist-header-actions { display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap; }
+.native-android-app .watchlist-header-actions .tomorrow-holiday-toggle { max-width:100%;font-size:10px; }
+.native-android-app .watchlist-header-actions .btn { white-space:nowrap; }
+.native-android-app .today-stocks-panel { padding:16px!important; }
+.native-android-app .today-stocks-panel .panel-head { align-items:center;gap:10px; }
+.native-android-app .today-stocks-panel .panel-head h3 { font-size:16px!important; }
+.native-android-app .today-stocks-panel .panel-head p { font-size:11px!important; }
+.native-android-app .today-result-counts { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px; }
+.native-android-app .today-result-counts span { padding:9px 5px;border:1px solid var(--app-border);border-radius:10px;background:var(--app-bg);color:var(--app-muted);font-size:10px;text-align:center; }
+.native-android-app .today-result-counts b { display:block;color:var(--app-text);font-size:16px; }
+.native-android-app .today-stock-chip { border:1px solid var(--app-border);border-radius:12px;background:var(--app-bg);padding:10px; }
+.native-android-app .watchlist-pro-summary .panel { display:flex;align-items:center;justify-content:space-between; }
+.native-android-app .watchlist-pro-summary .panel b { font-size:22px;color:var(--app-text); }
+.native-android-app .watchlist-results-heading { display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 1px; }
+.native-android-app .watchlist-results-heading h2 { color:var(--app-text);font-size:16px;font-weight:750; }
+.native-android-app .watchlist-results-heading span { color:var(--app-muted);font-size:10px; }
+.native-android-app .watchlist-workspace-grid { display:grid;grid-template-columns:1fr;gap:10px; }
+.native-android-app .watchlist-workspace-grid>* { border:1px solid var(--app-border)!important;border-radius:15px!important;background:var(--app-surface)!important;box-shadow:none!important; }
+.native-android-app .watchlist-download-panel { gap:12px; }
+.native-android-app .watchlist-workspace { gap:13px; }
+.native-android-app .watchlist-workspace-toolbar { display:flex;align-items:center;justify-content:space-between;gap:10px; }
+.native-android-app .watchlist-workspace-heading { padding:14px;border:1px solid var(--app-border);border-radius:15px;background:var(--app-surface); }
+.native-android-app .watchlist-workspace-heading h1 { color:var(--app-text);font-size:22px;font-weight:760;letter-spacing:-.5px; }
+.native-android-app .watchlist-workspace-dates { color:var(--app-muted);font-size:10px; }
+.native-android-app .watchlist-workspace-total strong { color:var(--app-text); }
+.native-android-app .library-stock-row { border-color:var(--app-border)!important;background:var(--app-surface)!important; }
+.native-android-app .library-stock-identity strong { color:var(--app-text);font-size:14px; }
+.native-android-app .library-stock-identity span,.native-android-app .library-stock-row small { color:var(--app-muted); }
+.native-android-app .library-toolbar { display:flex;align-items:center;gap:10px; }
+.native-android-app .library-toolbar .stock-search { flex:1; }
+.native-android-app .watchlist-create-panel { gap:14px; }
+.native-android-app .watchlist-empty,.native-android-app .today-empty { border:1px dashed var(--app-border);border-radius:15px;background:var(--app-surface);padding:22px;color:var(--app-muted); }
+.native-android-app .watchlist-error { border:1px solid color-mix(in srgb,var(--app-negative) 35%,transparent);border-radius:12px;background:color-mix(in srgb,var(--app-negative) 10%,var(--app-surface));color:var(--app-negative); }
+.native-android-app.light .today-result-counts span { background:#f4f7fb; }
+.native-android-app.light .today-stock-chip { background:#f7f9fc; }
+@media(max-width:440px) {
+ .native-android-app .watchlist-header-actions { justify-content:flex-start;width:100%; }
+ .native-android-app .watchlist-dashboard>.page-head { align-items:flex-start;flex-direction:column; }
+ .native-android-app .today-stocks-panel .panel-head { align-items:flex-start;flex-direction:column; }
+ .native-android-app .today-result-counts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
