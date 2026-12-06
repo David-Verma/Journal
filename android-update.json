@@ -1,6 +1,6 @@
 {
-  "versionCode": 14,
-  "versionName": "1.13",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.13/app-release.apk",
-  "changelog": "Dashboard market strip now detects weekends and exchange holidays, with live countdowns to the next market open and today's market close."
+  "versionCode": 15,
+  "versionName": "1.14",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.14/app-release.apk",
+  "changelog": "Fixes repeated update notifications by matching the installed app version correctly. Includes the dashboard market session countdown for weekends, exchange holidays and trading days."
 }
