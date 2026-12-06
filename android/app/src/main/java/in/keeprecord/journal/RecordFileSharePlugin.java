@@ -36,7 +36,7 @@ public class RecordFileSharePlugin extends Plugin {
             Intent view = new Intent(Intent.ACTION_VIEW);
             view.setDataAndType(contentUri(file), mime);
             view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(Intent.createChooser(view, "Open spreadsheet with"));
+            getActivity().startActivity(Intent.createChooser(view, "Open spreadsheet with"));
             call.resolve();
         } catch (Exception error) { call.reject("Could not open exported spreadsheet: " + error.getMessage(), error); }
     }
@@ -48,9 +48,9 @@ public class RecordFileSharePlugin extends Plugin {
             Intent send = new Intent(Intent.ACTION_SEND);
             send.setType(mime);
             send.putExtra(Intent.EXTRA_STREAM, contentUri(file));
-            send.putExtra(Intent.EXTRA_TEXT, call.getString("text", "Password-protected RECORD export. Password: fourzero"));
+            send.putExtra(Intent.EXTRA_TEXT, call.getString("text", "Password-protected RECORD export. Ask the sender for the password."));
             send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(Intent.createChooser(send, call.getString("title", "Share RECORD export")));
+            getActivity().startActivity(Intent.createChooser(send, call.getString("title", "Share RECORD export")));
             call.resolve();
         } catch (Exception error) { call.reject("Could not open Android sharing: " + error.getMessage(), error); }
     }
