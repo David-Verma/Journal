@@ -65,10 +65,10 @@ jobs:
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.19
-          name: RECORD Android v1.19
+          tag_name: android-v1.20
+          name: RECORD Android v1.20
           body: |
-            RECORD Android v1.19
+            RECORD Android v1.20
             - Shows installed RECORD version and version code in App Updates.
             - Restores the top dashboard market ribbon with a live HH:MM:SS countdown and clear weekday/holiday status.
             - Exports save to Downloads and open with a spreadsheet app.
