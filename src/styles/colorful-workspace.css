@@ -372,3 +372,21 @@
  .native-settings-grid {grid-template-columns:1fr!important}
  .native-settings-tile {min-height:78px}
 }
+
+
+/* Android dashboard: compact live NSE session ribbon */
+.kite-native-dashboard .dashboard-session-strip{display:flex;flex-direction:column;align-items:stretch;gap:12px;min-height:0;margin:0 0 22px;padding:15px 16px;border:1px solid var(--border-subtle,#242832);border-radius:18px;background:linear-gradient(110deg,#101512,#090b0a 70%);box-shadow:inset 0 1px rgba(255,255,255,.035)}
+.kite-native-dashboard .dashboard-session-main{display:flex;align-items:flex-start;gap:11px;min-width:0}
+.kite-native-dashboard .dashboard-session-indicator{flex:0 0 9px;width:9px;height:9px;margin-top:5px;border-radius:50%;background:#f0b44b;box-shadow:0 0 0 4px rgba(240,180,75,.12)}
+.kite-native-dashboard .market-session-open .dashboard-session-indicator{background:#18d99a;box-shadow:0 0 0 4px rgba(24,217,154,.12)}
+.kite-native-dashboard .dashboard-session-copy{display:grid;gap:5px;min-width:0}
+.kite-native-dashboard .dashboard-session-copy>b{color:var(--text,#f4f5f7);font-size:13px;font-weight:850;letter-spacing:.08em}
+.kite-native-dashboard .dashboard-session-copy>small{display:flex;align-items:center;flex-wrap:wrap;gap:5px;color:var(--muted,#9299a7);font-size:11px;line-height:1.5}
+.kite-native-dashboard .dashboard-session-counts{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end;padding-top:11px;border-top:1px solid var(--border-subtle,#242832)}
+.kite-native-dashboard .dashboard-session-counts>div{display:grid;gap:5px;min-width:0}
+.kite-native-dashboard .dashboard-session-counts>div>span{display:flex;align-items:center;gap:5px;color:var(--muted,#9299a7);font-size:9px;font-weight:800;letter-spacing:.08em}
+.kite-native-dashboard .dashboard-session-counts>div>b{color:#f2f4f6;font-size:22px;font-variant-numeric:tabular-nums;letter-spacing:.025em;white-space:nowrap}
+.kite-native-dashboard .dashboard-session-counts>div+div{text-align:right}
+.kite-native-dashboard .dashboard-session-counts>div+div>b{font-size:13px}
+.kite-native-dashboard .market-session-open .dashboard-session-primary>b{color:#19d99b}
+@media(max-width:380px){.kite-native-dashboard .dashboard-session-strip{padding:13px}.kite-native-dashboard .dashboard-session-counts>div>b{font-size:19px}.kite-native-dashboard .dashboard-session-counts>div+div>b{font-size:12px}}
