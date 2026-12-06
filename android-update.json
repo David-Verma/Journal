@@ -1,6 +1,6 @@
 {
-  "versionCode": 19,
-  "versionName": "1.18",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.18/app-release.apk",
-  "changelog": "Fixes the market ribbon build error. Shows installed app version and code in App Updates, removes duplicate status messages, and restores the top dashboard market session ribbon."
+  "versionCode": 20,
+  "versionName": "1.19",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.19/app-release.apk",
+  "changelog": "Exports save to Downloads and open with a spreadsheet app. Sheets, Watchlist and Weekly Trade can share AES-256-GCM password-protected exports through Android's share chooser. Password: fourzero."
 }
