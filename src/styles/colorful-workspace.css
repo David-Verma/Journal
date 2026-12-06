@@ -390,3 +390,7 @@
 .kite-native-dashboard .dashboard-session-counts>div+div>b{font-size:13px}
 .kite-native-dashboard .market-session-open .dashboard-session-primary>b{color:#19d99b}
 @media(max-width:380px){.kite-native-dashboard .dashboard-session-strip{padding:13px}.kite-native-dashboard .dashboard-session-counts>div>b{font-size:19px}.kite-native-dashboard .dashboard-session-counts>div+div>b{font-size:12px}}
+
+.native-app-version-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0;padding:13px 14px;border:1px solid var(--border-subtle,#2a2d35);border-radius:12px;background:rgba(255,255,255,.035)}
+.native-app-version-row span{font-size:10px;font-weight:800;letter-spacing:.1em;color:var(--muted,#9299a7)}
+.native-app-version-row strong{font-size:13px;color:var(--text,#f4f5f7);font-variant-numeric:tabular-nums;text-align:right}
