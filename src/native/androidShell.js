@@ -1,6 +1,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
 export const RecordAppUpdater = registerPlugin('RecordAppUpdater');
+export const RecordFileShare = registerPlugin('RecordFileShare');
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { SplashScreen } from '@capacitor/splash-screen';
 
