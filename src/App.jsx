@@ -521,6 +521,39 @@ function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSetting
   window.addEventListener('record:market-days-refresh',loadNextSession);
   return()=>{active=false;window.removeEventListener('record:market-days-refresh',loadNextSession);};
  },[date]);
+ if(isNativeAndroidApp()) return <div className="record-dashboard kite-native-dashboard">
+  <section className="kite-market-ribbon">
+   <div><span className="kite-live-dot"/><b>NSE</b><small>{displayIndiaDate(date)}</small></div>
+   <span className="kite-market-session">09:15 — 15:30 IST</span>
+  </section>
+  <section className="kite-page-heading"><div><span className="kite-overline">YOUR ACCOUNT</span><h1>Markets</h1><p>Track indices, positions and your trading performance.</p></div><button type="button" className="kite-icon-button" onClick={onOpenSettings} aria-label="Open settings"><Settings size={19}/></button></section>
+  <DashboardMarketData onOpenSettings={onOpenSettings} onOpenChart={onOpenChart}/>
+  <section className="kite-portfolio-card">
+   <div className="kite-card-top"><span>NET REALIZED P&amp;L <i>ALL TIME</i></span><button type="button" onClick={()=>setShowPnlBreakdown(true)}>Details <ArrowUpRight size={14}/></button></div>
+   <strong className={lifetime.net>=0?'positive':'negative'}>{money(lifetime.net)}</strong>
+   <div className="kite-portfolio-foot"><span>{historyLoading?'Syncing account…':historyError||'Across trades, watchlists, Sheets & Options'}</span><span>{lifetime.totalTrades} closed trades</span></div>
+  </section>
+  <section className="kite-metric-grid">
+   <button type="button" onClick={()=>setShowPnlBreakdown(true)}><span>Win rate</span><b>{lifetime.winRate.toFixed(1)}%</b><small>{lifetime.wins} wins · {lifetime.losses} losses</small></button>
+   <button type="button" onClick={()=>setShowTodayPnl(true)}><span>Today's P&amp;L</span><b className={todayPerformance.net>=0?'positive':'negative'}>{money(todayPerformance.net)}</b><small>{todayPerformance.totalTrades} completed · {todayPerformance.noTrades} no trade</small></button>
+  </section>
+  <section className="kite-quick-actions" aria-label="Trading shortcuts">
+   <button type="button" onClick={onAddTrade}><span className="kite-action-symbol">＋</span><b>New trade</b></button>
+   <button type="button" onClick={()=>onWatchlistAction('tomorrow')}><span className="kite-action-symbol">＋</span><b>Watchlist</b></button>
+   <button type="button" onClick={onOpenSheets}><span className="kite-action-symbol">▤</span><b>Sheets</b></button>
+   <button type="button" onClick={onOpenHistory}><span className="kite-action-symbol">↗</span><b>History</b></button>
+  </section>
+  <section className="kite-section-heading"><div><span className="kite-overline">PERFORMANCE</span><h2>Trading overview</h2></div><button type="button" onClick={onOpenCalendar}>Calendar <ArrowUpRight size={14}/></button></section>
+  <DashboardOverview rows={pnlRows} date={date} holidays={marketHolidays} onOpenCalendar={onOpenCalendar}/>
+  <section className="kite-next-session">
+   <div><span className="kite-overline">PLAN YOUR NEXT SESSION</span><h2>{nextSession||displayIndiaDate(nextMarketDate(date))}</h2><p>Prepare stocks before the market opens.</p></div>
+   <button type="button" onClick={()=>onWatchlistAction('tomorrow')}>Add stocks <ArrowUpRight size={16}/></button>
+  </section>
+  <section className="kite-session-summary"><div><span>Today's watchlist</span><b>{todayCounts.planned}</b><small>{todayCounts.pending} pending</small></div><button type="button" onClick={()=>onWatchlistAction('today')}>View today's stocks <ArrowUpRight size={15}/></button></section>
+  <section className="kite-holiday-row"><CalendarOff size={17}/><div><b>Market holidays</b><small>Maintain exchange holidays and session planning.</small></div><button type="button" onClick={onManageHolidays}>Manage</button></section>
+  {showPnlBreakdown&&<PnlPerformanceDialog rows={pnlRows} loading={historyLoading} onClose={()=>setShowPnlBreakdown(false)}/>}
+  {showTodayPnl&&<PnlPerformanceDialog rows={pnlRows} loading={historyLoading} dailyDate={date} onClose={()=>setShowTodayPnl(false)}/>}
+ </div>;
  return <div className="record-dashboard dashboard-home">
   <Header eyebrow="YOUR TRADING WORKSPACE" title="Dashboard" sub="A clear view of your performance, trades and plans for the trading day." action={<><DashboardHeroCandles/><MarketWallClock/></>}/>
   <div className="dashboard-session-strip"><span className="dashboard-strip-date"><CalendarDays size={19}/><span><b>Today</b><small>{displayIndiaDate(date)}</small></span></span><span className="dashboard-strip-market"><i/>NSE market · 09:15–15:30 IST</span><span className="dashboard-strip-hint">Live prices update while this page is open</span></div>
