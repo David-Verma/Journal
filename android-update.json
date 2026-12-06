@@ -1,6 +1,6 @@
 {
-  "versionCode": 8,
-  "versionName": "1.7",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.7/app-release.apk",
-  "changelog": "Adds an in-app Android updater: download the APK inside RECORD and open Android's installer without launching Chrome."
-}\n
+  "versionCode": 9,
+  "versionName": "1.8",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.8/app-release.apk",
+  "changelog": "Redesigned Android Settings into organized tap-to-open tiles, grouping appearance, preferences, market connection, updates, security and profile controls."
+}
