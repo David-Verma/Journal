@@ -1,6 +1,6 @@
 {
-  "versionCode": 18,
-  "versionName": "1.17",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.17/app-release.apk",
-  "changelog": "Displays the installed RECORD version and version code in App Updates, removes duplicate latest-version messages, and restores the top dashboard market ribbon with an always-visible live HH:MM:SS countdown."
+  "versionCode": 19,
+  "versionName": "1.18",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.18/app-release.apk",
+  "changelog": "Fixes the market ribbon build error. Shows installed app version and code in App Updates, removes duplicate status messages, and restores the top dashboard market session ribbon."
 }
