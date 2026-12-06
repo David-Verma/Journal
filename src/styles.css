@@ -2276,3 +2276,17 @@ input:disabled, select:disabled, button:disabled { cursor: not-allowed; }
 .native-android-app.light .account-settings-page .panel { background:#fff!important;color:#17212f!important;border-color:#dce3ec!important; }
 .native-android-app.light .native-app-update-status { color:#344256!important; }
 .native-android-app.light .native-update-release { background:#effaf5;color:#17212f;border-color:#a8dfc9; }
+
+@media(max-width:700px){
+ .mobile-bottom-nav.native-nav{position:fixed;isolation:isolate}
+ .native-more-dismiss{position:fixed!important;inset:0!important;z-index:1!important;width:100vw!important;height:100dvh!important;min-height:100dvh!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;display:block!important}
+ .native-more-menu{position:absolute;z-index:2;right:0;bottom:calc(100% + 12px);width:min(286px,calc(100vw - 42px));padding:13px;border:1px solid color-mix(in srgb,var(--border) 85%,var(--blue));border-radius:20px;background:color-mix(in srgb,var(--panel) 96%,#101a30);box-shadow:0 18px 48px rgba(0,0,0,.58);backdrop-filter:blur(22px);animation:native-more-in .16s ease-out}
+ .native-more-heading{display:flex;align-items:center;justify-content:space-between;padding:1px 2px 10px 5px;color:var(--text);font-size:13px}
+ .native-more-heading button{display:grid;place-items:center;width:29px;height:29px;border:1px solid var(--border);border-radius:9px;background:var(--panel2);color:var(--muted)}
+ .native-more-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .native-more-grid button{display:flex;align-items:center;gap:9px;min-width:0;min-height:46px;padding:9px 10px;border:1px solid var(--border);border-radius:12px;background:var(--panel2);color:var(--text);font-size:11px;font-weight:650;text-align:left}
+ .native-more-grid button svg{flex:none;color:var(--blue-light)}
+ .native-more-grid button.active{border-color:var(--blue);background:color-mix(in srgb,var(--blue) 17%,var(--panel2))}
+ .native-more-grid button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ @keyframes native-more-in{from{opacity:0;transform:translateY(7px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+}
