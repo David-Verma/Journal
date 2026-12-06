@@ -330,3 +330,45 @@
   .native-settings-card-icon { flex-basis: 38px; width: 38px; height: 38px; }
   .native-settings-card-body .settings-save-row .btn { width: 100%; justify-content: center; }
 }
+
+
+/* Android settings home: tap a tile to open its dedicated settings section. */
+.native-settings-grid {
+  display:grid!important;
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:12px!important;
+  margin:18px 0 16px!important;
+}
+.native-settings-tile {
+  display:flex;align-items:center;gap:11px;min-width:0;min-height:94px;padding:14px;
+  border:1px solid var(--border);border-radius:17px;
+  background:linear-gradient(145deg,var(--panel2),var(--panel));
+  color:var(--text);text-align:left;cursor:pointer;
+  transition:border-color .16s ease,transform .16s ease,background .16s ease;
+}
+.native-settings-tile:active { transform:scale(.985); }
+.native-settings-tile.active { border-color:var(--purple);background:color-mix(in srgb,var(--purple) 10%,var(--panel)); }
+.native-settings-tile-icon {
+  display:grid;place-items:center;flex:none;width:43px;height:43px;border-radius:14px;
+  color:var(--purple);background:color-mix(in srgb,var(--purple) 14%,var(--panel));
+}
+.native-settings-tile:nth-child(6n + 2) .native-settings-tile-icon {color:var(--green);background:var(--green-bg)}
+.native-settings-tile:nth-child(6n + 3) .native-settings-tile-icon {color:var(--blue-light);background:rgba(79,131,241,.13)}
+.native-settings-tile:nth-child(6n + 4) .native-settings-tile-icon {color:var(--amber);background:var(--amber-bg)}
+.native-settings-tile-copy {display:grid;gap:5px;flex:1;min-width:0}
+.native-settings-tile-copy b {font-size:13px;line-height:1.3;font-weight:750}
+.native-settings-tile-copy small {font-size:10px;line-height:1.4;color:var(--muted)}
+.native-settings-tile-arrow {flex:none;color:var(--muted)}
+.native-settings-detail {display:grid;gap:12px;margin:14px 0 36px;animation:record-fade .18s ease-out}
+.native-settings-back {
+  display:inline-flex;align-items:center;gap:6px;justify-self:start;min-height:38px;padding:7px 12px;
+  border:1px solid var(--border);border-radius:11px;background:var(--panel2);color:var(--text);
+  font-size:12px;font-weight:700;cursor:pointer;
+}
+.native-settings-subsection {margin-top:14px}
+.native-settings-detail .native-settings-card {margin:0}
+.native-settings-detail .native-settings-card-body>.panel {margin-top:0}
+@media(max-width:380px) {
+ .native-settings-grid {grid-template-columns:1fr!important}
+ .native-settings-tile {min-height:78px}
+}
