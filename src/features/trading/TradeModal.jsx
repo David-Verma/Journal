@@ -1,11 +1,13 @@
 import React, { useRef, useState } from 'react';
 import Modal from '../../components/Modal.jsx';
-import { indiaDate, indiaTime, money, pnl } from '../../utils/trading.js';
+import { indiaDate, indiaTime, money, pnl, shiftDateOnly } from '../../utils/trading.js';
 import StockAutocomplete from '../../components/StockAutocomplete.jsx';
 import InvestmentQuantityInput from '../../components/InvestmentQuantityInput.jsx';
 import { fetchFyersQuote } from '../../services/fyers.js';
 
 const today = () => indiaDate();
+const isWeekendDate = value => value && [0, 6].includes(new Date(`${value}T12:00:00.000Z`).getUTCDay());
+const previousWeekday = value => { let date = value; while (isWeekendDate(date)) date = shiftDateOnly(date, -1); return date; };
 
 export default function TradeModal({ onClose, onSave, initial, strategies }) {
   const initialValues = initial?.prefill ? { ...initial, ...initial.prefill } : (initial || {});
@@ -34,7 +36,8 @@ export default function TradeModal({ onClose, onSave, initial, strategies }) {
     status: initialStatus
   }));
   const set = (key, value) => setValues(current => ({ ...current, [key]: value }));
-  const valid = values.symbol?.trim() && Number(values.entry) > 0 && Number.isInteger(Number(values.quantity)) && Number(values.quantity) > 0 && (values.status === 'Open' || Number(values.exit) > 0);
+  const weekendExit = values.status === 'Closed' && isWeekendDate(values.exitDate);
+  const valid = values.symbol?.trim() && Number(values.entry) > 0 && Number.isInteger(Number(values.quantity)) && Number(values.quantity) > 0 && (values.status === 'Open' || (Number(values.exit) > 0 && values.exitDate && !weekendExit));
 
   return (
     <Modal title={initial ? 'Edit / close trade' : 'Record actual trade'} subtitle="Enter what actually happened, not just the original plan." onClose={onClose}>
@@ -51,15 +54,16 @@ export default function TradeModal({ onClose, onSave, initial, strategies }) {
         <InvestmentQuantityInput quantity={values.quantity} investmentAmount={values.investmentAmount} quantityMode={values.quantityMode} price={values.entry} onChange={patch => setValues(current => ({ ...current, ...patch }))} quantityLabel="Share quantity · F&O lot auto-fills"/>
         <label>Strategy<select value={values.strategy || ''} onChange={event => set('strategy', event.target.value)}>{strategies.map(strategy => <option key={strategy}>{strategy}</option>)}</select></label>
         <label>Charges (₹)<input type="number" min="0" step="any" value={values.charges ?? '0'} onChange={event => set('charges', event.target.value)}/></label>
-        <label>Trade status<select value={values.status || 'Open'} onChange={event => { const status = event.target.value; setValues(current => ({ ...current, status, ...(status === 'Closed' && current.status !== 'Closed' ? { exitDate: today(), exitTime: indiaTime() } : {}) })); }}><option>Open</option><option>Closed</option></select></label>
+        <label>Trade status<select value={values.status || 'Open'} onChange={event => { const status = event.target.value; setValues(current => ({ ...current, status, ...(status === 'Closed' && current.status !== 'Closed' ? { exitDate: previousWeekday(today()), exitTime: indiaTime() } : {}) })); }}><option>Open</option><option>Closed</option></select></label>
         {values.status === 'Closed' && <>
           <label>Exit price *<input type="number" step="any" value={values.exit || ''} onChange={event => set('exit', event.target.value)}/></label>
-          <label>Exit date<input type="date" value={values.exitDate || today()} onChange={event => set('exitDate', event.target.value)}/></label>
+          <label>Exit date<input type="date" value={values.exitDate || previousWeekday(today())} onChange={event => set('exitDate', event.target.value)}/></label>
           <label>Exit time (IST)<input type="time" value={values.exitTime || ''} onChange={event => set('exitTime', event.target.value)}/></label>
           <label>Exit reason<select value={values.exitReason || ''} onChange={event => set('exitReason', event.target.value)}><option value="">Select reason</option><option>Target hit</option><option>Stop loss hit</option><option>Manual exit</option><option>Time-based exit</option><option>Other</option></select></label>
         </>}
       </div>
       <label>Notes<textarea rows="2" value={values.notes || ''} onChange={event => set('notes', event.target.value)} placeholder="Trade rationale, execution quality, lessons..."/></label>
+      {weekendExit && <p className="form-error" role="alert">Saturday and Sunday are not NSE trading days. Please select the actual trading-day exit date (for example, Friday).</p>}
       {values.status === 'Closed' && Number(values.entry) > 0 && Number(values.exit) > 0 && <div className="pnl-preview"><span>Estimated net P&amp;L</span><b className={pnl(values) >= 0 ? 'positive' : 'negative'}>{money(pnl(values))}</b></div>}
       <div className="modal-actions"><button type="button" className="btn subtle" onClick={onClose}>Cancel</button><button type="button" className="btn primary" disabled={!valid} onClick={() => onSave({ ...values, quantity: Number(values.quantity), investmentAmount: values.quantityMode === 'investment' ? Number(values.investmentAmount) : null, status: values.status || 'Open' })}>Save trade</button></div>
     </Modal>

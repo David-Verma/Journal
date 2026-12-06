@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutDashboard, ListPlus, CandlestickChart, History, CalendarDays, CalendarOff, ChartNoAxesCombined, BookOpen, Settings, Search, Plus, Download, Upload, Moon, Sun, Menu, X, ChevronDown, ChevronLeft, ChevronRight, Trash2, Pencil, Eye, TrendingUp, TrendingDown, Wallet, Target, ShieldCheck, CircleHelp, LogOut, FileSpreadsheet, Filter, Check, AlertTriangle, Bot, Send, LockKeyhole, ArrowUpRight, Clock3, Activity, Camera, KeyRound, Save, RefreshCw } from 'lucide-react';
+import { LayoutDashboard, ListPlus, CandlestickChart, History, CalendarDays, CalendarOff, ChartNoAxesCombined, BookOpen, Settings, Search, Plus, Download, Upload, Moon, Sun, Menu, X, ChevronDown, ChevronLeft, ChevronRight, Trash2, Pencil, Eye, TrendingUp, TrendingDown, Wallet, Target, ShieldCheck, CircleHelp, LogOut, FileSpreadsheet, Filter, Check, AlertTriangle, Bot, Send, LockKeyhole, ArrowUpRight, Clock3, Activity, Camera, KeyRound, Save, RefreshCw, Bookmark, Briefcase, Gavel } from 'lucide-react';
 import { api } from './services/api.js';
 import { hideNativeSplash, isNativeAndroidApp, syncNativeStatusBar } from './native/androidShell.js';
 import Modal from './components/Modal.jsx';
@@ -155,12 +155,13 @@ const navGroups = [
   ['TRADING', [['Open Trades',CandlestickChart],['Trade History',History],['Calendar',CalendarDays],['Holidays',CalendarOff]]]
 ];
 const mobileTabs = [['Sheets', FileSpreadsheet, 'Sheets'], ['Watchlists', ListPlus, 'Watchlists'], ['Dashboard', LayoutDashboard, 'Dashboard'], ['Weekly Trade', TrendingUp, 'Weekly'], ['Live Market', Activity, 'Market'], ['Options', Target, 'Options']];
+const nativeMobileTabs = [['Watchlists', Bookmark, 'Watchlist'], ['Open Trades', Briefcase, 'Open Trades'], ['Dashboard', LayoutDashboard, 'Dashboard'], ['Weekly Trade', TrendingUp, 'Weekly Trade'], ['Account Settings', Settings, 'Settings']];
 function App(){
  const cachedToken=localStorage.getItem('record-token')||'';
  const cachedUser=loadCachedUser();
  const hasCachedWorkspace=Boolean(cachedToken&&cachedUser&&localStorage.getItem('record-data'));
  const skipCloudSync=useRef(false);
- const [db,setDb]=useState(()=>load()), [page,setPage]=useState('Dashboard'), [query,setQuery]=useState(''), [theme,setTheme]=useState(()=>{const saved=localStorage.getItem('record-theme');return ['dark','light','black'].includes(saved)?saved:'dark';}), [interfaceMode,setInterfaceMode]=useState(()=>localStorage.getItem('record-interface-mode')==='laptop'?'laptop':'mobile'), [mobile,setMobile]=useState(false), [modal,setModal]=useState(null), [chartSelection,setChartSelection]=useState(null), [editing,setEditing]=useState(null), [notice,setNotice]=useState(''), [exitPrompt,setExitPrompt]=useState(false), [watchlistAction,setWatchlistAction]=useState(null), [marketDate,setMarketDate]=useState(indiaDate()), [historyDate,setHistoryDate]=useState(indiaDate());
+ const [db,setDb]=useState(()=>load()), [page,setPage]=useState('Dashboard'), [query,setQuery]=useState(''), [theme,setTheme]=useState(()=>{const saved=localStorage.getItem('record-theme');return isNativeAndroidApp()?(saved==='light'?'light':'dark'):(['dark','light','black'].includes(saved)?saved:'dark');}), [interfaceMode,setInterfaceMode]=useState(()=>localStorage.getItem('record-interface-mode')==='laptop'?'laptop':'mobile'), [mobile,setMobile]=useState(false), [modal,setModal]=useState(null), [chartSelection,setChartSelection]=useState(null), [editing,setEditing]=useState(null), [notice,setNotice]=useState(''), [exitPrompt,setExitPrompt]=useState(false), [watchlistAction,setWatchlistAction]=useState(null), [marketDate,setMarketDate]=useState(indiaDate()), [historyDate,setHistoryDate]=useState(indiaDate());
  const updateWeeklyEntries=useCallback(entries=>setDb(current=>({...current,weeklyTrades:entries})),[]);
  const [month,setMonth]=useState(today().slice(0,7));
  const [openTradeEditRequest,setOpenTradeEditRequest]=useState(null);
@@ -231,7 +232,7 @@ function App(){
   },[token,authReady,remoteReady,pwa.online]);
  useEffect(()=>{const timer=window.setInterval(()=>{const next=indiaDate();setMarketDate(current=>current===next?current:next);},30000);return()=>window.clearInterval(timer);},[]);
  useEffect(()=>{const onSaved=event=>notifyRecord('RECORD updated',event.detail?.message||'A change was saved to your account.');window.addEventListener('record:change-saved',onSaved);return()=>window.removeEventListener('record:change-saved',onSaved);},[]);
- useEffect(()=>{localStorage.setItem('record-theme',theme);document.documentElement.dataset.recordTheme=theme;document.documentElement.style.colorScheme=theme==='light'?'light':'dark';const themeColor=document.querySelector('meta[name="theme-color"]');if(themeColor)themeColor.content=theme==='black'?'#050505':theme==='light'?'#f3f7f6':'#0b1117';syncNativeStatusBar(theme);},[theme]);
+ useEffect(()=>{const nativeTheme=isNativeAndroidApp()?(theme==='light'?'light':'dark'):theme;localStorage.setItem('record-theme',nativeTheme);document.documentElement.dataset.recordTheme=nativeTheme;document.documentElement.style.colorScheme=nativeTheme==='light'?'light':'dark';const themeColor=document.querySelector('meta[name="theme-color"]');if(themeColor)themeColor.content=nativeTheme==='black'?'#050505':nativeTheme==='light'?'#f5f7fa':'#080b10';syncNativeStatusBar(nativeTheme);},[theme]);
  useEffect(()=>setHistoryDate(marketDate),[marketDate]);
  useEffect(()=>{if(!token||!authReady)return;try{localStorage.setItem('record-data',JSON.stringify(db));localStorage.setItem('record-user',JSON.stringify(user||{}));}catch{setSyncError('Device storage is full. Your account remains saved in the cloud.');}},[db,token,authReady,user]);
  useEffect(()=>{if(!token||!authReady)return;const lots=db.lotOverrides||{};localStorage.setItem('record-lot-overrides',JSON.stringify(lots));window.dispatchEvent(new CustomEvent('record:lot-overrides',{detail:lots}));},[db.lotOverrides,token,authReady]);
@@ -274,7 +275,8 @@ function App(){
  function exportCSV(){const rows=[['Date','Stock','Direction','Type','Entry','Exit','SL','Target','Quantity','Charges','Status','Net P&L','Strategy','Notes'],...db.trades.map(t=>[t.date,t.symbol,t.direction,t.tradeType,t.entry,t.exit,t.sl,t.target,t.quantity,t.charges,t.status,t.status==='Closed'?pnl(t):'',t.strategy,t.notes])];const csv=rows.map(r=>r.map(x=>'"'+String(x??'').replaceAll('"','""')+'"').join(',')).join('\n');download(new Blob([csv],{type:'text/csv'}),'record-trades-'+today()+'.csv');}
  function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();URL.revokeObjectURL(a.href);}
  function importJSON(e){const f=e.target.files?.[0];if(!f)return;const r=new FileReader();r.onload=async()=>{try{const v=JSON.parse(String(r.result||''));if(!Array.isArray(v.watchlists)||!Array.isArray(v.trades))throw new Error('Invalid RECORD backup file');if(confirm('Replace current RECORD data with this backup? New workspace and library entries will be safely added without deleting existing cloud watchlists.')){const {watchlistWorkspaces,stockLibrary,...recordData}=v;setDb({...seed,...recordData});if(Array.isArray(watchlistWorkspaces)||Array.isArray(stockLibrary)){await api('/watchlist-backup/restore',{method:'POST',body:JSON.stringify({watchlists:Array.isArray(watchlistWorkspaces)?watchlistWorkspaces:[],stocks:Array.isArray(stockLibrary)?stockLibrary:[]})});setNotice('Backup restored; dated watchlists and library were added safely');}else setNotice('Backup restored');}}catch(error){setNotice(error instanceof Error?`Backup restore failed: ${error.message}`:'Invalid RECORD backup file');}};r.readAsText(f);e.target.value='';}
- return <div className={`app antialiased selection:bg-record-green/20 ${theme==='black'?'true-dark':theme}${page==='Dashboard'?' dashboard-workspace':''}${interfaceMode==='laptop'?' interface-laptop':''}`}>
+ const nativeApp=isNativeAndroidApp();
+ return <div className={`app antialiased selection:bg-record-green/20 ${nativeApp?'native-android-app ':''}${(nativeApp?(theme==='light'?'light':'dark'):(theme==='black'?'true-dark':theme))}${page==='Dashboard'?' dashboard-workspace':''}${!nativeApp&&interfaceMode==='laptop'?' interface-laptop':''}`}>
   <aside className={'sidebar '+(mobile?'show':'')}>
    <div className="brand"><button type="button" className="brand-home" aria-label="Go to Dashboard" onClick={()=>{setPage('Dashboard');setMobile(false);}}><span className="brand-mark">R</span><span><b>RECORD</b><small>TRADING JOURNAL</small></span></button><button className="icon-btn close-nav" onClick={()=>setMobile(false)}><X size={18}/></button></div>
    <div className="workspace"><UserAvatar user={user}/><div><b>{user?.name||'Personal Workspace'}</b><small>Trading account</small><WorkspaceMarketStatus/></div><ShieldCheck size={15}/></div>
@@ -289,12 +291,12 @@ function App(){
   </aside>
   {mobile&&<div className="scrim" onClick={()=>setMobile(false)}></div>}
   <main className="main">
-  <header className="topbar"><div className="top-left"><button className="icon-btn menu-btn" onClick={()=>setMobile(true)} aria-label="Open navigation"><Menu/></button><div className="portfolio-heading"><button className="portfolio-logo-button" type="button" aria-label="Go to Dashboard" title="Dashboard" onClick={()=>{setPage('Dashboard');setMobile(false);}}><span className="portfolio-logo">R</span></button><div><b><span className="portfolio-title-emoji">💀</span>{firstName(user?.name)}<span className="portfolio-title-emoji">🦥</span></b><small>{page==='Dashboard'?'Your trading overview':page}</small></div></div></div><div className="top-actions"><button className="icon-btn quick-settings" type="button" onClick={()=>setPage('Account Settings')} aria-label="Open settings" title="Settings"><Settings size={18}/></button><ThemePicker theme={theme} onThemeChange={setTheme}/><button className="btn subtle signout-btn" onClick={signOut}><LogOut size={15}/> Sign out</button><UserAvatar user={user} className="top-avatar"/></div></header>
+  <header className="topbar"><div className="top-left"><button className="icon-btn menu-btn" onClick={()=>setMobile(true)} aria-label="Open navigation"><Menu/></button><div className="portfolio-heading"><button className="portfolio-logo-button" type="button" aria-label="Go to Dashboard" title="Dashboard" onClick={()=>{setPage('Dashboard');setMobile(false);}}><span className="portfolio-logo">R</span></button><div><b>{nativeApp?'RECORD':<><span className="portfolio-title-emoji">💀</span>{firstName(user?.name)}<span className="portfolio-title-emoji">🦥</span></>}</b><small>{nativeApp?(page==='Dashboard'?'TRADING WORKSPACE':page.toUpperCase()):(page==='Dashboard'?'Your trading overview':page)}</small></div></div></div><div className="top-actions"><button className="icon-btn quick-settings" type="button" onClick={()=>setPage('Account Settings')} aria-label="Open settings" title="Settings"><Settings size={18}/></button>{!nativeApp&&<><ThemePicker theme={theme} onThemeChange={setTheme}/><button className="btn subtle signout-btn" onClick={signOut}><LogOut size={15}/> Sign out</button><UserAvatar user={user} className="top-avatar"/></>}</div></header>
    {!pwa.online&&<div className="pwa-global-banner offline" role="status"><span>Offline mode · showing your last synced journal. Reconnect before editing so every screen can sync.</span></div>}
    {pwa.updateAvailable&&<div className="pwa-global-banner update" role="status"><span>A RECORD update is ready to install.</span><button className="btn subtle" type="button" onClick={pwa.applyUpdate}><RefreshCw size={14}/> Update now</button></div>}
    <div className="content">
     <React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading {page}…</div>}>
-    {page==='Dashboard'&&<Dashboard trades={db.trades} date={marketDate} onWatchlistAction={openWatchlistAction} onManageHolidays={()=>setPage('Holidays')} onOpenSettings={()=>setPage('Settings')} onOpenChart={openMarketChart} onAddTrade={()=>{setEditing(null);setModal({type:'trade'});}} onOpenSheets={()=>setPage('Sheets')} onOpenHistory={()=>setPage('Trade History')} onOpenMarket={()=>setPage('Live Market')} onOpenCalendar={()=>{setMonth(marketDate.slice(0,7));setPage('Calendar');}}/>}
+    {page==='Dashboard'&&<Dashboard trades={db.trades} date={marketDate} onWatchlistAction={openWatchlistAction} onManageHolidays={()=>setPage('Holidays')} onOpenSettings={()=>setPage('Account Settings')} onOpenChart={openMarketChart} onAddTrade={()=>{setEditing(null);setModal({type:'trade'});}} onOpenSheets={()=>setPage('Sheets')} onOpenHistory={()=>setPage('Trade History')} onOpenMarket={()=>setPage('Live Market')} onOpenCalendar={()=>{setMonth(marketDate.slice(0,7));setPage('Calendar');}}/>}
     {page==='Watchlists'&&<WatchlistDashboard pro={true} strategies={db.strategies||[]} trades={db.trades} onRecordTrade={executeWatchlistItem} onOpenLibrary={()=>setPage('Stock Library')} initialAction={watchlistAction} onActionHandled={()=>setWatchlistAction(null)}/>}
     {page==='Weekly Trade'&&<WeeklyTradePage entries={db.weeklyTrades||[]} onEntriesChange={updateWeeklyEntries}/>}
     {page==='Sheets'&&<SheetsPage initialEditId={openTradeEditRequest?.type==='sheet'?openTradeEditRequest.id:''} onInitialEditHandled={()=>setOpenTradeEditRequest(null)}/>}
@@ -310,7 +312,7 @@ function App(){
    </div>
     <footer>RECORD <span>•</span> Private trading journal <span>•</span> {syncError?`Save issue: ${syncError}`:'Your account is up to date'}</footer>
   </main>
-  <nav className="mobile-bottom-nav" aria-label="Main navigation">{mobileTabs.map(([key,Icon,label])=><button key={key} type="button" className={page===key?'active':''} aria-current={page===key?'page':undefined} onClick={()=>{setPage(key);setMobile(false);}}><Icon size={21}/><span>{label}</span></button>)}</nav>
+  <nav className="mobile-bottom-nav" aria-label="Main navigation">{(nativeApp?nativeMobileTabs:mobileTabs).map(([key,Icon,label])=><button key={key} type="button" className={page===key?'active':''} aria-current={page===key?'page':undefined} onClick={()=>{setPage(key);setMobile(false);}}><Icon size={21}/><span>{label}</span></button>)}</nav>
   {modal?.type==='watch'&&<React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading stock form…</div>}><WatchModal onClose={()=>setModal(null)} onSave={addWatch} strategies={db.strategies} initial={modal.prefill}/></React.Suspense>}
   {modal?.type==='trade'&&<React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading trade form…</div>}><TradeModal onClose={()=>{setModal(null);setEditing(null)}} onSave={saveTrade} initial={editing||modal.prefill||null} strategies={db.strategies}/></React.Suspense>}
   {chartSelection&&<React.Suspense fallback={null}><MarketChartModal item={chartSelection} onClose={()=>setChartSelection(null)}/></React.Suspense>}
@@ -323,6 +325,13 @@ export default App;
 function UserAvatar({user,className='avatar'}){
  return <span className={className}>{user?.avatarDataUrl?<img src={user.avatarDataUrl} alt=""/>:(user?.name||'T').slice(0,1).toUpperCase()}</span>;
 }
+function NativeSettingsCard({title,description,icon:Icon,children,className=''}) {
+ return <section className={`native-settings-card ${className}`}>
+  <div className="native-settings-card-head"><span className="native-settings-card-icon"><Icon size={19}/></span><div><h2>{title}</h2><p>{description}</p></div></div>
+  <div className="native-settings-card-body">{children}</div>
+ </section>;
+}
+
 function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChange,pwa,theme,onThemeChange,interfaceMode,onInterfaceModeChange}){
  const [name,setName]=useState(user?.name||'');
  const [photo,setPhoto]=useState(user?.avatarDataUrl||'');
@@ -364,51 +373,55 @@ function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChan
  }
  return <div className="account-settings-page">
   <Header eyebrow="ACCOUNT" title="Settings" sub="Manage the profile details and sign-in security for your RECORD account."/>
-  <InterfaceModeSettings mode={interfaceMode} onChange={onInterfaceModeChange}/>
-  <ThemeSettings theme={theme} onThemeChange={onThemeChange}/>
   {error&&<div className="watchlist-error" role="alert">{error}</div>}{message&&<div className="settings-success" role="status">{message}</div>}
-  <form className="panel settings-card account-profile-card" onSubmit={saveProfile}>
-   <div className="settings-card-heading"><div><span className="eyebrow">PROFILE</span><h2>Personal details</h2><p>Keep your portfolio name and profile photo up to date.</p></div></div>
-   <div className="account-profile-layout"><div className="account-photo-control"><UserAvatar user={{...user,name,avatarDataUrl:photo}} className="account-photo-preview"/><label className="btn subtle account-photo-button"><Camera size={16}/>{photoBusy?'Preparing photo…':'Change photo'}<input type="file" accept="image/*" disabled={photoBusy} onChange={event=>{choosePhoto(event.target.files?.[0]);event.target.value='';}}/></label>{photo&&<button className="text-btn" type="button" onClick={()=>setPhoto('')}>Remove photo</button>}</div><div className="account-profile-fields"><label>Full name<input required maxLength="80" value={name} onChange={event=>setName(event.target.value)}/></label><label>Email address<input value={user?.email||''} readOnly/><small>Email address is read-only.</small></label><label>Account ID<input value={user?.accountNumber||'—'} readOnly/></label></div></div>
-   <div className="settings-save-row"><span>Your profile photo is resized before it is saved to your account.</span><button className="btn primary" disabled={profileBusy||photoBusy||!name.trim()}><Save size={16}/>{profileBusy?'Saving…':'Save profile'}</button></div>
-  </form>
-  <form className="panel settings-card account-password-card" onSubmit={updatePassword}>
-   <div className="settings-card-heading"><div><span className="eyebrow">SECURITY</span><h2>Change password</h2><p>Confirm your current password before setting a new one.</p></div><span className="settings-security-icon"><KeyRound size={19}/></span></div>
-   <div className="account-password-fields"><label>Current password<input type="password" autoComplete="current-password" required value={currentPassword} onChange={event=>setCurrentPassword(event.target.value)}/></label><label>New password<input type="password" autoComplete="new-password" minLength="8" required value={newPassword} onChange={event=>setNewPassword(event.target.value)}/></label><label>Confirm new password<input type="password" autoComplete="new-password" minLength="8" required value={confirmPassword} onChange={event=>setConfirmPassword(event.target.value)}/></label></div>
-   <div className="settings-save-row"><span>Use at least 8 characters.</span><button className="btn primary" disabled={passwordBusy}><KeyRound size={16}/>{passwordBusy?'Updating…':'Update password'}</button></div>
-  </form>
-  <NativeAppUpdateCard/>
-  <React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading market settings…</div>}><FyersMarketDataSettings/><AutomationSettings lotOverrides={lotOverrides} onLotOverridesChange={onLotOverridesChange} pwa={pwa}/></React.Suspense>
-  <MobileDeviceLockSettings pwa={pwa}/>
+  {isNativeAndroidApp()?<>
+   <div className="native-settings-grid">
+    <NativeSettingsCard title="Theme" description="Choose the look of your RECORD app." icon={Moon} className="native-settings-theme"><ThemeSettings theme={theme} onThemeChange={onThemeChange}/></NativeSettingsCard>
+    <NativeSettingsCard title="App updates" description="Check and install the latest RECORD Android version." icon={RefreshCw}><NativeAppUpdateCard/></NativeSettingsCard>
+    <NativeSettingsCard title="Connect FYERS" description="Manage your live market data connection." icon={Activity}><React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading FYERS settings…</div>}><FyersMarketDataSettings/></React.Suspense></NativeSettingsCard>
+    <NativeSettingsCard title="Biometric & app lock" description="Secure RECORD with your phone fingerprint or screen lock." icon={ShieldCheck}><MobileDeviceLockSettings pwa={pwa}/></NativeSettingsCard>
+    <NativeSettingsCard title="Profile details" description="Update your display name and profile photo." icon={Camera}>
+     <form className="panel settings-card account-profile-card" onSubmit={saveProfile}>
+      <div className="account-profile-layout"><div className="account-photo-control"><UserAvatar user={{...user,name,avatarDataUrl:photo}} className="account-photo-preview"/><label className="btn subtle account-photo-button"><Camera size={16}/>{photoBusy?'Preparing photo…':'Change photo'}<input type="file" accept="image/*" disabled={photoBusy} onChange={event=>{choosePhoto(event.target.files?.[0]);event.target.value='';}}/></label>{photo&&<button className="text-btn" type="button" onClick={()=>setPhoto('')}>Remove photo</button>}</div><div className="account-profile-fields"><label>Full name<input required maxLength="80" value={name} onChange={event=>setName(event.target.value)}/></label><label>Email address<input value={user?.email||''} readOnly/><small>Email address is read-only.</small></label><label>Account ID<input value={user?.accountNumber||'—'} readOnly/></label></div></div>
+      <div className="settings-save-row"><span>Your profile photo is resized before it is saved to your account.</span><button className="btn primary" disabled={profileBusy||photoBusy||!name.trim()}><Save size={16}/>{profileBusy?'Saving…':'Save profile'}</button></div>
+     </form>
+    </NativeSettingsCard>
+    <NativeSettingsCard title="Change password" description="Update your RECORD account sign-in password." icon={KeyRound}>
+     <form className="panel settings-card account-password-card" onSubmit={updatePassword}>
+      <div className="account-password-fields"><label>Current password<input type="password" autoComplete="current-password" required value={currentPassword} onChange={event=>setCurrentPassword(event.target.value)}/></label><label>New password<input type="password" autoComplete="new-password" minLength="8" required value={newPassword} onChange={event=>setNewPassword(event.target.value)}/></label><label>Confirm new password<input type="password" autoComplete="new-password" minLength="8" required value={confirmPassword} onChange={event=>setConfirmPassword(event.target.value)}/></label></div>
+      <div className="settings-save-row"><span>Use at least 8 characters.</span><button className="btn primary" disabled={passwordBusy}><KeyRound size={16}/>{passwordBusy?'Updating…':'Update password'}</button></div>
+     </form>
+    </NativeSettingsCard>
+   </div>
+  </>:<>
+   <ThemeSettings theme={theme} onThemeChange={onThemeChange}/>
+   <MobileDeviceLockSettings pwa={pwa}/>
+   <React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading market settings…</div>}><FyersMarketDataSettings/><AutomationSettings lotOverrides={lotOverrides} onLotOverridesChange={onLotOverridesChange} pwa={pwa}/></React.Suspense>
+   <InterfaceModeSettings mode={interfaceMode} onChange={onInterfaceModeChange}/>
+  </>}
+  {!isNativeAndroidApp()&&<><InterfaceModeSettings mode={interfaceMode} onChange={onInterfaceModeChange}/><ThemeSettings theme={theme} onThemeChange={onThemeChange}/><MobileDeviceLockSettings pwa={pwa}/><React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading market settings…</div>}><FyersMarketDataSettings/><AutomationSettings lotOverrides={lotOverrides} onLotOverridesChange={onLotOverridesChange} pwa={pwa}/></React.Suspense></>}  {!isNativeAndroidApp()&&<MobileDeviceLockSettings pwa={pwa}/>}
  </div>;
 }
 function NativeAppUpdateCard(){
- const [state,setState]=useState({checking:false,available:null,message:''});
+ const [state,setState]=useState({checking:false,latest:null,error:'',done:false});
  if(!isNativeAndroidApp())return null;
- const appAssets=doc=>{
-  const modulePath=doc.querySelector('script[type="module"][src]')?.getAttribute('src')||'';
-  const styles=[...doc.querySelectorAll('link[rel="stylesheet"][href]')].map(link=>link.getAttribute('href')).sort();
-  return JSON.stringify([modulePath,...styles]);
- };
+ const currentVersion='1.6';
  async function checkForUpdate(){
-  setState({checking:true,available:null,message:'Checking the latest RECORD version…'});
+  setState({checking:true,latest:null,error:'',done:false});
   try{
-   const checkUrl=new URL(location.href);checkUrl.searchParams.set('recordUpdateCheck',String(Date.now()));
-   const response=await fetch(checkUrl.toString(),{cache:'no-store',credentials:'same-origin'});
-   if(!response.ok)throw new Error('The update check did not complete. Try again when you are online.');
-   const latestDocument=new DOMParser().parseFromString(await response.text(),'text/html');
-   const available=appAssets(latestDocument)!==appAssets(document);
-   setState({checking:false,available,message:available?'A newer app experience is available. Apply it when you are ready.':'You’re using the latest available app experience.'});
-  }catch(error){setState({checking:false,available:null,message:error.message||'Could not check for updates. Check your internet connection and try again.'});}
- }
- function applyUpdate(){
-  const updateUrl=new URL(location.href);updateUrl.searchParams.set('recordApplyUpdate',String(Date.now()));
-  location.replace(updateUrl.toString());
+   const response=await fetch('https://raw.githubusercontent.com/David-Verma/Journal/native-android-premium-ui/android-update.json?ts='+Date.now(),{cache:'no-store'});
+   if(!response.ok)throw new Error('Could not reach the RECORD update server. Please try again.');
+   const latest=await response.json();
+   if(!latest.versionName||!latest.apkUrl)throw new Error('The update information is incomplete.');
+   setState({checking:false,latest:latest.versionName!==currentVersion?latest:null,error:'',done:true});
+  }catch(error){setState({checking:false,latest:null,error:error.message||'Update check failed.',done:false});}
  }
  return <section className="panel settings-card native-app-update-card" aria-labelledby="native-app-update-title">
-  <div className="settings-card-heading"><div><span className="eyebrow">ANDROID APP</span><h2 id="native-app-update-title">Check for updates</h2><p>Check for the latest RECORD features. Updates apply only when you choose to refresh.</p></div><span className="settings-security-icon"><RefreshCw size={19}/></span></div>
-  {state.message&&<p className={`native-app-update-status${state.available?' available':''}`} role="status">{state.message}</p>}
-  <div className="settings-save-row"><span>Your account and saved trades stay on your account.</span><div className="native-app-update-actions"><button className="btn subtle" type="button" onClick={checkForUpdate} disabled={state.checking}><RefreshCw size={15} className={state.checking?'spin':''}/>{state.checking?'Checking…':'Check now'}</button>{state.available&&<button className="btn primary" type="button" onClick={applyUpdate}><Download size={15}/>Apply update</button>}</div></div>
+  <div className="settings-card-heading"><div><span className="eyebrow">RECORD ANDROID</span><h2 id="native-app-update-title">App updates</h2><p>Installed version {currentVersion}. Check the official Android release and read what changed.</p></div><span className="settings-security-icon"><RefreshCw size={19}/></span></div>
+  {state.done&&!state.latest&&<p className="native-app-update-status" role="status">You are using the latest RECORD version.</p>}
+  {state.latest&&<div className="native-update-release"><b>RECORD {state.latest.versionName} is available</b><p>{state.latest.changelog||'Performance and stability improvements.'}</p><a className="btn primary" href={state.latest.apkUrl} target="_blank" rel="noreferrer"><Download size={15}/>Download update APK</a><small>Android will ask you to confirm installation.</small></div>}
+  {state.error&&<p className="native-app-update-status error" role="alert">{state.error}</p>}
+  <div className="settings-save-row"><span>Updates are delivered as Android app releases, not website refreshes.</span><button className="btn subtle" type="button" onClick={checkForUpdate} disabled={state.checking}><RefreshCw size={15} className={state.checking?'spin':''}/>{state.checking?'Checking…':'Check for updates'}</button></div>
  </section>;
 }
 function InterfaceModeSettings({mode,onChange}){
@@ -416,8 +429,8 @@ function InterfaceModeSettings({mode,onChange}){
  return <section className="panel theme-settings interface-mode-settings"><div className="settings-card-heading"><div><span className="eyebrow">LAYOUT</span><h2>Switch UI</h2><p>Choose how RECORD is arranged on this device. Your choice is saved here.</p></div></div><div className="theme-choice-list interface-mode-list" role="group" aria-label="Switch user interface">{options.map(([value,label,description])=><button key={value} type="button" aria-pressed={mode===value} className={`theme-choice${mode===value?' selected':''}`} onClick={()=>onChange(value)}><span className="theme-choice-icon">{value==='laptop'?<LayoutDashboard size={17}/>:<Activity size={17}/>}</span><span><b>{label}</b><small>{description}</small></span><i aria-hidden="true">{mode===value?'✓':''}</i></button>)}</div></section>;
 }
 function ThemeSettings({theme,onThemeChange}){
- const options=[['dark','Laptop theme',Moon,'Purple and blue Laptop colors, adapted for mobile screens.'],['black','True dark theme',Moon,'Deep black surfaces across every page and the app bar.'],['light','Light theme',Sun,'Bright surfaces with clear market colors.']];
- return <section className="panel theme-settings"><div className="settings-card-heading"><div><span className="eyebrow">APPEARANCE</span><h2>Color theme</h2><p>Your choice is saved on this device and applies across the app and website pages.</p></div></div><div className="theme-choice-list" role="group" aria-label="Color theme">{options.map(([value,label,Icon,description])=><button key={value} type="button" aria-pressed={theme===value} className={`theme-choice${theme===value?' selected':''}`} onClick={()=>onThemeChange(value)}><span className="theme-choice-icon"><Icon size={17}/></span><span><b>{label}</b><small>{description}</small></span><i aria-hidden="true">{theme===value?'✓':''}</i></button>)}</div></section>;
+ const options=isNativeAndroidApp()?[['dark','True black',Moon,'Pure black backgrounds inspired by Kite, with clear contrast and green market accents.'],['light','White',Sun,'Clean white background with dark text.']]:[['dark','Laptop theme',Moon,'Purple and blue Laptop colors, adapted for mobile screens.'],['black','True dark theme',Moon,'Deep black surfaces across every page and the app bar.'],['light','Light theme',Sun,'Bright surfaces with clear market colors.']];
+ return <section className="panel theme-settings"><div className="settings-card-heading"><div><span className="eyebrow">APPEARANCE</span><h2>Color theme</h2><p>{isNativeAndroidApp()?'Your choice is saved on this device and applies across the RECORD app.':'Your choice is saved on this device and applies across the app and website pages.'}</p></div></div><div className="theme-choice-list" role="group" aria-label="Color theme">{options.map(([value,label,Icon,description])=><button key={value} type="button" aria-pressed={theme===value} className={`theme-choice${theme===value?' selected':''}`} onClick={()=>onThemeChange(value)}><span className="theme-choice-icon"><Icon size={17}/></span><span><b>{label}</b><small>{description}</small></span><i aria-hidden="true">{theme===value?'✓':''}</i></button>)}</div></section>;
 }
 function AuthScreen({onAuthenticated}){
  const [mode,setMode]=useState('login'),[step,setStep]=useState('details'),[name,setName]=useState(''),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[code,setCode]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
@@ -521,6 +534,39 @@ function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSetting
   window.addEventListener('record:market-days-refresh',loadNextSession);
   return()=>{active=false;window.removeEventListener('record:market-days-refresh',loadNextSession);};
  },[date]);
+ if(isNativeAndroidApp()) return <div className="record-dashboard kite-native-dashboard">
+  <section className="kite-market-ribbon">
+   <div><span className="kite-live-dot"/><b>NSE</b><small>{displayIndiaDate(date)}</small></div>
+   <span className="kite-market-session">09:15 — 15:30 IST</span>
+  </section>
+  <section className="kite-page-heading"><div><span className="kite-overline">YOUR ACCOUNT</span><h1>Dashboard</h1><p>Your trading performance, market activity and plans in one place.</p></div><button type="button" className="kite-icon-button" onClick={onOpenSettings} aria-label="Open settings"><Settings size={19}/></button></section>
+  <DashboardMarketData onOpenSettings={onOpenSettings} onOpenChart={onOpenChart}/>
+  <section className="kite-portfolio-card">
+   <div className="kite-card-top"><span>NET REALIZED P&amp;L <i>ALL TIME</i></span><button type="button" onClick={()=>setShowPnlBreakdown(true)}>Details <ArrowUpRight size={14}/></button></div>
+   <strong className={lifetime.net>=0?'positive':'negative'}>{money(lifetime.net)}</strong>
+   <div className="kite-portfolio-foot"><span>{historyLoading?'Syncing account…':historyError||'Across trades, watchlists, Sheets & Options'}</span><span>{lifetime.totalTrades} closed trades</span></div>
+  </section>
+  <section className="kite-metric-grid">
+   <button type="button" onClick={()=>setShowPnlBreakdown(true)}><span>Win rate</span><b>{lifetime.winRate.toFixed(1)}%</b><small>{lifetime.wins} wins · {lifetime.losses} losses</small></button>
+   <button type="button" onClick={()=>setShowTodayPnl(true)}><span>Today's P&amp;L</span><b className={todayPerformance.net>=0?'positive':'negative'}>{money(todayPerformance.net)}</b><small>{todayPerformance.totalTrades} completed · {todayPerformance.noTrades} no trade</small></button>
+  </section>
+  <section className="kite-quick-actions" aria-label="Trading shortcuts">
+   <button type="button" onClick={onAddTrade}><span className="kite-action-symbol">＋</span><b>New trade</b></button>
+   <button type="button" onClick={()=>onWatchlistAction('tomorrow')}><span className="kite-action-symbol">＋</span><b>Watchlist</b></button>
+   <button type="button" onClick={onOpenSheets}><span className="kite-action-symbol">▤</span><b>Sheets</b></button>
+   <button type="button" onClick={onOpenHistory}><span className="kite-action-symbol">↗</span><b>History</b></button>
+  </section>
+  <section className="kite-section-heading"><div><span className="kite-overline">PERFORMANCE</span><h2>Trading overview</h2></div><button type="button" onClick={onOpenCalendar}>Calendar <ArrowUpRight size={14}/></button></section>
+  <DashboardOverview rows={pnlRows} date={date} holidays={marketHolidays} onOpenCalendar={onOpenCalendar}/>
+  <section className="kite-next-session">
+   <div><span className="kite-overline">PLAN YOUR NEXT SESSION</span><h2>{nextSession||displayIndiaDate(nextMarketDate(date))}</h2><p>Prepare stocks before the market opens.</p></div>
+   <button type="button" onClick={()=>onWatchlistAction('tomorrow')}>Add stocks <ArrowUpRight size={16}/></button>
+  </section>
+  <section className="kite-session-summary"><div><span>Today's watchlist</span><b>{todayCounts.planned}</b><small>{todayCounts.pending} pending</small></div><button type="button" onClick={()=>onWatchlistAction('today')}>View today's stocks <ArrowUpRight size={15}/></button></section>
+  <section className="kite-holiday-row"><CalendarOff size={17}/><div><b>Market holidays</b><small>Maintain exchange holidays and session planning.</small></div><button type="button" onClick={onManageHolidays}>Manage</button></section>
+  {showPnlBreakdown&&<PnlPerformanceDialog rows={pnlRows} loading={historyLoading} onClose={()=>setShowPnlBreakdown(false)}/>}
+  {showTodayPnl&&<PnlPerformanceDialog rows={pnlRows} loading={historyLoading} dailyDate={date} onClose={()=>setShowTodayPnl(false)}/>}
+ </div>;
  return <div className="record-dashboard dashboard-home">
   <Header eyebrow="YOUR TRADING WORKSPACE" title="Dashboard" sub="A clear view of your performance, trades and plans for the trading day." action={<><DashboardHeroCandles/><MarketWallClock/></>}/>
   <div className="dashboard-session-strip"><span className="dashboard-strip-date"><CalendarDays size={19}/><span><b>Today</b><small>{displayIndiaDate(date)}</small></span></span><span className="dashboard-strip-market"><i/>NSE market · 09:15–15:30 IST</span><span className="dashboard-strip-hint">Live prices update while this page is open</span></div>

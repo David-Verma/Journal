@@ -15,3 +15,20 @@
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
 :root[data-record-theme="black"] .device-lock-screen{background:#050505}
 @media(max-width:680px){.device-lock-form{grid-template-columns:1fr}.device-lock-actions{flex-direction:column}.device-lock-actions .btn{width:100%}.device-lock-timeout{grid-template-columns:1fr}.device-lock-card{padding:24px 19px}}
+
+.device-biometric-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px;border:1px solid var(--border-subtle);border-radius:13px;background:var(--panel2)}
+.device-biometric-row>div{display:grid;gap:4px;min-width:0}
+.device-biometric-row b{font-size:12px;color:var(--text)}
+.device-biometric-row small{font-size:11px;line-height:1.45;color:var(--muted)}
+.device-biometric-row .btn{flex:none}
+.device-biometric-unlock{width:100%;justify-content:center;min-height:48px}
+.native-android-app .device-biometric-row{border-color:var(--app-border);background:var(--app-surface-raised)}
+.native-android-app .device-biometric-row b{color:var(--app-text)}
+.native-android-app .device-biometric-row small{color:var(--app-muted)}
+.native-android-app .device-lock-screen{background:var(--app-bg)!important}
+.native-android-app .device-lock-card{background:var(--app-surface)!important;border-color:var(--app-border)!important;color:var(--app-text)!important}
+.native-android-app .device-lock-card h1{color:var(--app-text)!important}
+.native-android-app .device-lock-card>p{color:var(--app-muted)!important}
+.native-android-app .device-lock-card input{background:var(--app-bg)!important;color:var(--app-text)!important;border-color:var(--app-border)!important}
+.native-android-app.light .device-lock-screen{background:var(--app-bg)!important}
+.native-android-app.light .device-lock-card{background:var(--app-surface)!important}

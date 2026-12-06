@@ -233,3 +233,100 @@
   .app:not(.dashboard-workspace) .options-overview-card:hover,
   .app:not(.dashboard-workspace) .sheets-session-card:hover { transform: translateY(-2px); }
 }
+
+
+/* Native Android settings: one clear, independent card per setting. */
+.app.native-android .native-settings-grid,
+.app:has(.native-settings-grid) .native-settings-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  width: 100%;
+  margin: 18px 0 34px;
+}
+.native-settings-card {
+  --ui-card-accent: #8b67ff;
+  min-width: 0;
+  padding: 17px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--ui-card-accent) 34%, var(--border));
+  border-radius: 19px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--ui-card-accent) 10%, var(--panel2)), var(--panel) 76%);
+  box-shadow: 0 10px 28px rgba(0,0,0,.16), inset 0 1px rgba(255,255,255,.045);
+}
+.native-settings-card:nth-child(4n + 2) { --ui-card-accent: #18c99a; }
+.native-settings-card:nth-child(4n + 3) { --ui-card-accent: #20a9ef; }
+.native-settings-card:nth-child(4n) { --ui-card-accent: #e0a33a; }
+.native-settings-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 15px;
+}
+.native-settings-card-icon {
+  display: grid;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--ui-card-accent) 48%, transparent);
+  border-radius: 14px;
+  color: var(--ui-card-accent);
+  background: color-mix(in srgb, var(--ui-card-accent) 14%, transparent);
+}
+.native-settings-card-head h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 750;
+  letter-spacing: -.02em;
+}
+.native-settings-card-head p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.native-settings-card-body { min-width: 0; }
+.native-settings-card-body > .panel,
+.native-settings-card-body > form.panel {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.native-settings-card-body > .panel .settings-card-heading { display: none; }
+.native-settings-card-body .settings-save-row {
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.native-settings-card-body .settings-save-row > span {
+  color: var(--muted);
+  font-size: 11px;
+}
+.native-settings-card-body .theme-settings { padding: 0; }
+.native-settings-card-body .theme-settings .settings-card-heading { display: none; }
+.native-settings-card-body .native-app-update-card { padding: 0; }
+.native-settings-card-body .fyers-market-settings { padding: 0; }
+.native-settings-card-body .device-lock-settings { padding: 0; }
+.native-settings-card-body .account-profile-card,
+.native-settings-card-body .account-password-card { padding: 0; }
+.native-settings-card-body .account-profile-layout { gap: 14px; }
+.native-settings-card-body .account-password-fields { gap: 12px; }
+.app.light .native-settings-card {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--ui-card-accent) 7%, white), white 78%);
+  box-shadow: 0 9px 24px rgba(40,30,90,.07), inset 0 1px white;
+}
+@media (min-width: 760px) {
+  .native-settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .native-settings-card:first-child,
+  .native-settings-card:nth-child(2) { grid-column: span 1; }
+}
+@media (max-width: 420px) {
+  .native-settings-card { padding: 14px; border-radius: 16px; }
+  .native-settings-card-icon { flex-basis: 38px; width: 38px; height: 38px; }
+  .native-settings-card-body .settings-save-row .btn { width: 100%; justify-content: center; }
+}
