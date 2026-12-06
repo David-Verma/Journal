@@ -1,0 +1,61 @@
+/* Premium native Android dashboard; website and PWA are unaffected. */
+.native-android-app .record-premium-dashboard{display:grid;gap:15px;padding-bottom:12px}
+.native-android-app .record-premium-dashboard .premium-session-strip{position:relative;overflow:hidden;display:grid;gap:14px;margin:0;padding:17px 16px 15px;border:1px solid rgba(245,72,112,.55)!important;border-radius:19px;background:linear-gradient(112deg,#29111e,#180f1c 52%,#10111b)!important}
+.native-android-app .premium-session-main{display:flex;align-items:center;gap:13px;position:relative;z-index:1}
+.native-android-app .premium-session-art{position:relative;display:grid;place-items:center;flex:0 0 58px;width:58px;height:58px;border-radius:16px;color:#ff8fae;background:linear-gradient(145deg,#4c2441,#25182e);border:1px solid rgba(255,132,168,.28)}
+.native-android-app .premium-session-art i{position:absolute;right:-5px;bottom:-5px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#8e183e;color:white;font-style:normal;font-size:19px;border:2px solid #24111e}
+.native-android-app .premium-session-copy{display:grid;gap:5px;min-width:0}
+.native-android-app .premium-session-copy>b{display:flex;align-items:center;gap:9px;font-size:13px;letter-spacing:.045em}
+.native-android-app .premium-session-dot{width:9px;height:9px;flex:0 0 9px;border-radius:50%;background:#ff668f;box-shadow:0 0 0 4px rgba(255,76,123,.15)}
+.native-android-app .premium-session-copy>span,.native-android-app .premium-session-copy>small{font-size:11px;line-height:1.4;color:#e1c6d0}
+.native-android-app .premium-session-counts{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.12)}
+.native-android-app .premium-session-counts>div{display:grid;gap:5px;min-width:0}
+.native-android-app .premium-session-counts>div+div{padding-left:13px;border-left:1px solid rgba(255,255,255,.16);text-align:right}
+.native-android-app .premium-session-counts span{display:flex;align-items:center;gap:5px;color:#d2aab9;font-size:9px;font-weight:800;letter-spacing:.055em}
+.native-android-app .premium-session-counts>div+div span{justify-content:flex-end}
+.native-android-app .premium-session-counts b{font-size:23px;letter-spacing:.04em;font-variant-numeric:tabular-nums;color:#fff}
+.native-android-app .premium-session-counts strong{justify-self:end;align-self:end;padding:7px 13px;border:1px solid rgba(255,70,122,.48);border-radius:20px;background:rgba(218,35,91,.15);font-size:13px;color:#fff;white-space:nowrap}
+.native-android-app .record-premium-dashboard .premium-dashboard-heading{margin:2px 2px 0;align-items:center}
+.native-android-app .record-premium-dashboard .premium-dashboard-heading h1{font-size:30px!important;letter-spacing:-1.1px}
+.native-android-app .record-premium-dashboard .premium-dashboard-heading p{max-width:310px;font-size:12px;line-height:1.5}
+.native-android-app .record-premium-dashboard .dashboard-market-section{display:grid;gap:11px;margin:0;padding:0;border:0;background:transparent}
+.native-android-app .record-premium-dashboard .dashboard-market-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:8px}
+.native-android-app .record-premium-dashboard .dashboard-market-heading>div{display:grid;gap:3px}
+.native-android-app .record-premium-dashboard .dashboard-market-heading .eyebrow{font-size:10px;letter-spacing:.15em;color:#a5aec2}
+.native-android-app .record-premium-dashboard .dashboard-market-heading h2{font-size:17px;margin:0}
+.native-android-app .record-premium-dashboard .dashboard-market-heading p{display:none}
+.native-android-app .premium-market-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.native-android-app .premium-market-stat{min-width:0;min-height:91px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:9px 4px;border:1px solid var(--stat-border);border-radius:15px;background:linear-gradient(155deg,var(--stat-bg),#090c12);color:var(--stat-color)}
+.native-android-app .premium-market-stat b{font-size:16px;line-height:1.1;color:var(--stat-color);font-variant-numeric:tabular-nums}
+.native-android-app .premium-market-stat span{font-size:9px;color:#c7cbd5;text-align:center;white-space:nowrap}
+.native-android-app .premium-market-stat.stat-nifty{--stat-border:rgba(19,225,155,.42);--stat-bg:rgba(0,177,119,.17);--stat-color:#21e8ad}
+.native-android-app .premium-market-stat.stat-bank{--stat-border:rgba(35,171,255,.45);--stat-bg:rgba(0,119,210,.18);--stat-color:#42c5ff}
+.native-android-app .premium-market-stat.stat-open{--stat-border:rgba(172,112,255,.45);--stat-bg:rgba(117,65,202,.19);--stat-color:#c18bff}
+.native-android-app .premium-market-stat.stat-win{--stat-border:rgba(239,185,56,.48);--stat-bg:rgba(169,112,8,.2);--stat-color:#ffd34f}
+.native-android-app .record-premium-dashboard .dashboard-index-grid{display:grid;grid-template-columns:1fr;gap:9px}
+.native-android-app .record-premium-dashboard .dashboard-index-card{display:grid;gap:8px;padding:13px 14px;border:1px solid rgba(44,196,151,.4)!important;border-radius:16px;background:linear-gradient(120deg,#071b19,#080d11 75%)!important}
+.native-android-app .record-premium-dashboard .dashboard-index-icon{width:36px;height:36px;border-radius:11px;background:rgba(0,211,139,.17);color:#16dda0}
+.native-android-app .record-premium-dashboard .dashboard-index-title b{font-size:14px}
+.native-android-app .record-premium-dashboard .dashboard-index-title small{font-size:10px}
+.native-android-app .record-premium-dashboard .dashboard-index-change{padding:8px 10px;border-radius:9px;background:rgba(0,192,135,.16);color:#18e5a7;font-size:12px}
+.native-android-app .record-premium-dashboard .dashboard-index-middle{grid-template-columns:minmax(0,1fr) minmax(115px,.9fr);align-items:center;min-height:62px}
+.native-android-app .record-premium-dashboard .dashboard-index-middle>strong{font-size:25px;letter-spacing:-.8px}
+.native-android-app .record-premium-dashboard .dashboard-index-middle .market-sparkline{display:block;height:61px;color:#17d99c}
+.native-android-app .record-premium-dashboard .dashboard-index-bottom{display:flex;justify-content:space-between;gap:6px;padding-top:8px;border-top:1px solid rgba(255,255,255,.1);font-size:9px}
+.native-android-app .record-premium-dashboard .dashboard-index-bottom>span{display:inline-flex;gap:3px;color:#aeb6c4}
+.native-android-app .record-premium-dashboard .dashboard-index-bottom>span b{color:#e1e6ef}
+.native-android-app .record-premium-dashboard .dashboard-index-bottom small{display:flex;align-items:center;gap:4px;margin-left:auto;color:#aeb6c4;white-space:nowrap}
+.native-android-app .premium-dashboard-actions{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin:0 1px}
+.native-android-app .premium-dashboard-actions button{min-width:0;min-height:79px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px 3px;border:1px solid #293242;border-radius:14px;background:linear-gradient(150deg,#151923,#0b0e14);color:#c4c8d4}
+.native-android-app .premium-dashboard-actions button>span{display:grid;place-items:center;color:var(--action-color)}
+.native-android-app .premium-dashboard-actions button>b{font-size:9px;white-space:nowrap}
+.native-android-app .premium-dashboard-actions .action-add{--action-color:#20e7aa;border-color:rgba(20,220,151,.42);background:linear-gradient(150deg,rgba(0,190,124,.22),#0a1716)}
+.native-android-app .premium-dashboard-actions .action-watch{--action-color:#c18cff;border-color:rgba(173,115,255,.35)}
+.native-android-app .premium-dashboard-actions .action-weekly{--action-color:#ffca53;border-color:rgba(255,190,52,.35)}
+.native-android-app .premium-dashboard-actions .action-analytics{--action-color:#39bfff;border-color:rgba(42,173,255,.38)}
+.native-android-app .premium-dashboard-actions .action-more{--action-color:#b6a3ff}
+.native-android-app .record-premium-dashboard .kite-portfolio-card{border-radius:16px}
+.native-android-app .record-premium-dashboard .kite-metric-grid{gap:9px}
+.native-android-app .record-premium-dashboard .kite-section-heading{margin:4px 1px 0}
+.native-android-app .record-premium-dashboard .dashboard-overview-grid{gap:11px}
+@media(max-width:390px){.native-android-app .premium-market-stats{gap:5px}.native-android-app .premium-market-stat b{font-size:14px}.native-android-app .premium-market-stat span{font-size:8px}}

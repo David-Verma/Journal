@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, Building2, ChartNoAxesCombined } from 'lucide-react';
+import { ArrowUpRight, Building2, ChartNoAxesCombined, TrendingUp, Briefcase, Trophy } from 'lucide-react';
 import useLiveQuotes from '../hooks/useLiveQuotes.js';
 import { api } from '../services/api.js';
 import './dashboard-market-data.css';
@@ -33,7 +33,7 @@ function Sparkline({ quote, candles, large = false }) {
   </svg>;
 }
 
-export default function DashboardMarketData({ onOpenSettings, onOpenChart }) {
+export default function DashboardMarketData({ onOpenSettings, onOpenChart, nativePremium = false, openTradesCount = 0, winRate = 0 }) {
   const symbols = useMemo(() => indexCards.map(item => item.symbol), []);
   const quotes = useLiveQuotes(symbols);
   const [history, setHistory] = useState({});
@@ -55,6 +55,12 @@ export default function DashboardMarketData({ onOpenSettings, onOpenChart }) {
 
   return <section className="dashboard-market-section" aria-label="Live market data">
     <div className="dashboard-market-heading"><div><span className="eyebrow">LIVE MARKET</span><h2>Market overview</h2><p>NIFTY 50 and Bank NIFTY, refreshed while this page is open.</p></div><span className={`market-feed-status${feedConnected ? ' connected' : ''}`}><i/>{feedConnected ? 'Live · FYERS' : 'FYERS waiting'}</span></div>
+    {nativePremium&&<div className="premium-market-stats" aria-label="Market and account statistics">
+      <div className="premium-market-stat stat-nifty"><TrendingUp size={22}/><b>{quotes.NIFTY50?((Number(quotes.NIFTY50.changePercent)>=0?'+':'')+Number(quotes.NIFTY50.changePercent).toFixed(2)+'%'):'—'}</b><span>NIFTY 50</span></div>
+      <div className="premium-market-stat stat-bank"><Building2 size={22}/><b>{quotes.BANKNIFTY?((Number(quotes.BANKNIFTY.changePercent)>=0?'+':'')+Number(quotes.BANKNIFTY.changePercent).toFixed(2)+'%'):'—'}</b><span>BANK NIFTY</span></div>
+      <div className="premium-market-stat stat-open"><Briefcase size={22}/><b>{openTradesCount}</b><span>Open Trades</span></div>
+      <div className="premium-market-stat stat-win"><Trophy size={22}/><b>{Number(winRate).toFixed(0)}%</b><span>Win Rate</span></div>
+    </div>}
     <div className="dashboard-index-grid">{indexCards.map(item => {
       const quote = quotes[item.symbol];
       const positive = Number(quote?.change || 0) >= 0;
