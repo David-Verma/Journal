@@ -1,4 +1,5 @@
 name: Build RECORD Android APK
+# Rebuild after the latest Android navigation and theme fixes.
 
 on:
   workflow_dispatch:
