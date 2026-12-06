@@ -1,6 +1,6 @@
 {
-  "versionCode": 12,
-  "versionName": "1.11",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.11/app-release.apk",
-  "changelog": "Fixes the updater download ID handoff so Android download progress can be checked reliably."
+  "versionCode": 13,
+  "versionName": "1.12",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.12/app-release.apk",
+  "changelog": "Replaces the Settings bottom tab with More. Opens a compact menu for Sheets, Options, Live Market, Stock Library, Trade History, Calendar, Holidays and Settings."
 }
