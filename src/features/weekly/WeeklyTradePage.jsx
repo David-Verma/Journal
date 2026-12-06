@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, AlertCircle, ArrowDownRight, ArrowUpRight, CalendarDays, Check, ChevronDown, Clock3, Download, FileSpreadsheet, Filter, Info, Plus, RefreshCw, Search, Trash2, TrendingDown, TrendingUp, Wallet, X } from 'lucide-react';
+import { Activity, AlertCircle, ArrowDownRight, ArrowUpRight, CalendarDays, Check, ChevronDown, Clock3, Download, Share2, FileSpreadsheet, Filter, Info, Plus, RefreshCw, Search, Trash2, TrendingDown, TrendingUp, Wallet, X } from 'lucide-react';
 import { api } from '../../services/api.js';
 import StockAutocomplete from '../../components/StockAutocomplete.jsx';
 import useLiveQuotes from '../../hooks/useLiveQuotes.js';
 import { indiaDate, indiaTime, money } from '../../utils/trading.js';
+import { saveAndOpenExport, shareProtectedExport } from '../../utils/protectedShare.js';
 import './weekly-trade.css';
 
 const addDays = (date, amount) => { const next = new Date(`${date}T00:00:00.000Z`); next.setUTCDate(next.getUTCDate() + amount); return next.toISOString().slice(0, 10); };
