@@ -56,10 +56,10 @@ jobs:
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.1
-          name: RECORD Android v1.1
+          tag_name: android-v1.2
+          name: RECORD Android v1.2
           body: |
-            RECORD Android v1.1
+            RECORD Android v1.2
             - Kite-inspired true-black Android theme
             - Improved settings and app update screen
             - Updated bottom navigation and app-lock guidance
