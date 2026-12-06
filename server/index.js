@@ -26,8 +26,28 @@ app.set('trust proxy', 1);
 
 app.use(helmet());
 
+const configuredClientOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
+  .split(',')
+  .map(value => value.trim())
+  .filter(Boolean);
+
+// Capacitor Android serves the bundled app from https://localhost.
+// Keep the configured website origins and explicitly allow the native WebView origin.
+const allowedClientOrigins = new Set([
+  ...configuredClientOrigins,
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost'
+]);
+
 app.use(cors({
-  origin: process.env.CLIENT_ORIGIN?.split(',').map(value => value.trim()) || 'http://localhost:5173'
+  origin(origin, callback) {
+    // Native/server-to-server requests may not send an Origin header.
+    if (!origin || allowedClientOrigins.has(origin)) return callback(null, true);
+    return callback(new Error('Origin not allowed by RECORD API CORS policy'));
+  },
+  methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
 app.use(express.json({ limit: '16mb' }));
