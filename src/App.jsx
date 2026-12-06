@@ -386,32 +386,25 @@ function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChan
  </div>;
 }
 function NativeAppUpdateCard(){
- const [state,setState]=useState({checking:false,available:null,message:''});
+ const [state,setState]=useState({checking:false,latest:null,error:'',done:false});
  if(!isNativeAndroidApp())return null;
- const appAssets=doc=>{
-  const modulePath=doc.querySelector('script[type="module"][src]')?.getAttribute('src')||'';
-  const styles=[...doc.querySelectorAll('link[rel="stylesheet"][href]')].map(link=>link.getAttribute('href')).sort();
-  return JSON.stringify([modulePath,...styles]);
- };
+ const currentVersion='1.1';
  async function checkForUpdate(){
-  setState({checking:true,available:null,message:'Checking the latest RECORD version…'});
+  setState({checking:true,latest:null,error:'',done:false});
   try{
-   const checkUrl=new URL(location.href);checkUrl.searchParams.set('recordUpdateCheck',String(Date.now()));
-   const response=await fetch(checkUrl.toString(),{cache:'no-store',credentials:'same-origin'});
-   if(!response.ok)throw new Error('The update check did not complete. Try again when you are online.');
-   const latestDocument=new DOMParser().parseFromString(await response.text(),'text/html');
-   const available=appAssets(latestDocument)!==appAssets(document);
-   setState({checking:false,available,message:available?'A newer app experience is available. Apply it when you are ready.':'You’re using the latest available app experience.'});
-  }catch(error){setState({checking:false,available:null,message:error.message||'Could not check for updates. Check your internet connection and try again.'});}
- }
- function applyUpdate(){
-  const updateUrl=new URL(location.href);updateUrl.searchParams.set('recordApplyUpdate',String(Date.now()));
-  location.replace(updateUrl.toString());
+   const response=await fetch('https://raw.githubusercontent.com/David-Verma/Journal/native-android-premium-ui/android-update.json?ts='+Date.now(),{cache:'no-store'});
+   if(!response.ok)throw new Error('Could not reach the RECORD update server. Please try again.');
+   const latest=await response.json();
+   if(!latest.versionName||!latest.apkUrl)throw new Error('The update information is incomplete.');
+   setState({checking:false,latest:latest.versionName!==currentVersion?latest:null,error:'',done:true});
+  }catch(error){setState({checking:false,latest:null,error:error.message||'Update check failed.',done:false});}
  }
  return <section className="panel settings-card native-app-update-card" aria-labelledby="native-app-update-title">
-  <div className="settings-card-heading"><div><span className="eyebrow">ANDROID APP</span><h2 id="native-app-update-title">Check for updates</h2><p>Check for the latest RECORD features. Updates apply only when you choose to refresh.</p></div><span className="settings-security-icon"><RefreshCw size={19}/></span></div>
-  {state.message&&<p className={`native-app-update-status${state.available?' available':''}`} role="status">{state.message}</p>}
-  <div className="settings-save-row"><span>Your account and saved trades stay on your account.</span><div className="native-app-update-actions"><button className="btn subtle" type="button" onClick={checkForUpdate} disabled={state.checking}><RefreshCw size={15} className={state.checking?'spin':''}/>{state.checking?'Checking…':'Check now'}</button>{state.available&&<button className="btn primary" type="button" onClick={applyUpdate}><Download size={15}/>Apply update</button>}</div></div>
+  <div className="settings-card-heading"><div><span className="eyebrow">RECORD ANDROID</span><h2 id="native-app-update-title">App updates</h2><p>Installed version {currentVersion}. Check the official Android release and read what changed.</p></div><span className="settings-security-icon"><RefreshCw size={19}/></span></div>
+  {state.done&&!state.latest&&<p className="native-app-update-status" role="status">You are using the latest RECORD version.</p>}
+  {state.latest&&<div className="native-update-release"><b>RECORD {state.latest.versionName} is available</b><p>{state.latest.changelog||'Performance and stability improvements.'}</p><a className="btn primary" href={state.latest.apkUrl} target="_blank" rel="noreferrer"><Download size={15}/>Download update APK</a><small>Android will ask you to confirm installation.</small></div>}
+  {state.error&&<p className="native-app-update-status error" role="alert">{state.error}</p>}
+  <div className="settings-save-row"><span>Updates are delivered as Android app releases, not website refreshes.</span><button className="btn subtle" type="button" onClick={checkForUpdate} disabled={state.checking}><RefreshCw size={15} className={state.checking?'spin':''}/>{state.checking?'Checking…':'Check for updates'}</button></div>
  </section>;
 }
 function InterfaceModeSettings({mode,onChange}){
@@ -419,7 +412,7 @@ function InterfaceModeSettings({mode,onChange}){
  return <section className="panel theme-settings interface-mode-settings"><div className="settings-card-heading"><div><span className="eyebrow">LAYOUT</span><h2>Switch UI</h2><p>Choose how RECORD is arranged on this device. Your choice is saved here.</p></div></div><div className="theme-choice-list interface-mode-list" role="group" aria-label="Switch user interface">{options.map(([value,label,description])=><button key={value} type="button" aria-pressed={mode===value} className={`theme-choice${mode===value?' selected':''}`} onClick={()=>onChange(value)}><span className="theme-choice-icon">{value==='laptop'?<LayoutDashboard size={17}/>:<Activity size={17}/>}</span><span><b>{label}</b><small>{description}</small></span><i aria-hidden="true">{mode===value?'✓':''}</i></button>)}</div></section>;
 }
 function ThemeSettings({theme,onThemeChange}){
- const options=isNativeAndroidApp()?[['dark','Dark mode',Moon,'A refined dark interface with balanced contrast and readable text.'],['light','Light mode',Sun,'A clean light interface with clear market colours.']]:[['dark','Laptop theme',Moon,'Purple and blue Laptop colors, adapted for mobile screens.'],['black','True dark theme',Moon,'Deep black surfaces across every page and the app bar.'],['light','Light theme',Sun,'Bright surfaces with clear market colors.']];
+ const options=isNativeAndroidApp()?[['black','Kite true black',Moon,'Pure black backgrounds inspired by Kite, with clear contrast and green market accents.']]:[['dark','Laptop theme',Moon,'Purple and blue Laptop colors, adapted for mobile screens.'],['black','True dark theme',Moon,'Deep black surfaces across every page and the app bar.'],['light','Light theme',Sun,'Bright surfaces with clear market colors.']];
  return <section className="panel theme-settings"><div className="settings-card-heading"><div><span className="eyebrow">APPEARANCE</span><h2>Color theme</h2><p>{isNativeAndroidApp()?'Your choice is saved on this device and applies across the RECORD app.':'Your choice is saved on this device and applies across the app and website pages.'}</p></div></div><div className="theme-choice-list" role="group" aria-label="Color theme">{options.map(([value,label,Icon,description])=><button key={value} type="button" aria-pressed={theme===value} className={`theme-choice${theme===value?' selected':''}`} onClick={()=>onThemeChange(value)}><span className="theme-choice-icon"><Icon size={17}/></span><span><b>{label}</b><small>{description}</small></span><i aria-hidden="true">{theme===value?'✓':''}</i></button>)}</div></section>;
 }
 function AuthScreen({onAuthenticated}){
