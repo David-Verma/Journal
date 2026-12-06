@@ -368,6 +368,7 @@ function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChan
   <Header eyebrow="ACCOUNT" title="Settings" sub="Manage the profile details and sign-in security for your RECORD account."/>
   {!isNativeAndroidApp()&&<InterfaceModeSettings mode={interfaceMode} onChange={onInterfaceModeChange}/>}
   <ThemeSettings theme={theme} onThemeChange={onThemeChange}/>
+  <MobileDeviceLockSettings pwa={pwa}/>
   {error&&<div className="watchlist-error" role="alert">{error}</div>}{message&&<div className="settings-success" role="status">{message}</div>}
   <form className="panel settings-card account-profile-card" onSubmit={saveProfile}>
    <div className="settings-card-heading"><div><span className="eyebrow">PROFILE</span><h2>Personal details</h2><p>Keep your portfolio name and profile photo up to date.</p></div></div>
@@ -381,7 +382,6 @@ function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChan
   </form>
   <NativeAppUpdateCard/>
   <React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading market settings…</div>}><FyersMarketDataSettings/><AutomationSettings lotOverrides={lotOverrides} onLotOverridesChange={onLotOverridesChange} pwa={pwa}/></React.Suspense>
-  <MobileDeviceLockSettings pwa={pwa}/>
  </div>;
 }
 function NativeAppUpdateCard(){
