@@ -133,4 +133,5 @@ export default function DashboardMarketSession(){
     </div>
    </div>
   </section>
+  );
 }
