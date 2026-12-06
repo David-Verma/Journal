@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutDashboard, ListPlus, CandlestickChart, History, CalendarDays, CalendarOff, ChartNoAxesCombined, BookOpen, Settings, Search, Plus, Download, Upload, Moon, Sun, Menu, X, ChevronDown, ChevronLeft, ChevronRight, Trash2, Pencil, Eye, TrendingUp, TrendingDown, Wallet, Target, ShieldCheck, CircleHelp, LogOut, FileSpreadsheet, Filter, Check, AlertTriangle, Bot, Send, LockKeyhole, ArrowUpRight, Clock3, Activity, Camera, KeyRound, Save, RefreshCw, Bookmark, BriefcaseBusiness, Gavel } from 'lucide-react';
+import { LayoutDashboard, ListPlus, CandlestickChart, History, CalendarDays, CalendarOff, ChartNoAxesCombined, BookOpen, Settings, Search, Plus, Download, Upload, Moon, Sun, Menu, X, ChevronDown, ChevronLeft, ChevronRight, Trash2, Pencil, Eye, TrendingUp, TrendingDown, Wallet, Target, ShieldCheck, CircleHelp, LogOut, FileSpreadsheet, Filter, Check, AlertTriangle, Bot, Send, LockKeyhole, ArrowUpRight, Clock3, Activity, Camera, KeyRound, Save, RefreshCw, Bookmark, Briefcase, Gavel } from 'lucide-react';
 import { api } from './services/api.js';
 import { hideNativeSplash, isNativeAndroidApp, syncNativeStatusBar } from './native/androidShell.js';
 import Modal from './components/Modal.jsx';
@@ -155,7 +155,7 @@ const navGroups = [
   ['TRADING', [['Open Trades',CandlestickChart],['Trade History',History],['Calendar',CalendarDays],['Holidays',CalendarOff]]]
 ];
 const mobileTabs = [['Sheets', FileSpreadsheet, 'Sheets'], ['Watchlists', ListPlus, 'Watchlists'], ['Dashboard', LayoutDashboard, 'Dashboard'], ['Weekly Trade', TrendingUp, 'Weekly'], ['Live Market', Activity, 'Market'], ['Options', Target, 'Options']];
-const nativeMobileTabs = [['Watchlists', Bookmark, 'Watchlist'], ['Open Trades', BriefcaseBusiness, 'Orders'], ['Dashboard', LayoutDashboard, 'Dashboard'], ['Options', Gavel, 'IPO & Bids'], ['Account Settings', Settings, 'Settings']];
+const nativeMobileTabs = [['Watchlists', Bookmark, 'Watchlist'], ['Open Trades', Briefcase, 'Orders'], ['Dashboard', LayoutDashboard, 'Dashboard'], ['Options', Gavel, 'IPO & Bids'], ['Account Settings', Settings, 'Settings']];
 function App(){
  const cachedToken=localStorage.getItem('record-token')||'';
  const cachedUser=loadCachedUser();
