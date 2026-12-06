@@ -1,5 +1,4 @@
 name: Build RECORD Android APK
-# Rebuild after the latest Android navigation and theme fixes.
 
 on:
   workflow_dispatch:
@@ -42,34 +41,43 @@ jobs:
         run: npm ci
 
       - name: Build bundled Android web assets
-
         env:
           VITE_API_URL: https://record-lzdr.onrender.com/api
         run: npm run build:android
 
-      - name: Build debug APK
+      - name: Restore permanent Android signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/record-release.jks
+          test -s android/app/record-release.jks
+
+      - name: Build signed release APK
         working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
 
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.3
-          name: RECORD Android v1.3
+          tag_name: android-v1.4
+          name: RECORD Android v1.4
           body: |
-            RECORD Android v1.3
-            - Kite-inspired true-black Android theme
-            - Improved settings and app update screen
-            - Updated bottom navigation and app-lock guidance
-          files: android/app/build/outputs/apk/debug/app-debug.apk
+            RECORD Android v1.4
+            - First release signed with the permanent Android signing key.
+            - Includes the latest Android interface and update flow.
+          files: android/app/build/outputs/apk/release/app-release.apk
           make_latest: true
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v5
         with:
-          name: RECORD-android-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: RECORD-android-release
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
