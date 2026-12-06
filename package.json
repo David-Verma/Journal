@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "server": "node server/index.js",
     "start": "concurrently \"npm run server\" \"npm run dev\"",
-    "build:android": "vite build --mode android && npx cap sync android --config capacitor.config.android.json"
+    "build:android": "vite build --mode android && cp capacitor.config.android.json capacitor.config.json && npx cap sync android"
   },
   "dependencies": {
     "@capacitor/android": "^9.1.0",
