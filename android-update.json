@@ -1,6 +1,6 @@
 {
-  "versionCode": 5,
-  "versionName": "1.4",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.4/app-release.apk",
-  "changelog": "First release signed with the permanent Android signing key; includes the latest Android interface and update flow."
+  "versionCode": 6,
+  "versionName": "1.5",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.5/app-release.apk",
+  "changelog": "Redesigned Android Settings with separate cards for Theme, App Updates, FYERS, Biometric & App Lock, Profile Details, and Change Password."
 }
