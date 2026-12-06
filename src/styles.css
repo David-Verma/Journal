@@ -1833,3 +1833,63 @@ input:disabled, select:disabled, button:disabled { cursor: not-allowed; }
  .native-android-app .kite-portfolio-foot { flex-direction:column; }
  .native-android-app .account-settings-page .account-profile-layout,.native-android-app .account-settings-page .account-password-fields { grid-template-columns:minmax(0,1fr); }
 }
+
+
+/* Shared Android terminal treatment for every feature screen and settings. */
+.native-android-app .page-head { align-items:flex-start;gap:12px;margin:4px 0 16px; }
+.native-android-app .page-head .eyebrow { color:#8494a8;font-size:9px;letter-spacing:.14em; }
+.native-android-app .page-head h1 { margin:4px 0 5px;font-size:25px;letter-spacing:-.65px; }
+.native-android-app .page-head p { color:#8d9bae;font-size:11px;line-height:1.5; }
+.native-android-app .panel,
+.native-android-app .settings-card,
+.native-android-app .dashboard-action-card,
+.native-android-app .live-source-card,
+.native-android-app .options-overview-card,
+.native-android-app .sheets-count-card {
+ border:1px solid #27364a!important;border-radius:13px!important;
+ background:#111a27!important;box-shadow:none!important;
+}
+.native-android-app .panel-head h2,
+.native-android-app .panel-head h3,
+.native-android-app .panel h2 { color:#e8edf5; }
+.native-android-app .panel-head p,
+.native-android-app .panel p { color:#8998aa; }
+.native-android-app .btn { min-height:42px;border-radius:9px;font-size:11px;font-weight:750; }
+.native-android-app .btn.primary { background:#167b65;border-color:#167b65;color:#f1fff9;box-shadow:none; }
+.native-android-app .btn.subtle { background:#162235;border-color:#30425a;color:#b9c7d8; }
+.native-android-app .text-btn { color:#79aaff; }
+.native-android-app input,
+.native-android-app select,
+.native-android-app textarea {
+ border:1px solid #2b3a4e!important;border-radius:9px!important;
+ background:#0b121c!important;color:#e8edf5!important;
+ box-shadow:none!important;
+}
+.native-android-app input::placeholder,
+.native-android-app textarea::placeholder { color:#66768a; }
+.native-android-app label { color:#aab7c7; }
+.native-android-app .journal-table,
+.native-android-app .dashboard-live-table { color:#c4cfdd; }
+.native-android-app .journal-table th,
+.native-android-app .dashboard-live-table th { background:#101a27;color:#8797aa;border-color:#27364a; }
+.native-android-app .journal-table td,
+.native-android-app .dashboard-live-table td { border-color:#253448;color:#bac6d4; }
+.native-android-app .table-wrap { border:1px solid #27364a;border-radius:11px;background:#101722; }
+.native-android-app .modal-backdrop,
+.native-android-app .market-chart-backdrop { background:rgba(2,6,12,.82);backdrop-filter:blur(8px); }
+.native-android-app .modal,
+.native-android-app .modal-card,
+.native-android-app .market-chart-window { border:1px solid #2b3a4f!important;border-radius:16px!important;background:#101824!important;color:#e9eff7!important; }
+.native-android-app .nav-item.active { background:#172d3d;color:#00c087; }
+.native-android-app .nav-item { border-radius:9px; }
+.native-android-app .toast { border:1px solid #2b4052;background:#111c29;color:#e8edf5; }
+.native-android-app .empty { border:1px dashed #304056;border-radius:12px;background:#101722;color:#91a0b3; }
+.native-android-app .account-settings-page .settings-save-row { border-color:#27364a; }
+.native-android-app .account-settings-page .settings-save-row>span { color:#8191a5;font-size:10px; }
+.native-android-app .account-settings-page .account-profile-fields label,
+.native-android-app .account-settings-page .account-password-fields label { color:#aebaca;font-size:11px; }
+.native-android-app .account-settings-page .account-profile-fields small { color:#7e8da0; }
+.native-android-app .account-settings-page .settings-security-icon,
+.native-android-app .account-settings-page .theme-choice-icon { background:#1a2c3c;color:#9bb8ff; }
+.native-android-app .account-settings-page .settings-success { border:1px solid #1c5a4b;border-radius:9px;background:#102a25;color:#70dcb5; }
+.native-android-app .account-settings-page .watchlist-error { border:1px solid #693b46;border-radius:9px;background:#2b171e;color:#ff9eaa; }
