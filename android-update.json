@@ -1,6 +1,6 @@
 {
-  "versionCode": 6,
-  "versionName": "1.5",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.5/app-release.apk",
-  "changelog": "Redesigned Android Settings with separate cards for Theme, App Updates, FYERS, Biometric & App Lock, Profile Details, and Change Password."
+  "versionCode": 7,
+  "versionName": "1.6",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.6/app-release.apk",
+  "changelog": "Prevents trade exit dates from being recorded on Saturdays and Sundays. Weekend auto-close dates default to the previous weekday."
 }
