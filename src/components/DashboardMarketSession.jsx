@@ -114,24 +114,23 @@ export default function DashboardMarketSession(){
  },[now,holidays]);
 
  return (
-  <section className={'dashboard-session-strip market-session-'+session.kind} aria-label={session.title+' '+session.subtitle}>
-   <div className="dashboard-session-main">
-    <i className="dashboard-session-indicator"/>
-    <div className="dashboard-session-copy">
-     <b>{session.title}</b>
-     <small><CalendarDays size={13}/>{session.date} · {session.subtitle}</small>
+  <section aria-label={session.title+' '+session.subtitle} style={{display:'flex',flexDirection:'column',gap:12,margin:'0 0 22px',padding:'15px 16px',border:'1px solid #26312e',borderRadius:18,background:'linear-gradient(110deg,#101b18,#090b0a 70%)',color:'#f4f5f7',position:'relative',zIndex:1}}>
+   <div style={{display:'flex',alignItems:'flex-start',gap:11}}>
+    <i style={{display:'block',flex:'0 0 9px',width:9,height:9,marginTop:5,borderRadius:'50%',background:session.kind==='open'?'#18d99a':'#f0b44b',boxShadow:session.kind==='open'?'0 0 0 4px rgba(24,217,154,.12)':'0 0 0 4px rgba(240,180,75,.12)'}}/>
+    <div style={{display:'grid',gap:5,minWidth:0}}>
+     <b style={{fontSize:13,fontWeight:850,letterSpacing:'.08em'}}>{session.title}</b>
+     <small style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:5,color:'#a1a7b2',fontSize:11,lineHeight:1.5}}><CalendarDays size={13}/>{session.date} · {session.subtitle}</small>
     </div>
    </div>
-   <div className="dashboard-session-counts">
-    <div className="dashboard-session-primary">
-     <span><Clock3 size={13}/>{session.primaryLabel}</span>
-     <b>{session.primary}</b>
+   <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:12,alignItems:'end',paddingTop:11,borderTop:'1px solid #29332f'}}>
+    <div style={{display:'grid',gap:5,minWidth:0}}>
+     <span style={{display:'flex',alignItems:'center',gap:5,color:'#a1a7b2',fontSize:9,fontWeight:800,letterSpacing:'.08em'}}><Clock3 size={13}/>{session.primaryLabel}</span>
+     <b style={{fontSize:22,color:session.kind==='open'?'#19d99b':'#f2f4f6',fontVariantNumeric:'tabular-nums',letterSpacing:'.025em',whiteSpace:'nowrap'}}>{session.primary}</b>
     </div>
-    <div>
-     <span><Clock3 size={13}/>{session.secondaryLabel}</span>
-     <b>{session.secondary}</b>
+    <div style={{display:'grid',gap:5,textAlign:'right'}}>
+     <span style={{display:'flex',alignItems:'center',justifyContent:'flex-end',gap:5,color:'#a1a7b2',fontSize:9,fontWeight:800,letterSpacing:'.08em'}}><Clock3 size={13}/>{session.secondaryLabel}</span>
+     <b style={{fontSize:13,color:'#f2f4f6',whiteSpace:'nowrap'}}>{session.secondary}</b>
     </div>
    </div>
   </section>
- );
 }
