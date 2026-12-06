@@ -13,8 +13,8 @@ android {
     defaultConfig {
         applicationId "in.keeprecord.journal"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 15
-        versionName "1.14"
+        versionCode 16
+        versionName "1.15"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
