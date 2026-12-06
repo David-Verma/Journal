@@ -368,7 +368,7 @@ function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChan
   <Header eyebrow="ACCOUNT" title="Settings" sub="Manage the profile details and sign-in security for your RECORD account."/>
   {!isNativeAndroidApp()&&<InterfaceModeSettings mode={interfaceMode} onChange={onInterfaceModeChange}/>}
   <ThemeSettings theme={theme} onThemeChange={onThemeChange}/>
-  <MobileDeviceLockSettings pwa={pwa}/>
+  {isNativeAndroidApp()&&<MobileDeviceLockSettings pwa={pwa}/>}
   {error&&<div className="watchlist-error" role="alert">{error}</div>}{message&&<div className="settings-success" role="status">{message}</div>}
   <form className="panel settings-card account-profile-card" onSubmit={saveProfile}>
    <div className="settings-card-heading"><div><span className="eyebrow">PROFILE</span><h2>Personal details</h2><p>Keep your portfolio name and profile photo up to date.</p></div></div>
@@ -382,6 +382,7 @@ function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChan
   </form>
   <NativeAppUpdateCard/>
   <React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading market settings…</div>}><FyersMarketDataSettings/><AutomationSettings lotOverrides={lotOverrides} onLotOverridesChange={onLotOverridesChange} pwa={pwa}/></React.Suspense>
+  {!isNativeAndroidApp()&&<MobileDeviceLockSettings pwa={pwa}/>}
  </div>;
 }
 function NativeAppUpdateCard(){
@@ -419,7 +420,7 @@ function InterfaceModeSettings({mode,onChange}){
 }
 function ThemeSettings({theme,onThemeChange}){
  const options=isNativeAndroidApp()?[['dark','Dark mode',Moon,'A refined dark interface with balanced contrast and readable text.'],['light','Light mode',Sun,'A clean light interface with clear market colours.']]:[['dark','Laptop theme',Moon,'Purple and blue Laptop colors, adapted for mobile screens.'],['black','True dark theme',Moon,'Deep black surfaces across every page and the app bar.'],['light','Light theme',Sun,'Bright surfaces with clear market colors.']];
- return <section className="panel theme-settings"><div className="settings-card-heading"><div><span className="eyebrow">APPEARANCE</span><h2>Color theme</h2><p>Your choice is saved on this device and applies across the RECORD app.</p></div></div><div className="theme-choice-list" role="group" aria-label="Color theme">{options.map(([value,label,Icon,description])=><button key={value} type="button" aria-pressed={theme===value} className={`theme-choice${theme===value?' selected':''}`} onClick={()=>onThemeChange(value)}><span className="theme-choice-icon"><Icon size={17}/></span><span><b>{label}</b><small>{description}</small></span><i aria-hidden="true">{theme===value?'✓':''}</i></button>)}</div></section>;
+ return <section className="panel theme-settings"><div className="settings-card-heading"><div><span className="eyebrow">APPEARANCE</span><h2>Color theme</h2><p>{isNativeAndroidApp()?'Your choice is saved on this device and applies across the RECORD app.':'Your choice is saved on this device and applies across the app and website pages.'}</p></div></div><div className="theme-choice-list" role="group" aria-label="Color theme">{options.map(([value,label,Icon,description])=><button key={value} type="button" aria-pressed={theme===value} className={`theme-choice${theme===value?' selected':''}`} onClick={()=>onThemeChange(value)}><span className="theme-choice-icon"><Icon size={17}/></span><span><b>{label}</b><small>{description}</small></span><i aria-hidden="true">{theme===value?'✓':''}</i></button>)}</div></section>;
 }
 function AuthScreen({onAuthenticated}){
  const [mode,setMode]=useState('login'),[step,setStep]=useState('details'),[name,setName]=useState(''),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[code,setCode]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
