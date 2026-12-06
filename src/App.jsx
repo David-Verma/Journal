@@ -462,10 +462,11 @@ function NativeAppUpdateCard(){
   }catch(error){setState(current=>({...current,installing:false,error:error.message||'Could not complete the in-app update.',message:''}));}
  }
  return <section className="panel settings-card native-app-update-card" aria-labelledby="native-app-update-title">
-  <div className="settings-card-heading"><div><span className="eyebrow">RECORD ANDROID</span><h2 id="native-app-update-title">App updates</h2><p>Installed version {installed.versionName}. Check and install official updates without opening Chrome.</p></div><span className="settings-security-icon"><RefreshCw size={19}/></span></div>
+  <div className="settings-card-heading"><div><span className="eyebrow">RECORD ANDROID</span><h2 id="native-app-update-title">App updates</h2><p>Check and install official RECORD updates inside the app.</p></div><span className="settings-security-icon"><RefreshCw size={19}/></span></div>
+  <div className="native-app-version-row"><span>INSTALLED VERSION</span><strong>RECORD {installed.versionName} · CODE {installed.versionCode}</strong></div>
   {state.done&&!state.latest&&<p className="native-app-update-status" role="status">{state.message||'You are using the latest RECORD version.'}</p>}
   {state.latest&&<div className="native-update-release"><b>RECORD {state.latest.versionName} is available</b><p>{state.latest.changelog||'Performance and stability improvements.'}</p><button className="btn primary" type="button" onClick={downloadAndInstall} disabled={state.installing}><Download size={15}/>{state.installing?'Downloading…':'Download & Install'}</button><small>The APK downloads inside RECORD. Android will ask you to confirm installation.</small></div>}
-  {state.message&&<p className="native-app-update-status" role="status">{state.message}</p>}
+  {state.message&&state.latest&&<p className="native-app-update-status" role="status">{state.message}</p>}
   {state.error&&<p className="native-app-update-status error" role="alert">{state.error}</p>}
   <div className="settings-save-row"><span>Updates apply to the Android app only; your website and PWA are not rebuilt.</span><button className="btn subtle" type="button" onClick={checkForUpdate} disabled={state.checking||state.installing}><RefreshCw size={15} className={state.checking?'spin':''}/>{state.checking?'Checking…':'Check for updates'}</button></div>
  </section>;
