@@ -528,7 +528,7 @@ function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSetting
    <div><span className="kite-live-dot"/><b>NSE</b><small>{displayIndiaDate(date)}</small></div>
    <span className="kite-market-session">09:15 — 15:30 IST</span>
   </section>
-  <section className="kite-page-heading"><div><span className="kite-overline">YOUR ACCOUNT</span><h1>Markets</h1><p>Track indices, positions and your trading performance.</p></div><button type="button" className="kite-icon-button" onClick={onOpenSettings} aria-label="Open settings"><Settings size={19}/></button></section>
+  <section className="kite-page-heading"><div><span className="kite-overline">YOUR ACCOUNT</span><h1>Dashboard</h1><p>Your trading performance, market activity and plans in one place.</p></div><button type="button" className="kite-icon-button" onClick={onOpenSettings} aria-label="Open settings"><Settings size={19}/></button></section>
   <DashboardMarketData onOpenSettings={onOpenSettings} onOpenChart={onOpenChart}/>
   <section className="kite-portfolio-card">
    <div className="kite-card-top"><span>NET REALIZED P&amp;L <i>ALL TIME</i></span><button type="button" onClick={()=>setShowPnlBreakdown(true)}>Details <ArrowUpRight size={14}/></button></div>
