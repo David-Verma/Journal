@@ -39,7 +39,7 @@ public class RecordAppUpdaterPlugin extends Plugin {
             request.setDestinationInExternalFilesDir(getContext(), Environment.DIRECTORY_DOWNLOADS, safeName);
             long downloadId = manager.enqueue(request);
             JSObject result = new JSObject();
-            result.put("downloadId", downloadId);
+            result.put("downloadId", String.valueOf(downloadId));
             call.resolve(result);
         } catch (Exception error) {
             call.reject("Could not start APK download: " + error.getMessage());
@@ -48,7 +48,10 @@ public class RecordAppUpdaterPlugin extends Plugin {
 
     @PluginMethod
     public void checkDownloadStatus(PluginCall call) {
-        long downloadId = call.getLong("downloadId", -1L);
+        String downloadIdValue = call.getString("downloadId");
+        long downloadId;
+        try { downloadId = Long.parseLong(downloadIdValue); }
+        catch (Exception invalidId) { downloadId = -1L; }
         if (downloadId < 0) {
             call.reject("Invalid RECORD update download ID.");
             return;
