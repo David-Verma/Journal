@@ -1,6 +1,6 @@
 {
-  "versionCode": 21,
-  "versionName": "1.20",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.20/app-release.apk",
-  "changelog": "Reliable exports: save spreadsheets into Downloads and open with an installed spreadsheet app. Sheets, Watchlist and Weekly Trade now offer share actions that create AES-256-GCM encrypted HTML attachments. Recipient enters password fourzero to unlock and download the original spreadsheet."
+  "versionCode": 22,
+  "versionName": "1.21",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.21/app-release.apk",
+  "changelog": "Premium Android dashboard redesign with market summary tiles, quick actions, refreshed market-session ribbon and richer live index cards. Existing trading, export and share functionality retained."
 }
