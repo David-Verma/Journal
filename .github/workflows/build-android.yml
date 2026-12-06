@@ -36,18 +36,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Validate production API configuration
-        env:
-          VITE_API_URL: ${{ secrets.VITE_API_URL }}
-        run: |
-          if [ -z "$VITE_API_URL" ]; then
-            echo "::error::Add the VITE_API_URL repository secret with the deployed backend API base URL ending in /api."
-            exit 1
-          fi
-
       - name: Build bundled Android web assets
+
         env:
-          VITE_API_URL: ${{ secrets.VITE_API_URL }}
+          VITE_API_URL: https://record-lzdr.onrender.com/api
         run: npm run build:android
 
       - name: Build debug APK
