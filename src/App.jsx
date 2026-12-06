@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutDashboard, ListPlus, CandlestickChart, History, CalendarDays, CalendarOff, ChartNoAxesCombined, BookOpen, Settings, Search, Plus, Download, Upload, Moon, Sun, Menu, X, ChevronDown, ChevronLeft, ChevronRight, Trash2, Pencil, Eye, TrendingUp, TrendingDown, Wallet, Target, ShieldCheck, CircleHelp, LogOut, FileSpreadsheet, Filter, Check, AlertTriangle, Bot, Send, LockKeyhole, ArrowUpRight, Clock3, Activity, Camera, KeyRound, Save, RefreshCw, Bookmark, Briefcase, Gavel, Bell } from 'lucide-react';
+import { LayoutDashboard, ListPlus, CandlestickChart, History, CalendarDays, CalendarOff, ChartNoAxesCombined, BookOpen, Settings, Search, Plus, Download, Upload, Moon, Sun, Menu, X, ChevronDown, ChevronLeft, ChevronRight, Trash2, Pencil, Eye, TrendingUp, TrendingDown, Wallet, Target, ShieldCheck, CircleHelp, LogOut, FileSpreadsheet, Filter, Check, AlertTriangle, Bot, Send, LockKeyhole, ArrowUpRight, Clock3, Activity, Camera, KeyRound, Save, RefreshCw, Bookmark, Briefcase, Gavel, Bell, MoreHorizontal } from 'lucide-react';
 import { api } from './services/api.js';
 import { hideNativeSplash, isNativeAndroidApp, syncNativeStatusBar } from './native/androidShell.js';
 import Modal from './components/Modal.jsx';
@@ -155,13 +155,14 @@ const navGroups = [
   ['TRADING', [['Open Trades',CandlestickChart],['Trade History',History],['Calendar',CalendarDays],['Holidays',CalendarOff]]]
 ];
 const mobileTabs = [['Sheets', FileSpreadsheet, 'Sheets'], ['Watchlists', ListPlus, 'Watchlists'], ['Dashboard', LayoutDashboard, 'Dashboard'], ['Weekly Trade', TrendingUp, 'Weekly'], ['Live Market', Activity, 'Market'], ['Options', Target, 'Options']];
-const nativeMobileTabs = [['Watchlists', Bookmark, 'Watchlist'], ['Open Trades', Briefcase, 'Open Trades'], ['Dashboard', LayoutDashboard, 'Dashboard'], ['Weekly Trade', TrendingUp, 'Weekly Trade'], ['Account Settings', Settings, 'Settings']];
+const nativeMobileTabs = [['Watchlists', Bookmark, 'Watchlist'], ['Open Trades', Briefcase, 'Open Trades'], ['Dashboard', LayoutDashboard, 'Dashboard'], ['Weekly Trade', TrendingUp, 'Weekly'], ['More', MoreHorizontal, 'More']];
+const nativeMoreItems = [['Sheets',FileSpreadsheet,'Sheets'],['Options',Target,'Options'],['Live Market',Activity,'Live Market'],['Stock Library',BookOpen,'Stock Library'],['Trade History',History,'Trade History'],['Calendar',CalendarDays,'Calendar'],['Holidays',CalendarOff,'Holidays'],['Settings',Settings,'Account Settings']];
 function App(){
  const cachedToken=localStorage.getItem('record-token')||'';
  const cachedUser=loadCachedUser();
  const hasCachedWorkspace=Boolean(cachedToken&&cachedUser&&localStorage.getItem('record-data'));
  const skipCloudSync=useRef(false);
- const [db,setDb]=useState(()=>load()), [page,setPage]=useState('Dashboard'), [query,setQuery]=useState(''), [theme,setTheme]=useState(()=>{const saved=localStorage.getItem('record-theme');return isNativeAndroidApp()?(saved==='light'?'light':'dark'):(['dark','light','black'].includes(saved)?saved:'dark');}), [interfaceMode,setInterfaceMode]=useState(()=>localStorage.getItem('record-interface-mode')==='laptop'?'laptop':'mobile'), [mobile,setMobile]=useState(false), [modal,setModal]=useState(null), [chartSelection,setChartSelection]=useState(null), [editing,setEditing]=useState(null), [notice,setNotice]=useState(''), [exitPrompt,setExitPrompt]=useState(false), [watchlistAction,setWatchlistAction]=useState(null), [marketDate,setMarketDate]=useState(indiaDate()), [historyDate,setHistoryDate]=useState(indiaDate());
+ const [db,setDb]=useState(()=>load()), [page,setPage]=useState('Dashboard'), [query,setQuery]=useState(''), [nativeMoreOpen,setNativeMoreOpen]=useState(false), [theme,setTheme]=useState(()=>{const saved=localStorage.getItem('record-theme');return isNativeAndroidApp()?(saved==='light'?'light':'dark'):(['dark','light','black'].includes(saved)?saved:'dark');}), [interfaceMode,setInterfaceMode]=useState(()=>localStorage.getItem('record-interface-mode')==='laptop'?'laptop':'mobile'), [mobile,setMobile]=useState(false), [modal,setModal]=useState(null), [chartSelection,setChartSelection]=useState(null), [editing,setEditing]=useState(null), [notice,setNotice]=useState(''), [exitPrompt,setExitPrompt]=useState(false), [watchlistAction,setWatchlistAction]=useState(null), [marketDate,setMarketDate]=useState(indiaDate()), [historyDate,setHistoryDate]=useState(indiaDate());
  const updateWeeklyEntries=useCallback(entries=>setDb(current=>({...current,weeklyTrades:entries})),[]);
  const [month,setMonth]=useState(today().slice(0,7));
  const [openTradeEditRequest,setOpenTradeEditRequest]=useState(null);
@@ -312,7 +313,13 @@ function App(){
    </div>
     <footer>RECORD <span>•</span> Private trading journal <span>•</span> {syncError?`Save issue: ${syncError}`:'Your account is up to date'}</footer>
   </main>
-  <nav className="mobile-bottom-nav" aria-label="Main navigation">{(nativeApp?nativeMobileTabs:mobileTabs).map(([key,Icon,label])=><button key={key} type="button" className={page===key?'active':''} aria-current={page===key?'page':undefined} onClick={()=>{setPage(key);setMobile(false);}}><Icon size={21}/><span>{label}</span></button>)}</nav>
+  <nav className={`mobile-bottom-nav${nativeApp?' native-nav':''}`} aria-label="Main navigation">
+  {(nativeApp?nativeMobileTabs:mobileTabs).map(([key,Icon,label])=>{
+   const moreActive=key==='More'&&nativeMoreItems.some(([, ,target])=>target===page);
+   return <button key={key} type="button" className={page===key||moreActive?'active':''} aria-current={page===key?'page':undefined} aria-expanded={key==='More'?nativeMoreOpen:undefined} onClick={()=>{if(nativeApp&&key==='More'){setNativeMoreOpen(value=>!value);return;}setNativeMoreOpen(false);setPage(key);setMobile(false);}}><Icon size={21}/><span>{label}</span></button>;
+  })}
+  {nativeApp&&nativeMoreOpen&&<><button className="native-more-dismiss" type="button" aria-label="Close More menu" onClick={()=>setNativeMoreOpen(false)}></button><section className="native-more-menu" aria-label="More features"><div className="native-more-heading"><b>More features</b><button type="button" onClick={()=>setNativeMoreOpen(false)} aria-label="Close menu"><X size={17}/></button></div><div className="native-more-grid">{nativeMoreItems.map(([label,Icon,target])=><button type="button" key={target} className={page===target?'active':''} onClick={()=>{setPage(target);setNativeMoreOpen(false);}}><Icon size={19}/><span>{label}</span></button>)}</div></section></>}
+ </nav>
   {modal?.type==='watch'&&<React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading stock form…</div>}><WatchModal onClose={()=>setModal(null)} onSave={addWatch} strategies={db.strategies} initial={modal.prefill}/></React.Suspense>}
   {modal?.type==='trade'&&<React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading trade form…</div>}><TradeModal onClose={()=>{setModal(null);setEditing(null)}} onSave={saveTrade} initial={editing||modal.prefill||null} strategies={db.strategies}/></React.Suspense>}
   {chartSelection&&<React.Suspense fallback={null}><MarketChartModal item={chartSelection} onClose={()=>setChartSelection(null)}/></React.Suspense>}
