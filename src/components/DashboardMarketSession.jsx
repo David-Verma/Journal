@@ -118,4 +118,5 @@ export default function DashboardMarketSession(){
    <div className="premium-session-main"><span className="premium-session-art" aria-hidden="true"><CalendarDays size={33}/><i>×</i></span><div className="premium-session-copy"><b><i className="premium-session-dot"/>{session.title}</b><span>{session.date} · {session.kind==='weekend'?'Weekend':session.kind==='holiday'?'Exchange holiday':'Trading session'}</span><small>Next trading session: {session.subtitle.replace(/^.*Next trading session /,'')}</small></div></div>
    <div className="premium-session-counts"><div><span><Clock3 size={15}/>{session.primaryLabel}</span><b>{session.primary}</b></div><div><span>☼ &nbsp;{session.secondaryLabel}</span><strong>{session.secondary}</strong></div></div>
   </section>
+ );
 }
