@@ -1,0 +1,22 @@
+{
+  "appId": "in.keeprecord.journal",
+  "appName": "RECORD",
+  "webDir": "dist",
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 10000,
+      "launchAutoHide": false,
+      "launchFadeOutDuration": 180,
+      "backgroundColor": "#080d12",
+      "androidSplashResourceName": "splash",
+      "androidScaleType": "CENTER_INSIDE",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "overlaysWebView": false,
+      "style": "DARK",
+      "backgroundColor": "#080d12"
+    },
+    "Keyboard": { "resize": "body" }
+  }
+}
