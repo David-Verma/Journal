@@ -65,12 +65,12 @@ jobs:
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.4
-          name: RECORD Android v1.4
+          tag_name: android-v1.5
+          name: RECORD Android v1.5
           body: |
-            RECORD Android v1.4
-            - First release signed with the permanent Android signing key.
-            - Includes the latest Android interface and update flow.
+            RECORD Android v1.5
+            - Redesigned Android Settings into separate, clearly grouped cards.
+            - Includes Theme, App Updates, FYERS, Biometric & App Lock, Profile Details, and Change Password cards.
           files: android/app/build/outputs/apk/release/app-release.apk
           make_latest: true
 
