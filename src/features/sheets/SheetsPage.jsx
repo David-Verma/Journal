@@ -9,6 +9,7 @@ import InvestmentQuantityInput from '../../components/InvestmentQuantityInput.js
 import { wholeSharesForBudget } from '../../utils/investment.js';
 import useLiveQuotes from '../../hooks/useLiveQuotes.js';
 import { fetchFyersQuote } from '../../services/fyers.js';
+import { saveAndOpenExport, shareProtectedExport } from '../../utils/protectedShare.js';
 import './sheets.css';
 
 const emptyForm = (date = indiaDate()) => ({ symbol: '', date, entry: '', dayHigh: '', dayLow: '', dayClose: '', dayInstrument: '', dayContractSymbol: '', tp: '', sl: '', quantity: '', quantityMode: 'investment', investmentAmount: '100000', result: 'Pending', exitPrice: '', exitQuantity: '', exitPercent: '100', exitDate: indiaDate() });
@@ -517,32 +518,20 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
     return new File([workbook], 'RECORD-Sheets-' + indiaDate() + '.xls', { type: 'application/vnd.ms-excel' });
   }
 
-  function downloadExcel() {
-    const file = createExcelFile();
-    const url = URL.createObjectURL(file);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = file.name;
-    anchor.style.display = 'none';
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  async function downloadExcel() {
+    try {
+      setError(''); setNotice('Preparing spreadsheet…');
+      await saveAndOpenExport(createExcelFile());
+      setNotice('Spreadsheet saved in Downloads. Choose an app to open it.');
+    } catch (exportError) { setError(exportError.message || 'Could not save and open the spreadsheet.'); }
   }
 
   async function shareExcel() {
     if (!entries.length || sharing) return;
     setError(''); setNotice(''); setSharing(true);
     try {
-      const file = createExcelFile();
-      const shareData = { title: 'RECORD Sheets', text: `Latest RECORD Sheets export · ${entries.length} stocks`, files: [file] };
-      if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function' || !navigator.canShare({ files: [file] })) {
-        downloadExcel();
-        setNotice('This browser cannot open a file share sheet. The latest Excel file was downloaded instead.');
-        return;
-      }
-      await navigator.share(shareData);
-      setNotice('Latest Excel file shared.');
+      await shareProtectedExport(createExcelFile(), { title: 'Share protected RECORD Sheets', text: 'RECORD Sheets export. Ask the sender for the password.' });
+      setNotice('Protected file is ready. Choose WhatsApp or another app. Password: fourzero');
     } catch (shareError) {
       if (shareError?.name !== 'AbortError') setError(shareError.message || 'Could not share the Excel file. Try Download Excel instead.');
     } finally { setSharing(false); }
@@ -551,7 +540,7 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
   return <div className="sheets-page">
     <header className="page-head sheets-heading">
       <div><div className="eyebrow">METHOD B · SHEET</div><h1>Method B = See Today, Trade Today, Exit Tomorrow</h1><p>Save entry, target, stop loss, and quantity. Mark TP Hit or SL Hit to calculate profit or loss automatically.</p><small className="sheets-auto-result-note">Pending long setups check the latest quote about every 10 seconds and mark TP/SL when reached. You can edit the result anytime.</small></div>
-      <div className="sheets-export-actions"><button className="btn primary" type="button" onClick={shareExcel} disabled={!entries.length || sharing}><Share2 size={16}/>{sharing ? 'Preparing file…' : 'Share Excel'}</button><button className="btn subtle" type="button" onClick={downloadExcel} disabled={!entries.length}><Download size={16}/> Download &amp; Open</button></div>
+      <div className="sheets-export-actions"><button className="btn primary" type="button" onClick={shareExcel} disabled={!entries.length || sharing}><Share2 size={16}/>{sharing ? 'Preparing file…' : 'Share protected'}</button><button className="btn subtle" type="button" onClick={downloadExcel} disabled={!entries.length}><Download size={16}/> Download &amp; Open</button></div>
     </header>
 
     <section className="sheets-overview" aria-label="Sheet totals">
