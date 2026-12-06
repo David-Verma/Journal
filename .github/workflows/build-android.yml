@@ -65,12 +65,12 @@ jobs:
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.6
-          name: RECORD Android v1.6
+          tag_name: android-v1.7
+          name: RECORD Android v1.7
           body: |
-            RECORD Android v1.6
+            RECORD Android v1.7
             - Prevented trade exit dates from being recorded on Saturdays and Sundays; weekend auto-close dates fall back to the previous weekday.
-            - Includes the redesigned Android Settings cards.
+            - Includes the redesigned Android Settings cards.\n            - Adds in-app APK download and Android installer handoff without opening Chrome.
           files: android/app/build/outputs/apk/release/app-release.apk
           make_latest: true
 
