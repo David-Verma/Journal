@@ -378,6 +378,7 @@ function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChan
   <Header eyebrow="ACCOUNT" title="Settings" sub="Manage the profile details and sign-in security for your RECORD account."/>
   {error&&<div className="watchlist-error" role="alert">{error}</div>}{message&&<div className="settings-success" role="status">{message}</div>}
   {isNativeAndroidApp()?<>
+   {!nativeSettingsSection&&<>
    <NativeSettingsHub>
     <NativeSettingsTile title="Appearance" description="Theme and app layout" icon={Moon} onClick={()=>setNativeSettingsSection('appearance')} active={nativeSettingsSection==='appearance'}/>
     <NativeSettingsTile title="Notifications & preferences" description="Alerts, display and app behaviour" icon={Bell} onClick={()=>setNativeSettingsSection('preferences')} active={nativeSettingsSection==='preferences'}/>
@@ -386,6 +387,7 @@ function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChan
     <NativeSettingsTile title="Security & app lock" description="Biometric unlock and password" icon={ShieldCheck} onClick={()=>setNativeSettingsSection('security')} active={nativeSettingsSection==='security'}/>
     <NativeSettingsTile title="Profile details" description="Name, photo and account ID" icon={Camera} onClick={()=>setNativeSettingsSection('profile')} active={nativeSettingsSection==='profile'}/>
    </NativeSettingsHub>
+   </>}
    {nativeSettingsSection&&<div className="native-settings-detail">
     <button className="native-settings-back" type="button" onClick={()=>setNativeSettingsSection('')}><ChevronLeft size={17}/> All settings</button>
     {nativeSettingsSection==='appearance'&&<NativeSettingsCard title="Appearance" description="Choose how RECORD looks and how it fits your screen." icon={Moon}><ThemeSettings theme={theme} onThemeChange={onThemeChange}/><div className="native-settings-subsection"><InterfaceModeSettings mode={interfaceMode} onChange={onInterfaceModeChange}/></div></NativeSettingsCard>}
