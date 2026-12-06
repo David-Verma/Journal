@@ -41,6 +41,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(RecordBiometricPlugin.class);
         registerPlugin(RecordAppUpdaterPlugin.class);
+        registerPlugin(RecordFileSharePlugin.class);
         super.onCreate(savedInstanceState);
         applyImmersiveMode();
     }
