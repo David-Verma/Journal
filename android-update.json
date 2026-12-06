@@ -1,6 +1,6 @@
 {
-  "versionCode": 10,
-  "versionName": "1.9",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.9/app-release.apk",
-  "changelog": "Fixes the in-app updater by tracking Android download progress directly and opening the installer after the APK finishes downloading."
+  "versionCode": 11,
+  "versionName": "1.10",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.10/app-release.apk",
+  "changelog": "Opens each Settings tile as a separate full settings page. The tile grid is hidden while a section is open; use All settings to return."
 }
