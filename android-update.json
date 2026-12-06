@@ -1,6 +1,6 @@
 {
-  "versionCode": 20,
-  "versionName": "1.19",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.19/app-release.apk",
-  "changelog": "Exports save to Downloads and open with a spreadsheet app. Sheets, Watchlist and Weekly Trade can share AES-256-GCM password-protected exports through Android's share chooser. Password: fourzero."
+  "versionCode": 21,
+  "versionName": "1.20",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.20/app-release.apk",
+  "changelog": "Reliable exports: save spreadsheets into Downloads and open with an installed spreadsheet app. Sheets, Watchlist and Weekly Trade now offer share actions that create AES-256-GCM encrypted HTML attachments. Recipient enters password fourzero to unlock and download the original spreadsheet."
 }
