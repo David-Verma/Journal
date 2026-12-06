@@ -70,9 +70,7 @@ public class RecordAppUpdaterPlugin extends Plugin {
             request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE);
             request.setDestinationInExternalFilesDir(getContext(), Environment.DIRECTORY_DOWNLOADS, activeFileName);
             activeDownloadId = manager.enqueue(request);
-            JSObject result = new JSObject();
-            result.put("downloadId", activeDownloadId);
-            call.resolve(result);
+            // Keep the bridge call pending until the APK has downloaded and the installer is opened.
         } catch (Exception error) {
             pendingCall = null;
             call.reject("Could not start APK download: " + error.getMessage());
@@ -104,6 +102,11 @@ public class RecordAppUpdaterPlugin extends Plugin {
                 if (pendingCall != null) pendingCall.reject("Allow RECORD to install updates, return to RECORD, then tap Download & Install again.");
             } else {
                 getContext().startActivity(install);
+                if (pendingCall != null) {
+                    JSObject result = new JSObject();
+                    result.put("installerOpened", true);
+                    pendingCall.resolve(result);
+                }
             }
             pendingCall = null;
         } catch (Exception error) {
