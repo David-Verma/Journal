@@ -1702,7 +1702,7 @@ input:disabled, select:disabled, button:disabled { cursor: not-allowed; }
 }
 
 /* Native APK uses an installed-package update, never a hosted-page refresh. */
-.native-android-app .native-app-update-card { display: none !important; }
+.native-android-app .native-app-update-card { display:block!important; }
 
 
 /* RECORD Android terminal UI — isolated to the native APK runtime. */
@@ -1823,7 +1823,7 @@ input:disabled, select:disabled, button:disabled { cursor: not-allowed; }
 .native-android-app .account-settings-page .theme-choice.selected { border-color:#477eae;background:#14263a; }
 .native-android-app .account-settings-page input,.native-android-app .account-settings-page select { background:#0b121c;border-color:#2a394d;color:#e6edf5; }
 .native-android-app .account-settings-page .btn { min-height:40px;font-size:11px; }
-.native-android-app .native-app-update-card { display:none!important; }
+.native-android-app .native-app-update-card { display:block!important; }
 @media(max-width:700px) {
  .native-android-app .topbar { padding-left:12px;padding-right:12px; }
  .native-android-app .content { padding-left:12px;padding-right:12px; }
@@ -2065,7 +2065,7 @@ input:disabled, select:disabled, button:disabled { cursor: not-allowed; }
 .native-android-app .toast { background:var(--app-surface)!important;color:var(--app-text)!important;border:1px solid var(--app-border)!important; }
 .native-android-app .scrim { display:none!important; }
 .native-android-app .pwa-global-banner { border-radius:12px;margin:10px 16px 0; }
-.native-android-app .native-app-update-card { display:none!important; }
+.native-android-app .native-app-update-card { display:block!important; }
 .native-android-app.light .positive,.native-android-app.light .kite-portfolio-card .positive { color:#07976d!important; }
 .native-android-app.light .negative,.native-android-app.light .kite-portfolio-card .negative { color:#d93648!important; }
 .native-android-app.light .kite-live-dot { background:#07976d; }
@@ -2215,3 +2215,52 @@ input:disabled, select:disabled, button:disabled { cursor: not-allowed; }
   .native-android-app.dark .mobile-bottom-nav button { font-size:8px!important; }
   .native-android-app.dark .mobile-bottom-nav button svg { width:18px;height:18px; }
 }
+
+
+/* RECORD Android: Kite-inspired true-black palette, scoped to the native app only. */
+.native-android-app.dark,
+.native-android-app.true-black {
+  --app-bg:#000000!important;
+  --app-surface:#080808!important;
+  --app-surface-raised:#101010!important;
+  --app-border:#242424!important;
+  --app-text:#f2f4f5!important;
+  --app-muted:#92999f!important;
+  --app-accent:#00b386!important;
+  background:#000!important;
+  color:#f2f4f5!important;
+}
+.native-android-app.dark .content,
+.native-android-app.dark .topbar,
+.native-android-app.dark .sidebar,
+.native-android-app.dark .main,
+.native-android-app.dark .account-settings-page,
+.native-android-app.dark .account-settings-page .panel,
+.native-android-app.dark .native-app-update-card,
+.native-android-app.dark .mobile-bottom-nav {
+  background:#000!important;
+  color:#f2f4f5!important;
+  border-color:#242424!important;
+}
+.native-android-app.dark .account-settings-page .panel,
+.native-android-app.dark .native-app-update-card {
+  background:#080808!important;
+}
+.native-android-app.dark .account-settings-page .theme-choice,
+.native-android-app.dark input,
+.native-android-app.dark select,
+.native-android-app.dark textarea {
+  background:#101010!important;
+  color:#f2f4f5!important;
+  border-color:#292929!important;
+}
+.native-android-app.dark .mobile-bottom-nav { background:#050505!important; }
+.native-android-app.dark .native-app-update-card { display:block!important; }
+.native-android-app.dark .native-update-release {
+  display:grid;gap:9px;padding:14px;margin:12px 0;
+  border:1px solid #174b3c;border-radius:14px;background:#07130f;color:#f2f4f5;
+}
+.native-android-app.dark .native-update-release p,
+.native-android-app.dark .native-update-release small { color:#aab7b1; }
+.native-android-app.dark .native-app-update-status { color:#c5d0ca; }
+.native-android-app.dark .native-app-update-status.error { color:#ff7777; }
