@@ -407,7 +407,7 @@ function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChan
 function NativeAppUpdateCard(){
  const [state,setState]=useState({checking:false,installing:false,latest:null,error:'',done:false,message:''});
  if(!isNativeAndroidApp())return null;
- const currentVersion='1.8';
+ const currentVersion='1.9';
  async function checkForUpdate(){
   setState({checking:true,installing:false,latest:null,error:'',done:false,message:''});
   try{
@@ -415,17 +415,32 @@ function NativeAppUpdateCard(){
    if(!response.ok)throw new Error('Could not reach the RECORD update server. Please try again.');
    const latest=await response.json();
    if(!latest.versionName||!latest.apkUrl||!/^https:\/\/github\.com\//i.test(latest.apkUrl))throw new Error('The official update information is incomplete or invalid.');
-   setState({checking:false,installing:false,latest:latest.versionCode>8?latest:null,error:'',done:true,message:''});
+   setState({checking:false,installing:false,latest:latest.versionCode>9?latest:null,error:'',done:true,message:''});
   }catch(error){setState({checking:false,installing:false,latest:null,error:error.message||'Update check failed.',done:false,message:''});}
  }
  async function downloadAndInstall(){
   if(!state.latest)return;
-  setState(current=>({...current,installing:true,error:'',message:'Downloading update inside RECORD…'}));
+  setState(current=>({...current,installing:true,error:'',message:'Starting secure download inside RECORD…'}));
   try{
    const {RecordAppUpdater}=await import('./native/androidShell.js');
-   await RecordAppUpdater.downloadAndInstall({url:state.latest.apkUrl,fileName:'RECORD-'+state.latest.versionName+'.apk'});
-   setState(current=>({...current,installing:false,message:'Download complete. Android installation should open now. Confirm Install, then tap Open.'}));
-  }catch(error){setState(current=>({...current,installing:false,error:error.message||'Could not start the in-app update.',message:''}));}
+   const started=await RecordAppUpdater.downloadAndInstall({url:state.latest.apkUrl,fileName:'RECORD-'+state.latest.versionName+'.apk'});
+   if(!started?.downloadId)throw new Error('Android did not start the APK download.');
+   for(let attempt=0;attempt<360;attempt++){
+    await new Promise(resolve=>setTimeout(resolve,1500));
+    const progress=await RecordAppUpdater.checkDownloadStatus({downloadId:started.downloadId});
+    if(progress.status==='running'){
+     setState(current=>({...current,installing:true,message:progress.progress>=0?'Downloading update inside RECORD… '+progress.progress+'%':'Downloading update inside RECORD…'}));
+     continue;
+    }
+    if(progress.status==='failed')throw new Error('Android download failed (error '+progress.reason+'). Check your internet connection and try again.');
+    if(progress.status==='permission_required')throw new Error('Allow RECORD to install unknown apps in Android settings, return to RECORD, then tap Download & Install again. The APK is already downloaded.');
+    if(progress.status==='installer_opened'){
+     setState(current=>({...current,installing:false,message:'Download complete. Android installer is open. Confirm Install, then tap Open.'}));
+     return;
+    }
+   }
+   throw new Error('The download is taking too long. Check the RECORD app update notification before retrying.');
+  }catch(error){setState(current=>({...current,installing:false,error:error.message||'Could not complete the in-app update.',message:''}));}
  }
  return <section className="panel settings-card native-app-update-card" aria-labelledby="native-app-update-title">
   <div className="settings-card-heading"><div><span className="eyebrow">RECORD ANDROID</span><h2 id="native-app-update-title">App updates</h2><p>Installed version {currentVersion}. Check and install official updates without opening Chrome.</p></div><span className="settings-security-icon"><RefreshCw size={19}/></span></div>
