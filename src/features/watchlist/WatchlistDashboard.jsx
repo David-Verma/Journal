@@ -66,6 +66,7 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
   const [downloadFrom, setDownloadFrom] = useState('');
   const [downloadTo, setDownloadTo] = useState('');
   const [downloadBusy, setDownloadBusy] = useState(false);
+  const [exportNotice, setExportNotice] = useState('');
 
   useEffect(() => () => { if (photoDraft?.url) URL.revokeObjectURL(photoDraft.url); }, [photoDraft?.url]);
 
