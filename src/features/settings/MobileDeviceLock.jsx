@@ -27,7 +27,7 @@ export function MobileDeviceLockSettings({ pwa }) {
       if (native) { try { const result = await checkRecordBiometric(); setBiometricAvailable(Boolean(result.available)); } catch { setBiometricAvailable(false); } }
     };
     check(); window.addEventListener('resize', check); window.addEventListener(DEVICE_LOCK_EVENT, update); window.addEventListener('storage', update);
-    return () => { window.removeEventListener('resize', check); window.removeEventListener('resize', check); window.removeEventListener(DEVICE_LOCK_EVENT, update); window.removeEventListener('storage', update); };
+    return () => { window.removeEventListener('resize', check); window.removeEventListener(DEVICE_LOCK_EVENT, update); window.removeEventListener('storage', update); };
   }, [pwa.installed]);
 
   if (!available) return null;
