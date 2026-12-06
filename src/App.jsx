@@ -416,16 +416,25 @@ function AccountSettingsPage({user,onUserUpdated,lotOverrides,onLotOverridesChan
 }
 function NativeAppUpdateCard(){
  const [state,setState]=useState({checking:false,installing:false,latest:null,error:'',done:false,message:''});
+ const [installed,setInstalled]=useState({versionName:'1.14',versionCode:15});
+ useEffect(()=>{
+  let active=true;
+  (async()=>{try{const {RecordAppUpdater}=await import('./native/androidShell.js');const version=await RecordAppUpdater.getInstalledVersion();if(active&&version?.versionCode)setInstalled({versionName:version.versionName||'Unknown',versionCode:Number(version.versionCode)});}catch{}})();
+  return()=>{active=false;};
+ },[]);
  if(!isNativeAndroidApp())return null;
- const currentVersion='1.14';
  async function checkForUpdate(){
   setState({checking:true,installing:false,latest:null,error:'',done:false,message:''});
   try{
+   const {RecordAppUpdater}=await import('./native/androidShell.js');
+   let installedNow=installed;
+   try{const actual=await RecordAppUpdater.getInstalledVersion();if(actual?.versionCode){installedNow={versionName:actual.versionName||installed.versionName,versionCode:Number(actual.versionCode)};setInstalled(installedNow);}}catch{}
    const response=await fetch('https://raw.githubusercontent.com/David-Verma/Journal/main/android-update.json?ts='+Date.now(),{cache:'no-store'});
    if(!response.ok)throw new Error('Could not reach the RECORD update server. Please try again.');
    const latest=await response.json();
-   if(!latest.versionName||!latest.apkUrl||!/^https:\/\/github\.com\//i.test(latest.apkUrl))throw new Error('The official update information is incomplete or invalid.');
-   setState({checking:false,installing:false,latest:latest.versionCode>14?latest:null,error:'',done:true,message:''});
+   if(!Number.isFinite(Number(latest.versionCode))||!latest.versionName||!latest.apkUrl||!/^https:\/\/github\.com\//i.test(latest.apkUrl))throw new Error('The official update information is incomplete or invalid.');
+   const available=Number(latest.versionCode)>installedNow.versionCode?latest:null;
+   setState({checking:false,installing:false,latest:available,error:'',done:true,message:available?'':'You are using the latest RECORD version.'});
   }catch(error){setState({checking:false,installing:false,latest:null,error:error.message||'Update check failed.',done:false,message:''});}
  }
  async function downloadAndInstall(){
@@ -453,8 +462,8 @@ function NativeAppUpdateCard(){
   }catch(error){setState(current=>({...current,installing:false,error:error.message||'Could not complete the in-app update.',message:''}));}
  }
  return <section className="panel settings-card native-app-update-card" aria-labelledby="native-app-update-title">
-  <div className="settings-card-heading"><div><span className="eyebrow">RECORD ANDROID</span><h2 id="native-app-update-title">App updates</h2><p>Installed version {currentVersion}. Check and install official updates without opening Chrome.</p></div><span className="settings-security-icon"><RefreshCw size={19}/></span></div>
-  {state.done&&!state.latest&&<p className="native-app-update-status" role="status">You are using the latest RECORD version.</p>}
+  <div className="settings-card-heading"><div><span className="eyebrow">RECORD ANDROID</span><h2 id="native-app-update-title">App updates</h2><p>Installed version {installed.versionName}. Check and install official updates without opening Chrome.</p></div><span className="settings-security-icon"><RefreshCw size={19}/></span></div>
+  {state.done&&!state.latest&&<p className="native-app-update-status" role="status">{state.message||'You are using the latest RECORD version.'}</p>}
   {state.latest&&<div className="native-update-release"><b>RECORD {state.latest.versionName} is available</b><p>{state.latest.changelog||'Performance and stability improvements.'}</p><button className="btn primary" type="button" onClick={downloadAndInstall} disabled={state.installing}><Download size={15}/>{state.installing?'Downloading…':'Download & Install'}</button><small>The APK downloads inside RECORD. Android will ask you to confirm installation.</small></div>}
   {state.message&&<p className="native-app-update-status" role="status">{state.message}</p>}
   {state.error&&<p className="native-app-update-status error" role="alert">{state.error}</p>}
@@ -572,10 +581,7 @@ function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSetting
   return()=>{active=false;window.removeEventListener('record:market-days-refresh',loadNextSession);};
  },[date]);
  if(isNativeAndroidApp()) return <div className="record-dashboard kite-native-dashboard">
-  <section className="kite-market-ribbon">
-   <div><span className="kite-live-dot"/><b>NSE</b><small>{displayIndiaDate(date)}</small></div>
-   <span className="kite-market-session">09:15 — 15:30 IST</span>
-  </section>
+  <DashboardMarketSession/>
   <section className="kite-page-heading"><div><span className="kite-overline">YOUR ACCOUNT</span><h1>Dashboard</h1><p>Your trading performance, market activity and plans in one place.</p></div><button type="button" className="kite-icon-button" onClick={onOpenSettings} aria-label="Open settings"><Settings size={19}/></button></section>
   <DashboardMarketData onOpenSettings={onOpenSettings} onOpenChart={onOpenChart}/>
   <section className="kite-portfolio-card">
