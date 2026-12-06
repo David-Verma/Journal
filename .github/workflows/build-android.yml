@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-android:
@@ -53,7 +53,20 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload APK
+      - name: Publish Android release APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-v1.1
+          name: RECORD Android v1.1
+          body: |
+            RECORD Android v1.1
+            - Kite-inspired true-black Android theme
+            - Improved settings and app update screen
+            - Updated bottom navigation and app-lock guidance
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+          make_latest: true
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v5
         with:
           name: RECORD-android-debug
