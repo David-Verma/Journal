@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, BarChart3, BookOpen, CalendarDays, Check, ChevronDown, Clock3, Download, Plus, RefreshCw, Search, X, FileUp, ImagePlus } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BarChart3, BookOpen, CalendarDays, Check, ChevronDown, Clock3, Download, Share2, Plus, RefreshCw, Search, X, FileUp, ImagePlus } from 'lucide-react';
 import { api } from '../../services/api.js';
 import StockCard from './components/StockCard.jsx';
 import StockQuickAdd from './components/StockQuickAdd.jsx';
@@ -13,6 +13,7 @@ import { indiaDate, indiaTime, nextTradingDate } from '../../utils/trading.js';
 import useLiveQuotes from '../../hooks/useLiveQuotes.js';
 import LivePrice from '../../components/LivePrice.jsx';
 import { isNativeAndroidApp } from '../../native/androidShell.js';
+import { saveAndOpenExport, shareProtectedExport } from '../../utils/protectedShare.js';
 import './watchlist.css';
 
 const emptyFilters = { search: '', date: '', from: '', to: '', sort: 'date-desc' };
