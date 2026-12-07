@@ -65,10 +65,13 @@ jobs:
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.22
-          name: RECORD Android v1.22
+          tag_name: android-v1.23
+          name: RECORD Android v1.23
           body: |
-            RECORD Android v1.22
+            RECORD Android v1.23
+            - Adds animated Matrix-style falling binary background to the app lock screen; no hacker figure.
+            - App lock does not open the keyboard automatically. Numeric keyboard opens only when the passcode field is tapped.
+            - Fingerprint unlock, passcode verification and reset/sign-out flow are retained.
             - Dashboard layout matched to supplied premium reference: market countdown, compact stats, candlestick hero, quick actions and live market cards.
             - Existing trading, export and share workflows retained.
             - Shows installed RECORD version and version code in App Updates.

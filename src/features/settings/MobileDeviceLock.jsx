@@ -88,6 +88,8 @@ export function MobileDeviceLockSettings({ pwa }) {
   </section>;
 }
 
+function FingerprintIcon(){return <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><path d="M12 11a2 2 0 0 0-2 2c0 2.5-.5 4.5-1.5 6"/><path d="M12 7a6 6 0 0 0-6 6c0 3-.7 5.4-2 7"/><path d="M12 3a10 10 0 0 0-10 10"/><path d="M12 3a10 10 0 0 1 10 10c0 2.2-.2 4.3-.7 6.3"/><path d="M12 11a2 2 0 0 1 2 2c0 3.2.5 5.7 1.5 7.5"/><path d="M16 13c0 2 .3 3.8.9 5.3"/></svg>;}
+
 export default function MobileDeviceLock({ pwa, onSignOut }) {
   const [config, setConfig] = useState(readDeviceLock);
   const [locked, setLocked] = useState(() => Boolean(readDeviceLock()?.enabled && (isNativeAndroidApp() || (isStandalone() && isMobileApp()))));
@@ -132,5 +134,26 @@ export default function MobileDeviceLock({ pwa, onSignOut }) {
   }
 
   if (!active || !locked) return null;
-  return <div className="device-lock-screen" role="dialog" aria-modal="true" aria-labelledby="device-lock-title"><div className="device-lock-card"><span className="device-lock-mark">R</span><div className="eyebrow">PRIVATE MOBILE JOURNAL</div><h1 id="device-lock-title">RECORD is locked</h1><p>Enter your app passcode to continue.</p>{isNativeAndroidApp() && config?.biometricEnabled && <button className="btn primary device-biometric-unlock" type="button" onClick={unlockWithBiometric} disabled={busy}><LockKeyhole size={17}/>{busy?'Verifying…':'Unlock with fingerprint'}</button>}<form onSubmit={unlock}><label className="visually-hidden" htmlFor="record-device-passcode">App passcode</label><input id="record-device-passcode" autoFocus inputMode="numeric" autoComplete="current-password" type="password" pattern="[0-9]{6,8}" minLength="6" maxLength="8" value={pin} onChange={event => setPin(event.target.value.replace(/\D/g, '').slice(0, 8))} placeholder="6–8 digit passcode" required/><button className="btn primary" type="submit" disabled={busy}><LockKeyhole size={16}/>{busy ? 'Unlocking…' : 'Unlock app'}</button></form>{error && <p className="device-lock-error" role="alert">{error}</p>}<button className="device-lock-reset" type="button" onClick={() => { saveDeviceLock(null); onSignOut(); }}>Forgot passcode? Sign out and reset app lock</button></div></div>;
+  return <div className="device-lock-screen matrix-lock-screen" role="dialog" aria-modal="true" aria-labelledby="device-lock-title">
+    <div className="matrix-rain" aria-hidden="true">{Array.from({length:20},(_,index)=><span key={index} style={{left:(index*5.15)+'%',animationDelay:(-(index%7)*1.13)+'s',animationDuration:(8+(index%5)*1.7)+'s'}}>0 1 0 1 1 0 0 1 0 1 1 0 1 0 0 1 1 0 1 0 1 1</span>)}</div>
+    <div className="matrix-bottom-grid" aria-hidden="true"/>
+    <div className="matrix-lock-content">
+      <div className="matrix-lock-brand"><span className="device-lock-mark">R</span><strong>RECORD</strong><small>TRADING JOURNAL</small></div>
+      <div className="device-lock-card matrix-lock-card">
+        <div className="matrix-lock-shield"><ShieldCheck size={39}/><LockKeyhole size={21}/></div>
+        <div className="matrix-lock-badge"><ShieldCheck size={15}/> PRIVATE MOBILE JOURNAL</div>
+        <h1 id="device-lock-title">RECORD is <em>Locked</em></h1>
+        <p>Enter your app passcode to continue.</p>
+        {isNativeAndroidApp() && config?.biometricEnabled && <button className="btn primary device-biometric-unlock" type="button" onClick={unlockWithBiometric} disabled={busy}><FingerprintIcon/>{busy?'Verifying…':'Unlock with Fingerprint'}</button>}
+        <div className="matrix-lock-divider"><span/>OR<span/></div>
+        <form onSubmit={unlock}>
+          <label className="visually-hidden" htmlFor="record-device-passcode">App passcode</label>
+          <input id="record-device-passcode" inputMode="numeric" autoComplete="off" enterKeyHint="go" type="password" pattern="[0-9]{6,8}" minLength="6" maxLength="8" value={pin} onChange={event => setPin(event.target.value.replace(/\D/g, '').slice(0, 8))} placeholder="Enter 6–8 digit passcode" required/>
+          <button className="btn primary" type="submit" disabled={busy}><LockKeyhole size={16}/>{busy ? 'Unlocking…' : 'Unlock App'}</button>
+        </form>
+        {error && <p className="device-lock-error" role="alert">{error}</p>}
+        <button className="device-lock-reset" type="button" onClick={() => { saveDeviceLock(null); onSignOut(); }}><span>Forgot passcode?</span> Sign out and reset app lock</button>
+      </div>
+    </div>
+  </div>;
 }
