@@ -23,7 +23,7 @@
       "backgroundColor": "#0b1117"
     },
     "Keyboard": {
-      "resize": "body"
+      "resize": "native"
     }
   }
 }

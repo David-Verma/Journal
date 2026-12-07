@@ -2,6 +2,9 @@ package in.keeprecord.journal;
 
 import android.os.Bundle;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.view.WindowManager;
+import androidx.core.view.ViewCompat;
 import android.widget.Toast;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -43,12 +46,20 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(RecordAppUpdaterPlugin.class);
         registerPlugin(RecordFileSharePlugin.class);
         super.onCreate(savedInstanceState);
+        getWindow().setBackgroundDrawable(new ColorDrawable(Color.BLACK));
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        getBridge().getWebView().setBackgroundColor(Color.BLACK);
         applyImmersiveMode();
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) applyImmersiveMode();
+        if (hasFocus) {
+            WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(getWindow().getDecorView());
+            if (insets == null || !insets.isVisible(WindowInsetsCompat.Type.ime())) {
+                applyImmersiveMode();
+            }
+        }
     }
 }
