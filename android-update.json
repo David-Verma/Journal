@@ -1,6 +1,6 @@
 {
-  "versionCode": 22,
-  "versionName": "1.21",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.21/app-release.apk",
-  "changelog": "Premium Android dashboard redesign with market summary tiles, quick actions, refreshed market-session ribbon and richer live index cards. Existing trading, export and share functionality retained."
+  "versionCode": 23,
+  "versionName": "1.22",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.22/app-release.apk",
+  "changelog": "Dashboard rebuilt to match the supplied premium reference: market countdown first, compact stats, candlestick hero, quick actions, live market cards and updated native navigation. Existing data and trading workflows retained."
 }
