@@ -1,6 +1,6 @@
 {
-  "versionCode": 23,
-  "versionName": "1.22",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.22/app-release.apk",
+  "versionCode": 24,
+  "versionName": "1.23",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.23/app-release.apk",
   "changelog": "Dashboard rebuilt to match the supplied premium reference: market countdown first, compact stats, candlestick hero, quick actions, live market cards and updated native navigation. Existing data and trading workflows retained."
 }
