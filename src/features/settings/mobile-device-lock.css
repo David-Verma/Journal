@@ -32,3 +32,37 @@
 .native-android-app .device-lock-card input{background:var(--app-bg)!important;color:var(--app-text)!important;border-color:var(--app-border)!important}
 .native-android-app.light .device-lock-screen{background:var(--app-bg)!important}
 .native-android-app.light .device-lock-card{background:var(--app-surface)!important}
+
+/* RECORD Matrix lock screen — native app only */
+.native-android-app .matrix-lock-screen{isolation:isolate;display:grid;place-items:center;overflow:hidden;padding:calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom))!important;background:radial-gradient(ellipse at 50% 45%,rgba(0,66,42,.28),transparent 58%),#020805!important}
+.native-android-app .matrix-rain{position:absolute;inset:-25% 0 0;z-index:-1;overflow:hidden;pointer-events:none;opacity:.65;mask-image:linear-gradient(to bottom,transparent 0%,#000 12%,#000 82%,transparent 100%)}
+.native-android-app .matrix-rain span{position:absolute;top:-65%;writing-mode:vertical-rl;white-space:pre;font:700 14px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:3px;color:#00f58a;text-shadow:0 0 5px rgba(0,255,130,.85),0 0 13px rgba(0,255,130,.4);animation:record-matrix-fall linear infinite}
+@keyframes record-matrix-fall{from{transform:translate3d(0,-12%,0)}to{transform:translate3d(0,175vh,0)}}
+.native-android-app .matrix-bottom-grid{position:absolute;z-index:-1;pointer-events:none;left:-20%;right:-20%;bottom:-17%;height:35%;opacity:.35;transform:perspective(180px) rotateX(48deg);transform-origin:top;background-image:linear-gradient(rgba(0,255,145,.35) 1px,transparent 1px),linear-gradient(90deg,rgba(0,255,145,.35) 1px,transparent 1px);background-size:100% 25px,38px 100%;mask-image:linear-gradient(to bottom,#000,transparent)}
+.native-android-app .matrix-lock-content{width:min(100%,440px);max-height:100%;display:grid;align-content:center;gap:13px;overflow-y:auto;scrollbar-width:none}
+.native-android-app .matrix-lock-brand{display:grid;justify-items:center;gap:5px;padding:0 0 5px;color:#f3fff9}
+.native-android-app .matrix-lock-brand .device-lock-mark{width:52px;height:52px;border-radius:16px;background:linear-gradient(145deg,#00e99a,#006b48);border:1px solid #1dffad;box-shadow:0 0 25px rgba(0,255,142,.32);font-size:27px}
+.native-android-app .matrix-lock-brand strong{font-size:23px;letter-spacing:.08em;font-weight:900}
+.native-android-app .matrix-lock-brand small{font-size:10px;letter-spacing:.32em;color:#a4c8b8}
+.native-android-app .matrix-lock-card{width:100%;gap:13px;padding:22px 20px;border-radius:25px;border:1px solid rgba(0,255,157,.68)!important;background:linear-gradient(145deg,rgba(1,27,19,.96),rgba(1,10,8,.96))!important;box-shadow:0 0 0 1px rgba(0,255,157,.08),0 0 35px rgba(0,255,136,.18),inset 0 0 32px rgba(0,255,136,.07)!important;backdrop-filter:blur(14px)}
+.native-android-app .matrix-lock-shield{position:relative;width:64px;height:64px;display:grid;place-items:center;color:#00f5a0;filter:drop-shadow(0 0 12px rgba(0,255,148,.6))}
+.native-android-app .matrix-lock-shield svg:last-child{position:absolute;color:#eafff5;top:23px}
+.native-android-app .matrix-lock-badge{display:flex;align-items:center;gap:7px;padding:7px 12px;border:1px solid rgba(0,255,154,.42);border-radius:24px;color:#d8f9e9;font-size:10px;font-weight:800;letter-spacing:.07em}
+.native-android-app .matrix-lock-badge svg{color:#00efa0}
+.native-android-app .matrix-lock-card h1{font-size:clamp(22px,6vw,29px);letter-spacing:-.7px;color:#f6fff9!important}
+.native-android-app .matrix-lock-card h1 em{font-style:normal;color:#00e995}
+.native-android-app .matrix-lock-card>p{font-size:13px;color:#a7c0b5!important}
+.native-android-app .matrix-lock-card .device-biometric-unlock{min-height:51px;display:flex;justify-content:center;gap:10px;border-radius:16px;border:1px solid #00f2a0;background:linear-gradient(110deg,#00c982,#006c46)!important;color:white;box-shadow:0 0 22px rgba(0,255,150,.2);font-size:14px;font-weight:800}
+.native-android-app .matrix-lock-divider{width:100%;display:flex;align-items:center;gap:12px;color:#a6c7b7;font-size:11px}
+.native-android-app .matrix-lock-divider span{height:1px;flex:1;background:linear-gradient(90deg,transparent,rgba(0,255,153,.55))}
+.native-android-app .matrix-lock-divider span:last-child{transform:rotate(180deg)}
+.native-android-app .matrix-lock-card form{gap:11px}
+.native-android-app .matrix-lock-card input{min-height:52px;border:1px solid #8cb5a5!important;border-radius:15px;background:rgba(1,17,12,.9)!important;color:#f2fff8!important;padding:12px 15px;font-size:15px;letter-spacing:.08em;outline:none;box-shadow:inset 0 0 14px rgba(0,255,142,.04)}
+.native-android-app .matrix-lock-card input:focus{border-color:#00f5a0!important;box-shadow:0 0 0 2px rgba(0,255,154,.18),0 0 20px rgba(0,255,145,.12)}
+.native-android-app .matrix-lock-card input::placeholder{color:#8ba69a;letter-spacing:0}
+.native-android-app .matrix-lock-card form .btn{min-height:52px;justify-content:center;border-radius:15px;background:linear-gradient(110deg,#00d68b,#008a59)!important;border:1px solid rgba(0,255,169,.8);color:#fff;font-size:15px;font-weight:850;box-shadow:0 8px 22px rgba(0,255,142,.15)}
+.native-android-app .matrix-lock-card .device-lock-reset{font-size:11px;color:#b4c9bf!important;line-height:1.5}
+.native-android-app .matrix-lock-card .device-lock-reset span{color:#00f0a0;text-decoration:underline;text-underline-offset:3px}
+.native-android-app .matrix-lock-card .device-lock-error{color:#ff8e9a}
+@media(max-height:720px){.native-android-app .matrix-lock-content{gap:8px}.native-android-app .matrix-lock-brand .device-lock-mark{width:42px;height:42px}.native-android-app .matrix-lock-brand strong{font-size:19px}.native-android-app .matrix-lock-card{gap:9px;padding:15px 16px}.native-android-app .matrix-lock-shield{width:48px;height:48px}.native-android-app .matrix-lock-shield svg:first-child{width:33px}.native-android-app .matrix-lock-shield svg:last-child{width:17px;top:18px}.native-android-app .matrix-lock-card input,.native-android-app .matrix-lock-card form .btn{min-height:46px}}
+@media(prefers-reduced-motion:reduce){.native-android-app .matrix-rain span{animation:none;top:0;opacity:.3}}
