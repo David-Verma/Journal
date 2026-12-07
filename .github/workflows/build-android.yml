@@ -65,10 +65,13 @@ jobs:
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.23
-          name: RECORD Android v1.23
+          tag_name: android-v1.24
+          name: RECORD Android v1.24
           body: |
-            RECORD Android v1.23
+            RECORD Android v1.24
+            - Fixes white/grey blank bands when the Android keyboard opens anywhere in the app.
+            - Keeps native window and WebView backgrounds black during keyboard resize; uses adjustResize and native keyboard resize.
+            - Avoids reapplying immersive fullscreen mode while the keyboard is visible.
             - Adds animated Matrix-style falling binary background to the app lock screen; no hacker figure.
             - App lock does not open the keyboard automatically. Numeric keyboard opens only when the passcode field is tapped.
             - Fingerprint unlock, passcode verification and reset/sign-out flow are retained.
