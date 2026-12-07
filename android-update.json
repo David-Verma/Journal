@@ -1,6 +1,6 @@
 {
-  "versionCode": 24,
-  "versionName": "1.23",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.23/app-release.apk",
-  "changelog": "Dashboard rebuilt to match the supplied premium reference: market countdown first, compact stats, candlestick hero, quick actions, live market cards and updated native navigation. Existing data and trading workflows retained."
+  "versionCode": 25,
+  "versionName": "1.24",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.24/app-release.apk",
+  "changelog": "Fixes Android keyboard resize gaps across the app: native WebView and window backgrounds stay black, keyboard uses native resize with adjustResize, and fullscreen mode no longer reapplies while the keyboard is visible."
 }
