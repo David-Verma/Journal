@@ -23,6 +23,7 @@ import { grossPnl, indiaDate, indiaTime, money, nextTradingDate as nextMarketDat
 import { calculateDailyPerformance, calculateRecordedStockPnl, calculateSheetAverageExitPrice, calculateSheetRealizedPnl, shiftCalendarMonth, summarizeMonth, summarizeWeek, weekStartForDate } from './utils/calendarPerformance.js';
 import './styles/colorful-workspace.css';
 import './styles/native-premium-dashboard.css';
+import './styles/native-dashboard-reference.css';
 
 const WatchlistDashboard = React.lazy(() => import('./features/watchlist/WatchlistDashboard.jsx'));
 const WeeklyTradePage = React.lazy(() => import('./features/weekly/WeeklyTradePage.jsx'));
