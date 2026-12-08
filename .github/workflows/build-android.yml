@@ -65,10 +65,13 @@ jobs:
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.24
-          name: RECORD Android v1.24
+          tag_name: android-v1.25
+          name: RECORD Android v1.25
           body: |
-            RECORD Android v1.24
+            RECORD Android v1.25
+            - Shares one live quote poller and cached quote state across workspace pages to avoid repeated blank/reload cycles.
+            - Warms FYERS futures symbol master on weekly candle requests so weekly data works after server cold starts.
+            - Fixes production website API fallback and permits the official website origins in backend CORS.
             - Fixes white/grey blank bands when the Android keyboard opens anywhere in the app.
             - Keeps native window and WebView backgrounds black during keyboard resize; uses adjustResize and native keyboard resize.
             - Avoids reapplying immersive fullscreen mode while the keyboard is visible.
