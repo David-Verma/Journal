@@ -170,7 +170,7 @@ async function fetchFyersQuotes(symbols, accessToken) {
   if (!symbols.length) return new Map();
   const url = new URL(`${fyersApiBase}/data/quotes`);
   url.searchParams.set('symbols', symbols.join(','));
-  const response = await fetch(url, { headers: { Authorization: `${process.env.FYERS_APP_ID}:${accessToken}` } });
+  const response = await fetch(url, { headers: { Authorization: `${process.env.FYERS_APP_ID}:${accessToken}` }, signal: AbortSignal.timeout(8000) });
   const body = await response.json().catch(() => ({}));
   if (!response.ok || body.s === 'error') {
     const error = new Error(body.message || 'FYERS could not return live quotes.');
