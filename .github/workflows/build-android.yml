@@ -65,25 +65,14 @@ jobs:
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.25
-          name: RECORD Android v1.25
+          tag_name: android-v1.26
+          name: RECORD Android v1.26
           body: |
-            RECORD Android v1.25
-            - Shares one live quote poller and cached quote state across workspace pages to avoid repeated blank/reload cycles.
-            - Warms FYERS futures symbol master on weekly candle requests so weekly data works after server cold starts.
-            - Fixes production website API fallback and permits the official website origins in backend CORS.
-            - Fixes white/grey blank bands when the Android keyboard opens anywhere in the app.
-            - Keeps native window and WebView backgrounds black during keyboard resize; uses adjustResize and native keyboard resize.
-            - Avoids reapplying immersive fullscreen mode while the keyboard is visible.
-            - Adds animated Matrix-style falling binary background to the app lock screen; no hacker figure.
-            - App lock does not open the keyboard automatically. Numeric keyboard opens only when the passcode field is tapped.
-            - Fingerprint unlock, passcode verification and reset/sign-out flow are retained.
-            - Dashboard layout matched to supplied premium reference: market countdown, compact stats, candlestick hero, quick actions and live market cards.
-            - Existing trading, export and share workflows retained.
-            - Shows installed RECORD version and version code in App Updates.
-            - Restores the top dashboard market ribbon with a live HH:MM:SS countdown and clear weekday/holiday status.
-            - Exports save to Downloads and open with a spreadsheet app.
-            - Sheets, Watchlist and Weekly Trade share password-protected exports through Android's share chooser. Password: fourzero.
+            RECORD Android v1.26
+            - Faster shared live quote refresh.
+            - Android Dashboard restores cached data when navigating back.
+            - Today P&L includes realized Weekly Trade results only.
+            - Weekly trades determine the first TP or SL hit from intraday candles when available.
           files: android/app/build/outputs/apk/release/app-release.apk
           make_latest: true
 
