@@ -27,3 +27,15 @@
 .weekly-key-levels b{font-size:clamp(19px,4vw,26px);overflow-wrap:anywhere}
 .weekly-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:700px){.weekly-detail-panel{padding:12px;gap:12px}.weekly-detail-contract{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}.weekly-investment-flip{min-height:126px}.weekly-investment-face{padding:15px}.weekly-key-levels{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.weekly-key-levels>div{min-height:112px;padding:12px}.weekly-key-levels small{font-size:9px}.weekly-key-levels b{font-size:clamp(17px,5vw,22px)}.weekly-key-levels span{font-size:10px}.weekly-detail-grid{grid-template-columns:1fr}}
+
+.weekly-summary-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;min-width:0}
+.weekly-summary-card,.weekly-summary-flip{position:relative;display:grid;align-content:center;gap:8px;min-width:0;min-height:128px;padding:15px;border:1px solid var(--border);border-radius:14px;background:linear-gradient(145deg,var(--panel2),var(--panel));overflow:hidden}
+.weekly-summary-card small,.weekly-summary-face small{color:var(--muted);font-size:9px;font-weight:850;letter-spacing:.055em;line-height:1.35}
+.weekly-summary-card>b,.weekly-summary-face>b{font:850 clamp(17px,2.4vw,23px)/1.2 Manrope,Inter,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.weekly-summary-card>span,.weekly-summary-face>span{color:var(--muted);font-size:10px;line-height:1.4}
+.weekly-summary-card .positive,.weekly-summary-face .positive{color:var(--green)}.weekly-summary-card .negative,.weekly-summary-face .negative{color:var(--red)}
+.weekly-summary-flip{perspective:900px;border-color:color-mix(in srgb,var(--green) 28%,var(--border));background:linear-gradient(145deg,color-mix(in srgb,var(--green) 9%,var(--panel2)),var(--panel))}
+.weekly-summary-face{position:absolute;inset:0;display:grid;align-content:center;gap:8px;padding:15px;backface-visibility:hidden;transition:transform .5s ease,opacity .25s ease}
+.weekly-summary-face.is-hidden{opacity:0;transform:rotateX(90deg);pointer-events:none}
+@media(max-width:900px){.weekly-summary-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.weekly-summary-cards{gap:7px}.weekly-summary-card,.weekly-summary-flip{min-height:112px;padding:11px}.weekly-summary-card>b,.weekly-summary-face>b{font-size:17px}.weekly-summary-card small,.weekly-summary-face small{font-size:8px}}
