@@ -62,7 +62,7 @@ export default function WeeklyTradePage({ entries = [], onEntriesChange }) {
   const legacyRefreshAttempts = useRef(new Set());
   entriesRef.current = entries;
   const pending = useMemo(() => entries.filter(item => item.result === 'Pending'), [entries]);
-  const quotes = useLiveQuotes(pending.map(quoteKey));
+  const quotes = useLiveQuotes(pending.map(quoteKey), true, 'futures');
   useEffect(() => {
     let active = true;
     const loadHolidays = () => api('/market-days').then(result => {

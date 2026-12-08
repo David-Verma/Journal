@@ -777,11 +777,14 @@ router.get('/quotes', async (req, res, next) => {
     const symbols = [...new Set(requested)].slice(0, 50);
     if (!symbols.length) return res.json({ quotes: {} });
     const instrument = String(req.query.instrument || '').toLowerCase();
-    const pairs = instrument === 'equity'
-      ? symbols.map(symbol => indexSymbols[symbol]
-        ? { symbol, primary: indexSymbols[symbol], fallback: null, expiry: null, instrumentType: 'Index' }
-        : { symbol, primary: fyersSymbol(symbol), fallback: null, expiry: null, instrumentType: 'Equity' }).filter(pair => pair.primary)
-      : await quotePairs(symbols);
+    const pairs = instrument === 'futures'
+      ? symbols.filter(symbol => /^NSE:[A-Z0-9&_.-]+FUT$/.test(symbol))
+        .map(symbol => ({ symbol, primary: symbol, fallback: null, expiry: null, instrumentType: 'Futures' }))
+      : instrument === 'equity'
+        ? symbols.map(symbol => indexSymbols[symbol]
+          ? { symbol, primary: indexSymbols[symbol], fallback: null, expiry: null, instrumentType: 'Index' }
+          : { symbol, primary: fyersSymbol(symbol), fallback: null, expiry: null, instrumentType: 'Equity' }).filter(pair => pair.primary)
+        : await quotePairs(symbols);
     const credentials = await sessionFor(req.user._id);
     if (!credentials) return res.status(401).json({ error: 'Connect FYERS to load live prices.' });
     const responses = await fetchFyersQuotes(pairs.map(pair => pair.primary), credentials.accessToken);
