@@ -10,12 +10,14 @@ import './weekly-trade.css';
 const addDays = (date, amount) => { const next = new Date(`${date}T00:00:00.000Z`); next.setUTCDate(next.getUTCDate() + amount); return next.toISOString().slice(0, 10); };
 const isWeekend = date => [0, 6].includes(new Date(`${date}T12:00:00.000Z`).getUTCDay());
 const readableDate = date => date ? new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${date}T12:00:00+05:30`)) : '—';
+const intradayTime = value => value ? `${new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(Number(value) * 1000))} IST` : `${indiaTime()} IST`;
 const readableDateTime = value => { const date = value ? new Date(value) : null; return date && Number.isFinite(date.valueOf()) ? new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date) + ' IST' : 'Not recorded'; };
 const price = value => Number.isFinite(Number(value)) && Number(value) > 0 ? `₹${Number(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—';
 const quantity = value => Number(value || 0).toLocaleString('en-IN');
 const quoteKey = trade => trade.contractSymbol || trade.symbol;
-const dailyCandle = async (symbol, date, contractSymbol) => {
+const dailyCandle = async (symbol, date, contractSymbol, levels) => {
   const query = new URLSearchParams({ symbol, date, contractSymbol });
+  if (levels) { query.set('stop', String(levels.stop)); query.set('target', String(levels.target)); }
   return api(`/fyers/daily-candle?${query}`);
 };
 const weeklyCandle = async (symbol, date, contractSymbol) => {
@@ -168,6 +170,17 @@ export default function WeeklyTradePage({ entries = [], onEntriesChange }) {
             if (item.autoDetectionEnabled === false) { date = addDays(date, 1); continue; }
             const hitSl = Number(bar.low) <= Number(item.sl);
             const hitTp = Number(bar.high) >= Number(item.tp);
+            if (hitSl && hitTp) {
+              // Daily OHLC cannot reveal which level was reached first. Ask FYERS for 1-minute bars; never guess from the daily candle.
+              let firstHit = null;
+              try { const intraday = await dailyCandle(item.symbol, date, item.contractSymbol, { stop: item.sl, target: item.tp }); firstHit = intraday.firstHit; } catch { /* Keep the trade pending when intraday order cannot be verified. */ }
+              if (!['SL Hit', 'TP Hit'].includes(firstHit)) { date = addDays(date, 1); continue; }
+              const result = firstHit;
+              const exitPrice = result === 'SL Hit' ? Number(item.sl) : Number(item.tp);
+              const realizedPnl = (exitPrice - Number(item.entry)) * Number(item.quantity);
+              changed = true;
+              return { ...updated, result, exitPrice, realizedPnl, autoDetectionEnabled: false, lastCheckedDate: date, resultDate: date, resultTime: intradayTime(intraday.firstHitTimestamp), resultSource: 'FYERS 1-minute candles', resultDetectedAt: new Date().toISOString(), autoDetected: true };
+            }
             if (hitSl || hitTp) {
               const result = hitSl ? 'SL Hit' : 'TP Hit';
               const exitPrice = hitSl ? Number(item.sl) : Number(item.tp);
