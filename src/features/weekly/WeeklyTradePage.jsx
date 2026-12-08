@@ -172,14 +172,14 @@ export default function WeeklyTradePage({ entries = [], onEntriesChange }) {
             const hitTp = Number(bar.high) >= Number(item.tp);
             if (hitSl && hitTp) {
               // Daily OHLC cannot reveal which level was reached first. Ask FYERS for 1-minute bars; never guess from the daily candle.
-              let firstHit = null;
-              try { const intraday = await dailyCandle(item.symbol, date, item.contractSymbol, { stop: item.sl, target: item.tp }); firstHit = intraday.firstHit; } catch { /* Keep the trade pending when intraday order cannot be verified. */ }
+              let firstHit = null, firstHitTimestamp = null;
+              try { const intraday = await dailyCandle(item.symbol, date, item.contractSymbol, { stop: item.sl, target: item.tp }); firstHit = intraday.firstHit; firstHitTimestamp = intraday.firstHitTimestamp; } catch { /* Keep the trade pending when intraday order cannot be verified. */ }
               if (!['SL Hit', 'TP Hit'].includes(firstHit)) { date = addDays(date, 1); continue; }
               const result = firstHit;
               const exitPrice = result === 'SL Hit' ? Number(item.sl) : Number(item.tp);
               const realizedPnl = (exitPrice - Number(item.entry)) * Number(item.quantity);
               changed = true;
-              return { ...updated, result, exitPrice, realizedPnl, autoDetectionEnabled: false, lastCheckedDate: date, resultDate: date, resultTime: intradayTime(intraday.firstHitTimestamp), resultSource: 'FYERS 1-minute candles', resultDetectedAt: new Date().toISOString(), autoDetected: true };
+              return { ...updated, result, exitPrice, realizedPnl, autoDetectionEnabled: false, lastCheckedDate: date, resultDate: date, resultTime: intradayTime(firstHitTimestamp), resultSource: 'FYERS 1-minute candles', resultDetectedAt: new Date().toISOString(), autoDetected: true };
             }
             if (hitSl || hitTp) {
               const result = hitSl ? 'SL Hit' : 'TP Hit';
