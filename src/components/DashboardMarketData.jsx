@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, Building2, ChartNoAxesCombined, TrendingUp, Briefcase, Trophy } from 'lucide-react';
+import { ArrowUpRight, Building2, ChartNoAxesCombined, TrendingUp, Briefcase, Trophy, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-react';
 import useLiveQuotes from '../hooks/useLiveQuotes.js';
 import { api } from '../services/api.js';
 import './dashboard-market-data.css';
@@ -11,8 +11,8 @@ const indexCards = [
 const number = value => Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const money = value => `₹${number(value)}`;
 const signed = value => `${Number(value) > 0 ? '+' : Number(value) < 0 ? '−' : ''}${number(Math.abs(Number(value) || 0))}`;
-const time = value => value ? new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date(Number(value) * 1000)) : '';
-const isFresh = quote => Number(quote?.timestamp) > 0 && Date.now() - Number(quote.timestamp) * 1000 < 45000;
+const time = value => value ? new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date(Number(value))) : '';
+const isFresh = quote => Number(quote?.receivedAt) > 0 && Date.now() - Number(quote.receivedAt) < 15000;
 
 function makeLine(quote, candles, width, height) {
   const values = (candles || []).slice(-80).map(candle => Number(candle?.[4])).filter(Number.isFinite);
@@ -38,7 +38,14 @@ export default function DashboardMarketData({ onOpenSettings, onOpenChart, nativ
   const symbols = useMemo(() => indexCards.map(item => item.symbol), []);
   const quotes = useLiveQuotes(symbols);
   const [history, setHistory] = useState({});
+  const [connection, setConnection] = useState({state:'checking'});
   const feedConnected = Boolean(quotes.NIFTY50 || quotes.BANKNIFTY);
+  useEffect(() => {
+    let active=true, checking=false;
+    const check=async()=>{if(checking)return;checking=true;try{const result=await api('/fyers/status');if(active)setConnection({...result,state:result.connected&&result.reachable?'connected':'error'});}catch(error){if(active)setConnection({state:'error',message:error.message||'FYERS connection check failed'});}finally{checking=false;}};
+    check();const timer=window.setInterval(check,10000);const onVisible=()=>{if(!document.hidden)check();};document.addEventListener('visibilitychange',onVisible);
+    return()=>{active=false;window.clearInterval(timer);document.removeEventListener('visibilitychange',onVisible);};
+  },[]);
 
   useEffect(() => {
     let active = true;
@@ -62,7 +69,7 @@ export default function DashboardMarketData({ onOpenSettings, onOpenChart, nativ
       <div className="premium-market-stat stat-win"><Trophy size={22}/><b>{Number(winRate).toFixed(0)}%</b><span>Win Rate</span></div>
     </div>}
     {nativePremium&&children}
-    <div className="dashboard-market-heading"><div><span className="eyebrow">LIVE MARKET</span><h2>Market overview</h2><p>NIFTY 50 and Bank NIFTY, refreshed while this page is open.</p></div><span className={`market-feed-status${feedConnected ? ' connected' : ''}`}><i/>{feedConnected ? 'Live · FYERS' : 'FYERS waiting'}</span></div>
+    <div className="dashboard-market-heading"><div><span className="eyebrow">LIVE MARKET</span><h2>Market overview</h2><p>NIFTY 50 and Bank NIFTY, refreshed while this page is open.</p></div><button type="button" className={`market-feed-status connection-${connection.state}`} onClick={onOpenSettings} aria-label="Open FYERS connection settings"><i/>{connection.state==='checking'?<><RefreshCw size={13}/> Connecting</>:connection.state==='connected'?<><CheckCircle2 size={14}/> Connected</>:<><AlertCircle size={14}/> Connection error</>}</button></div>
     <div className="dashboard-index-grid">{indexCards.map(item => {
       const quote = quotes[item.symbol];
       const positive = Number(quote?.change || 0) >= 0;
@@ -70,10 +77,10 @@ export default function DashboardMarketData({ onOpenSettings, onOpenChart, nativ
       return <button type="button" key={item.symbol} className={`dashboard-index-card ${quote ? (positive ? 'up' : 'down') : 'waiting'}`} onClick={() => onOpenChart?.({ symbol: item.symbol, name: item.title })} aria-label={`Open full chart for ${item.title}`}>
         <div className="dashboard-index-top"><span className="dashboard-index-icon"><Icon size={18}/></span><span className="dashboard-index-title"><b>{item.title}</b><small>{item.subtitle}</small></span><span className="dashboard-index-change">{quote ? `${positive ? '▲' : '▼'} ${signed(quote.changePercent)}%` : '—'}</span></div>
         <div className="dashboard-index-middle"><strong>{quote ? number(quote.price) : '—'}</strong><Sparkline quote={quote} candles={history[item.symbol]}/></div>
-        <div className="dashboard-index-bottom"><span>O <b>{quote?.open ? number(quote.open) : '—'}</b></span><span>H <b>{quote?.high ? number(quote.high) : '—'}</b></span><span>L <b>{quote?.low ? number(quote.low) : '—'}</b></span><small>{quote?.timestamp ? <><i/>{isFresh(quote) ? 'Live' : 'Last saved'} · {time(quote.timestamp)} IST</> : 'Connect FYERS in Settings'}<ArrowUpRight size={13}/></small></div>
+        <div className="dashboard-index-bottom"><span>O <b>{quote?.open ? number(quote.open) : '—'}</b></span><span>H <b>{quote?.high ? number(quote.high) : '—'}</b></span><span>L <b>{quote?.low ? number(quote.low) : '—'}</b></span><small>{quote?.receivedAt ? <><i/>{isFresh(quote) ? 'Updated' : 'Last update'} · {time(quote.receivedAt)} IST</> : 'Waiting for FYERS'}<ArrowUpRight size={13}/></small></div>
       </button>;
     })}</div>
 
-    {!quotes.NIFTY50 && !quotes.BANKNIFTY && <p className="dashboard-feed-help">Live quotes need an active FYERS session. <button type="button" onClick={onOpenSettings}>Open Settings</button> to reconnect if needed.</p>}
+    {!quotes.NIFTY50 && !quotes.BANKNIFTY && <p className="dashboard-feed-help">FYERS connection: {connection.state==='checking'?'checking…':connection.state==='connected'?'connected':'not connected'}. <button type="button" onClick={onOpenSettings}>Open connection settings</button>.</p>}
   </section>;
 }

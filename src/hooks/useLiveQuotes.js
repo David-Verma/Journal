@@ -60,7 +60,7 @@ async function refreshQuotes() {
         jobs.push(api(`/fyers/quotes?symbols=${encodeURIComponent(batch.join(','))}&instrument=${encodeURIComponent(instrument)}`)
           .then(result => {
             for (const [symbol, quote] of Object.entries(result.quotes || {})) {
-              quoteCache.set(cacheKey(instrument, symbol), quote);
+              quoteCache.set(cacheKey(instrument, symbol), { ...quote, receivedAt: Date.now() });
             }
           }).catch(() => {}));
       }

@@ -305,3 +305,13 @@
 .native-android-app .premium-session-back{min-height:280px}
 .native-android-app .premium-calendar-grid .calendar-day{height:26px;aspect-ratio:auto}
 @media(max-width:390px){.native-android-app .premium-session-flip.show-calendar,.native-android-app .premium-session-back{min-height:280px}.native-android-app .premium-calendar-grid .calendar-day{height:25px}}
+
+/* Live FYERS connection indicator and dashboard shortcut. */
+.native-android-app .premium-dashboard-actions .action-connection{--action-color:#f4c64d;border-color:rgba(244,198,77,.4);background:linear-gradient(150deg,rgba(244,198,77,.15),#17130a)}
+.native-android-app .market-feed-status{display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border:1px solid #343a46;border-radius:20px;background:#10131a;color:#f0c85b;font:inherit;font-size:11px;white-space:nowrap}
+.native-android-app .market-feed-status i{width:8px;height:8px;border-radius:50%;background:#e8b943;box-shadow:0 0 0 4px rgba(232,185,67,.13)}
+.native-android-app .market-feed-status.connection-connected{color:#20e3a4;border-color:rgba(32,227,164,.35);background:rgba(0,180,120,.1)}
+.native-android-app .market-feed-status.connection-connected i{background:#20e3a4;box-shadow:0 0 0 4px rgba(32,227,164,.13)}
+.native-android-app .market-feed-status.connection-error{color:#ff687d;border-color:rgba(255,104,125,.35);background:rgba(180,35,60,.1)}
+.native-android-app .market-feed-status.connection-error i{background:#ff687d;box-shadow:0 0 0 4px rgba(255,104,125,.13)}
+.native-android-app .market-feed-status svg{width:13px;height:13px}

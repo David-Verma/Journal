@@ -3,6 +3,8 @@ import {ChevronLeft,ChevronRight,Clock3,X} from 'lucide-react';
 import {api} from '../services/api.js';
 
 const OPEN=9*3600+15*60,CLOSE=15*3600+30*60,DAY=86400000;
+const OFFICIAL_2026_HOLIDAYS=new Set(['2026-01-15','2026-01-26','2026-03-03','2026-03-26','2026-03-31','2026-04-03','2026-04-14','2026-05-01','2026-05-28','2026-06-26','2026-09-14','2026-10-02','2026-10-20','2026-11-10','2026-11-24','2026-12-25']);
+const isExchangeHoliday=key=>key.startsWith('2026-')?OFFICIAL_2026_HOLIDAYS.has(key):false;
 const dateKey=(y,m,d)=>new Date(Date.UTC(y,m,d)).toISOString().slice(0,10);
 const weekday=key=>{const [y,m,d]=key.split('-').map(Number);return new Date(Date.UTC(y,m-1,d)).getUTCDay();};
 const indiaParts=now=>Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit',weekday:'long',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));
@@ -14,8 +16,8 @@ export default function DashboardMarketSession(){
  const loadHolidays=async()=>{try{const r=await api('/market-days');setHolidays(new Set((r.days||[]).filter(x=>x.isHoliday).map(x=>x.date)));}catch{}};
  useEffect(()=>{const timer=setInterval(()=>setNow(new Date()),1000);return()=>clearInterval(timer);},[]);
  useEffect(()=>{loadHolidays();window.addEventListener('record:market-days-refresh',loadHolidays);return()=>window.removeEventListener('record:market-days-refresh',loadHolidays);},[]);
- const p=indiaParts(now),today=p.year+'-'+p.month+'-'+p.day,seconds=Number(p.hour)*3600+Number(p.minute)*60+Number(p.second),day=weekday(today),weekend=day===0||day===6,holiday=holidays.has(today),marketOpen=!weekend&&!holiday&&seconds>=OPEN&&seconds<CLOSE;
- const nextTrading=useMemo(()=>{let cursor=Date.UTC(Number(p.year),Number(p.month)-1,Number(p.day)+1);for(let i=0;i<370;i++,cursor+=DAY){const key=new Date(cursor).toISOString().slice(0,10);if(![0,6].includes(weekday(key))&&!holidays.has(key))return key;}return today;},[p.year,p.month,p.day,holidays]);
+ const p=indiaParts(now),today=p.year+'-'+p.month+'-'+p.day,seconds=Number(p.hour)*3600+Number(p.minute)*60+Number(p.second),day=weekday(today),weekend=day===0||day===6,holiday=isExchangeHoliday(today)||(!today.startsWith('2026-')&&holidays.has(today)),marketOpen=!weekend&&!holiday&&seconds>=OPEN&&seconds<CLOSE;
+ const nextTrading=useMemo(()=>{let cursor=Date.UTC(Number(p.year),Number(p.month)-1,Number(p.day)+1);for(let i=0;i<370;i++,cursor+=DAY){const key=new Date(cursor).toISOString().slice(0,10);if(![0,6].includes(weekday(key))&&!(key.startsWith('2026-')?isExchangeHoliday(key):holidays.has(key)))return key;}return today;},[p.year,p.month,p.day,holidays]);
  const status=marketOpen?'NSE MARKET OPEN':weekend?'NSE MARKET CLOSED':holiday?'NSE MARKET HOLIDAY':seconds<OPEN?'NSE MARKET NOT OPEN YET':'NSE MARKET CLOSED';
  const left=marketOpen?countdown(indiaStamp(today,CLOSE)-now.getTime()):seconds<OPEN&&!weekend&&!holiday?countdown(indiaStamp(today,OPEN)-now.getTime()):countdown(indiaStamp(nextTrading,OPEN)-now.getTime());
  const first=Date.UTC(month.getUTCFullYear(),month.getUTCMonth(),1),offset=(new Date(first).getUTCDay()+6)%7,total=new Date(Date.UTC(month.getUTCFullYear(),month.getUTCMonth()+1,0)).getUTCDate();
@@ -34,7 +36,7 @@ export default function DashboardMarketSession(){
    </div>
    <div className="premium-session-face premium-session-back">
     <header><button type="button" onClick={()=>setMonth(new Date(Date.UTC(month.getUTCFullYear(),month.getUTCMonth()-1,1)))} aria-label="Previous month"><ChevronLeft size={17}/></button><b>{monthTitle}</b><button type="button" onClick={()=>setMonth(new Date(Date.UTC(month.getUTCFullYear(),month.getUTCMonth()+1,1)))} aria-label="Next month"><ChevronRight size={17}/></button><button type="button" className="premium-calendar-close" onClick={()=>setShowCalendar(false)} aria-label="Close calendar"><X size={16}/></button></header>
-    <div className="premium-calendar-grid">{['MON','TUE','WED','THU','FRI','SAT','SUN'].map(x=><span className="calendar-weekday" key={x}>{x}</span>)}{days.map((key,i)=>{if(!key)return <i key={'empty-'+i}/>;const wd=weekday(key),isWeekend=wd===0||wd===6,isHoliday=holidays.has(key);return <button key={key} type="button" disabled={isWeekend||saving===key} onClick={()=>toggleHoliday(key)} className={`calendar-day ${isWeekend?'weekend':isHoliday?'holiday':'trading'} ${key===today?'today':''}`} title={isWeekend?'Weekend':isHoliday?'Tap to remove holiday':'Tap weekday to mark as holiday'}>{Number(key.slice(-2))}</button>;})}</div>
+    <div className="premium-calendar-grid">{['MON','TUE','WED','THU','FRI','SAT','SUN'].map(x=><span className="calendar-weekday" key={x}>{x}</span>)}{days.map((key,i)=>{if(!key)return <i key={'empty-'+i}/>;const wd=weekday(key),isWeekend=wd===0||wd===6,isHoliday=key.startsWith('2026-')?isExchangeHoliday(key):holidays.has(key);return <button key={key} type="button" disabled={isWeekend||saving===key} onClick={()=>toggleHoliday(key)} className={`calendar-day ${isWeekend?'weekend':isHoliday?'holiday':'trading'} ${key===today?'today':''}`} title={isWeekend?'Weekend':isHoliday?'Tap to remove holiday':'Tap weekday to mark as holiday'}>{Number(key.slice(-2))}</button>;})}</div>
     <footer><span><i className="legend-trading"/> Trading day</span><span><i className="legend-holiday"/> Weekend / holiday</span><small>Tap any weekday to mark or unmark a holiday.</small></footer>
    </div>
   </div>
