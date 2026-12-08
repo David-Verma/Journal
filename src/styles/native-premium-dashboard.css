@@ -299,3 +299,9 @@
 .native-android-app .auth-secure{margin-top:21px;color:#8192a5;font-size:9px;line-height:1.5;text-align:center}
 .native-android-app .auth-error,.native-android-app .auth-success{font-size:11px}
 @media(max-width:380px){.native-android-app .auth-card{padding:25px 20px;border-radius:20px}.native-android-app .auth-intro h1{font-size:26px}}
+
+/* Calendar side needs room for six complete week rows on compact phones. */
+.native-android-app .premium-session-flip.show-calendar{min-height:280px}
+.native-android-app .premium-session-back{min-height:280px}
+.native-android-app .premium-calendar-grid .calendar-day{height:26px;aspect-ratio:auto}
+@media(max-width:390px){.native-android-app .premium-session-flip.show-calendar,.native-android-app .premium-session-back{min-height:280px}.native-android-app .premium-calendar-grid .calendar-day{height:25px}}
