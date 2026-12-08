@@ -1,6 +1,6 @@
 {
-  "versionCode": 29,
-  "versionName": "1.28",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.28/app-release.apk",
-  "changelog": "Dashboard includes realized Weekly Trade P&L; dedicated Notifications centre; local notification storage; offline workspace cache and reconnect sync; Weekly Trade date cards and investment/return/ROI details."
+  "versionCode": 30,
+  "versionName": "1.29",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.29/app-release.apk",
+  "changelog": "Weekly Trade investment/current value and return/ROI flip card; futures quote display fallback; Open Trades responsive number layout; live quote polling every 3 seconds only while app is active during NSE market hours."
 }
