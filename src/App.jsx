@@ -655,7 +655,7 @@ function PnlPerformanceDialog({rows,loading,onClose,dailyDate=''}){
   const [period,setPeriod]=useState('month'),[anchor,setAnchor]=useState(indiaDate()),[source,setSource]=useState('All');
   const range=dailyDate?{start:dailyDate,end:dailyDate}:periodRange(period,anchor);
   const periodRows=useMemo(()=>rows.filter(row=>row.date>=range.start&&row.date<=range.end),[rows,range.start,range.end]);
-  const matchesSource=row=>source==='All'||(source==='Stock'?row.source==='Stock':row.source===`${source}s`);
+  const matchesSource=row=>source==='All'||(source==='Stock'?row.source==='Stock':source==='Weekly'?row.source==='Weekly':row.source===`${source}s`);
   const summary=rangePerformance(periodRows.filter(matchesSource),{start:range.start,end:range.end});
   const sourceSummary=rangePerformance(periodRows,{start:range.start,end:range.end});
   const dailyRows=useMemo(()=>periodRows.filter(matchesSource).sort((a,b)=>b.date.localeCompare(a.date)||((b.pnl||0)-(a.pnl||0))),[periodRows,source]);
