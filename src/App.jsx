@@ -55,7 +55,7 @@ const seed = {
   watchlists: [], trades: [], weeklyTrades: [], lotOverrides: {}, strategies: ['Breakout','Pullback','Reversal','Support / Resistance','Other'],
   profile: {name:'Trader', email:'local@record.app'}
 };
-function performanceRows(trades = [], stocks = [], sheets = [], options = []) {
+function performanceRows(trades = [], stocks = [], sheets = [], options = [], weeklyTrades = []) {
   const rows = [];
   const closedTrades = trades.filter(trade => trade.status === 'Closed');
   for (const trade of closedTrades) {
@@ -83,6 +83,11 @@ function performanceRows(trades = [], stocks = [], sheets = [], options = []) {
     const value = calculateSheetRealizedPnl(entry);
     const exit = calculateSheetAverageExitPrice(entry) || fills.at(-1)?.price || entry.averageExitPrice || entry.exitPrice || (entry.result === 'TP Hit' ? entry.tp : entry.result === 'SL Hit' ? entry.sl : null);
     if (value !== null) rows.push({ date: fills.at(-1)?.date || entry.exitDate || entry.date, entryDate: entry.date, exitDate: entry.exitDate, symbol: entry.symbol, name: entry.stockName || entry.symbol, source: 'Sheets', pnl: value, gross: value, charges: 0, outcome: value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: entry.entry, exit, quantity });
+  }
+  for (const entry of weeklyTrades) {
+    if (entry.result === 'Pending' || !Number.isFinite(Number(entry.realizedPnl))) continue;
+    const value = Number(entry.realizedPnl);
+    rows.push({ date: entry.resultDate || entry.exitDate || entry.date, entryDate: entry.date, exitDate: entry.resultDate || entry.exitDate, symbol: entry.symbol, name: entry.name || entry.symbol, source: 'Weekly', pnl: value, gross: value, charges: 0, outcome: value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: entry.entry, exit: entry.exitPrice, quantity: entry.quantity });
   }
   for (const entry of options) {
     if (entry.result === 'Pending') continue;
@@ -300,7 +305,7 @@ function App(){
    {pwa.updateAvailable&&<div className="pwa-global-banner update" role="status"><span>A RECORD update is ready to install.</span><button className="btn subtle" type="button" onClick={pwa.applyUpdate}><RefreshCw size={14}/> Update now</button></div>}
    <div className="content">
     <React.Suspense fallback={<div className="panel page-loading" role="status"><span className="loading-ring"/>Loading {page}…</div>}>
-    {page==='Dashboard'&&<Dashboard trades={db.trades} date={marketDate} onWatchlistAction={openWatchlistAction} onManageHolidays={()=>setPage('Holidays')} onOpenSettings={()=>setPage('Account Settings')} onOpenChart={openMarketChart} onAddTrade={()=>{setEditing(null);setModal({type:'trade'});}} onOpenSheets={()=>setPage('Sheets')} onOpenHistory={()=>setPage('Trade History')} onOpenMarket={()=>setPage('Live Market')} onOpenWeekly={()=>setPage('Weekly Trade')} onOpenMore={()=>setNativeMoreOpen(true)} onOpenCalendar={()=>{setMonth(marketDate.slice(0,7));setPage('Calendar');}}/>}
+    {page==='Dashboard'&&<Dashboard trades={db.trades} weeklyTrades={db.weeklyTrades||[]} nativeApp={isNativeAndroidApp()} date={marketDate} onWatchlistAction={openWatchlistAction} onManageHolidays={()=>setPage('Holidays')} onOpenSettings={()=>setPage('Account Settings')} onOpenChart={openMarketChart} onAddTrade={()=>{setEditing(null);setModal({type:'trade'});}} onOpenSheets={()=>setPage('Sheets')} onOpenHistory={()=>setPage('Trade History')} onOpenMarket={()=>setPage('Live Market')} onOpenWeekly={()=>setPage('Weekly Trade')} onOpenMore={()=>setNativeMoreOpen(true)} onOpenCalendar={()=>{setMonth(marketDate.slice(0,7));setPage('Calendar');}}/>}
     {page==='Watchlists'&&<WatchlistDashboard pro={true} strategies={db.strategies||[]} trades={db.trades} onRecordTrade={executeWatchlistItem} onOpenLibrary={()=>setPage('Stock Library')} initialAction={watchlistAction} onActionHandled={()=>setWatchlistAction(null)}/>}
     {page==='Weekly Trade'&&<WeeklyTradePage entries={db.weeklyTrades||[]} onEntriesChange={updateWeeklyEntries}/>}
     {page==='Sheets'&&<SheetsPage initialEditId={openTradeEditRequest?.type==='sheet'?openTradeEditRequest.id:''} onInitialEditHandled={()=>setOpenTradeEditRequest(null)}/>}
@@ -532,17 +537,18 @@ function DashboardHeroCandles(){
   {candles.map((candle,index)=>{const x=45+index*56, bodyTop=Math.min(candle.open,candle.close), bodyHeight=Math.max(8,Math.abs(candle.open-candle.close));return <g key={index} className={`dashboard-hero-candle ${candle.up?'up':'down'}`} style={{opacity:index<visibleCount?1:0,transform:index<visibleCount?'translateY(0)':'translateY(7px)'}}><line x1={x+7} y1={candle.high} x2={x+7} y2={candle.low} className="dashboard-hero-wick"/><rect x={x} y={bodyTop} width="14" height={bodyHeight} rx="2" className="dashboard-hero-body"/></g>;})}
  </svg>;
 }
-function Dashboard({trades,date,onWatchlistAction,onManageHolidays,onOpenSettings,onOpenChart,onAddTrade,onOpenSheets,onOpenHistory,onOpenMarket,onOpenCalendar,onOpenWeekly,onOpenMore}){
+function Dashboard({trades,weeklyTrades=[],nativeApp=false,date,onWatchlistAction,onManageHolidays,onOpenSettings,onOpenChart,onAddTrade,onOpenSheets,onOpenHistory,onOpenMarket,onOpenCalendar,onOpenWeekly,onOpenMore}){
  const [todayCounts,setTodayCounts]=useState({planned:0,pending:0});
  const [nextSession,setNextSession]=useState('');
  const [marketHolidays,setMarketHolidays]=useState([]);
- const [plannedStocks,setPlannedStocks]=useState([]);
- const [sheetEntries,setSheetEntries]=useState([]),[optionEntries,setOptionEntries]=useState([]);
- const [historyLoading,setHistoryLoading]=useState(true);
+ const [plannedStocks,setPlannedStocks]=useState(()=>{try{return nativeApp?JSON.parse(localStorage.getItem('record-dashboard-cache')||'{}').plannedStocks||[]:[];}catch{return [];}});
+ const [sheetEntries,setSheetEntries]=useState(()=>{try{return nativeApp?JSON.parse(localStorage.getItem('record-dashboard-cache')||'{}').sheetEntries||[]:[];}catch{return [];}}),[optionEntries,setOptionEntries]=useState(()=>{try{return nativeApp?JSON.parse(localStorage.getItem('record-dashboard-cache')||'{}').optionEntries||[]:[];}catch{return [];}});
+ const [historyLoading,setHistoryLoading]=useState(()=>{try{return !(nativeApp&&localStorage.getItem('record-dashboard-cache'));}catch{return true;}});
  const [historyError,setHistoryError]=useState('');
  const [showPnlBreakdown,setShowPnlBreakdown]=useState(false);
  const [showTodayPnl,setShowTodayPnl]=useState(false);
- const pnlRows=useMemo(()=>performanceRows(trades,plannedStocks,sheetEntries,optionEntries),[trades,plannedStocks,sheetEntries,optionEntries]);
+ const pnlRows=useMemo(()=>performanceRows(trades,plannedStocks,sheetEntries,optionEntries,nativeApp?weeklyTrades:[]),[trades,plannedStocks,sheetEntries,optionEntries,weeklyTrades,nativeApp]);
+ useEffect(()=>{if(!nativeApp)return;try{localStorage.setItem('record-dashboard-cache',JSON.stringify({plannedStocks,sheetEntries,optionEntries,savedAt:Date.now()}));}catch{/* Keep the latest in-memory dashboard when device storage is full. */}},[nativeApp,plannedStocks,sheetEntries,optionEntries]);
  const lifetime=useMemo(()=>rangePerformance(pnlRows,{start:'0000-01-01',end:'9999-12-31'}),[pnlRows]);
  const todayPerformance=useMemo(()=>rangePerformance(pnlRows,{start:date,end:date}),[pnlRows,date]);
  useEffect(()=>{
