@@ -49,7 +49,7 @@ async function refreshQuotes() {
             for (const [symbol, quote] of Object.entries(result.quotes || {})) {
               quoteCache.set(cacheKey(instrument, symbol), quote);
             }
-          }));
+          }).catch(() => {}));
       }
     }
     await Promise.all(jobs);
