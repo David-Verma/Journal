@@ -350,6 +350,9 @@ router.get('/daily-candle', async (req, res, next) => {
     const underlyingKey = normalizedUnderlying(normalizedSymbol);
     const future = futures.get(underlyingKey);
     const requestedContract = String(req.query.contractSymbol || '').trim().toUpperCase();
+    // Render can route consecutive requests to different instances or restart between
+    // contract lookup and candle lookup. Warm the symbol master on every cold route.
+    await nearestFuturesContracts([]);
     const allowedContracts = (futuresMasterCache.allContracts.get(underlyingKey) || []).slice(0, 3);
     const selectedFuture = requestedContract
       ? allowedContracts.find(item => item.symbol === requestedContract)
