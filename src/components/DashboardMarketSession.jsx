@@ -1,4 +1,5 @@
 import React,{useEffect,useMemo,useState} from 'react';
+import {CalendarDays} from 'lucide-react';
 import {ChevronLeft,ChevronRight,Clock3,X} from 'lucide-react';
 import {api} from '../services/api.js';
 import './dashboard-market-session.css';
@@ -11,7 +12,7 @@ const indiaParts=now=>Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZo
 const indiaStamp=(key,seconds)=>{const [y,m,d]=key.split('-').map(Number);return Date.UTC(y,m-1,d,Math.floor(seconds/3600)-5,Math.floor(seconds%3600/60)-30,seconds%60);};
 const countdown=ms=>{const n=Math.max(0,Math.floor(ms/1000));return [Math.floor(n/3600),Math.floor(n%3600/60),n%60].map(v=>String(v).padStart(2,'0')).join(':');};
 
-export default function DashboardMarketSession(){
+export default function DashboardMarketSession({classic=false}){
  const [now,setNow]=useState(()=>new Date()),[holidays,setHolidays]=useState(new Set()),[showCalendar,setShowCalendar]=useState(false),[month,setMonth]=useState(()=>{const p=indiaParts(new Date());return new Date(Date.UTC(Number(p.year),Number(p.month)-1,1));}),[saving,setSaving]=useState('');
  const loadHolidays=async()=>{try{const r=await api('/market-days');setHolidays(new Set((r.days||[]).filter(x=>x.isHoliday&&isNseHoliday(x.date,r.days)).map(x=>x.date)));}catch{}};
  useEffect(()=>{const timer=setInterval(()=>setNow(new Date()),1000);return()=>clearInterval(timer);},[]);
@@ -24,6 +25,16 @@ export default function DashboardMarketSession(){
  const days=Array.from({length:Math.ceil((offset+total)/7)*7},(_,i)=>{const n=i-offset+1;return n>0&&n<=total?dateKey(month.getUTCFullYear(),month.getUTCMonth(),n):null;});
  async function toggleHoliday(key){if(!key||[0,6].includes(weekday(key)))return;const was=holidays.has(key);setSaving(key);try{await api('/market-days/'+key,{method:'PUT',body:JSON.stringify({isHoliday:!was,note:!was?'Manually marked holiday':''})});setHolidays(old=>{const next=new Set(old);was?next.delete(key):next.add(key);return next;});window.dispatchEvent(new Event('record:market-days-refresh'));}catch{}finally{setSaving('');}}
  const monthTitle=new Intl.DateTimeFormat('en-IN',{month:'long',year:'numeric',timeZone:'UTC'}).format(month);
+ if(classic){
+  const sessionKind=marketOpen?'open':holiday?'holiday':weekend?'weekend':'closed';
+  const dateLabel=new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(now);
+  const countdownLabel=marketOpen?'MARKET CLOSES IN':seconds<OPEN&&!weekend&&!holiday?'MARKET OPENS IN':'NEXT TRADING SESSION IN';
+  const detail=weekend?'Weekend · NSE closed':holiday?'Exchange holiday · NSE closed':marketOpen?'Live NSE trading session':seconds<OPEN?'Trading day · NSE opens at 09:15':'Trading session ended · NSE opens next session';
+  return <section className={`dashboard-session-strip market-session-${sessionKind}`} aria-label="NSE market session">
+   <div className="dashboard-session-main"><i className="dashboard-session-indicator"/><div className="dashboard-session-copy"><b>{status}</b><small><CalendarDays size={13}/>{dateLabel} · {detail}</small></div></div>
+   <div className="dashboard-session-counts"><div><span>{countdownLabel}</span><b>{left}</b></div><div><span>LIVE IST CLOCK</span><b>{p.hour}:{p.minute}:{p.second}</b></div></div>
+  </section>;
+ }
  return <section className={`dashboard-session-strip premium-session-strip ${marketOpen?'open':'closed'}`} aria-label="NSE market session">
   <div className={`premium-session-flip ${showCalendar?'show-calendar':''}`}>
    <div className="premium-session-face premium-session-front">
