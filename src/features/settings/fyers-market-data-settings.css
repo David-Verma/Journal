@@ -6,3 +6,10 @@
 .fyers-settings-actions{display:flex;gap:9px;flex-wrap:wrap}.fyers-settings-actions .btn{min-height:40px}
 .fyers-settings-message{margin:0;color:var(--green);font-size:12px}.fyers-settings-message.error{color:var(--red)}
 @media(max-width:620px){.fyers-settings-actions{display:grid;grid-template-columns:1fr}.fyers-settings-actions .btn{width:100%;justify-content:center}.fyers-connection-status{align-items:flex-start}}
+
+.fyers-api-usage{display:grid;gap:11px;padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--panel2)}
+.fyers-api-usage-heading{display:flex;align-items:center;gap:10px}.fyers-api-usage-heading>span{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:color-mix(in srgb,var(--blue) 14%,var(--panel));color:var(--blue-light)}
+.fyers-api-usage-heading>div{display:grid;gap:3px}.fyers-api-usage-heading b{font-size:12px}.fyers-api-usage-heading small{font-size:10px;color:var(--muted)}
+.fyers-api-usage-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.fyers-api-usage-grid>div{display:grid;gap:4px;padding:11px 8px;border:1px solid var(--border-subtle);border-radius:9px;text-align:center;background:var(--panel)}
+.fyers-api-usage-grid b{font:850 20px Manrope,Inter,sans-serif;color:var(--blue-light);font-variant-numeric:tabular-nums}.fyers-api-usage-grid span{font-size:9px;color:var(--muted)}
+.fyers-api-usage>p{margin:0;color:var(--muted);font-size:10px;line-height:1.55}

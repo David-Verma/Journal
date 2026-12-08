@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Activity, CheckCircle2, Link2, Unplug } from 'lucide-react';
+import { Activity, CheckCircle2, Link2, Unplug, Gauge } from 'lucide-react';
 import { api } from '../../services/api.js';
 import './fyers-market-data-settings.css';
 
@@ -56,6 +56,6 @@ export default function FyersMarketDataSettings() {
     <div className={`fyers-connection-status ${status.connected ? 'connected' : ''}`}><span>{status.connected ? <CheckCircle2 size={17}/> : <Activity size={17}/>}</span><div><b>{loading ? 'Checking connection...' : status.connected ? 'FYERS connected' : status.configured ? 'FYERS ready to connect' : 'Backend setup required'}</b><small>{status.connected ? `Daily session expires at ${expires} IST; reconnect after expiry.` : status.configured ? 'Connect your FYERS account to start receiving live quotes.' : 'Add the FYERS app settings to the backend environment, then reconnect to check.'}</small></div></div>
     {error && <p className="fyers-settings-message error" role="alert">{error}</p>}{message && <p className="fyers-settings-message" role="status">{message}</p>}
     <div className="fyers-settings-actions"><button className="btn primary" type="button" onClick={connect} disabled={loading || busy || !status.configured}><Link2 size={16}/>{busy ? 'Connecting...' : status.connected ? 'Reconnect FYERS' : 'Connect FYERS'}</button>{status.connected && <button className="btn subtle" type="button" onClick={disconnect} disabled={busy}><Unplug size={16}/> Disconnect</button>}</div>
-    <small className="fyers-settings-footnote">RECORD only reads quote data. It does not place or modify orders.</small>
+    <div className="fyers-api-usage"><div className="fyers-api-usage-heading"><span><Gauge size={17}/></span><div><b>FYERS API request limits</b><small>Published Standard plan · Data APIs</small></div></div><div className="fyers-api-usage-grid"><div><b>5</b><span>Requests / second</span></div><div><b>50</b><span>Requests / minute</span></div><div><b>5,000</b><span>Requests / day</span></div></div><p>FYERS does not expose an API for exact used or remaining account-wide requests. RECORD cannot read usage from other apps, so it will not display a guessed balance.</p></div><small className="fyers-settings-footnote">RECORD only reads quote data. It does not place or modify orders.</small>
   </section>;
 }

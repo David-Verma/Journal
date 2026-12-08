@@ -211,3 +211,31 @@
  .native-android-app .mobile-bottom-nav.native-nav button{min-height:68px!important;font-size:10px!important;gap:5px!important}
  .native-android-app .mobile-bottom-nav.native-nav button svg{width:23px!important;height:23px!important}
 }
+
+/* Dashboard market ribbon calendar flip */
+.native-android-app .premium-session-strip{perspective:1100px;cursor:default}
+.native-android-app .premium-session-flip{position:relative;min-height:178px;transform-style:preserve-3d}
+.native-android-app .premium-session-face{position:absolute;inset:0;display:grid;align-content:space-between;gap:12px;backface-visibility:hidden;transition:transform .48s ease,opacity .3s ease}
+.native-android-app .premium-session-front.is-hidden{opacity:0;transform:rotateY(90deg);pointer-events:none}
+.native-android-app .premium-session-calendar{opacity:0;transform:rotateY(-90deg);pointer-events:none;align-content:start;gap:9px}
+.native-android-app .premium-session-calendar.is-visible{opacity:1;transform:rotateY(0);pointer-events:auto}
+.native-android-app .premium-session-tap{width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}
+.native-android-app .premium-session-art b{font-size:26px;font-weight:850}
+.native-android-app .premium-session-art i{display:none}
+.native-android-app .premium-session-copy>span{text-transform:capitalize}
+.native-android-app .premium-session-counts{grid-template-columns:1fr 1fr}
+.native-android-app .premium-session-live-clock{font-size:23px!important;font-variant-numeric:tabular-nums;letter-spacing:.04em}
+.native-android-app .premium-session-calendar>header{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.native-android-app .premium-session-calendar>header b{flex:1;text-align:center;font-size:16px}
+.native-android-app .premium-session-calendar>header button{display:grid;place-items:center;width:32px;height:32px;border:1px solid rgba(255,255,255,.16);border-radius:9px;background:rgba(255,255,255,.06);color:#fff}
+.native-android-app .premium-session-calendar>header .calendar-close{margin-left:5px}
+.native-android-app .premium-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.native-android-app .premium-calendar-grid>span{padding:4px 0;text-align:center;color:#d6bdca;font-size:9px;font-weight:850}
+.native-android-app .premium-calendar-grid .calendar-day{min-width:0;aspect-ratio:1;border:1px solid rgba(255,255,255,.12);border-radius:8px;background:#d9a92f;color:#17120a;font-size:12px;font-weight:850}
+.native-android-app .premium-calendar-grid .calendar-day.weekend,.native-android-app .premium-calendar-grid .calendar-day.holiday{background:#a62c49;color:#fff;border-color:#d95a74}
+.native-android-app .premium-calendar-grid .calendar-day.today{outline:2px solid #fff;outline-offset:1px}
+.native-android-app .premium-calendar-calendar footer{display:flex;flex-wrap:wrap;gap:8px 13px;color:#e4cbd5;font-size:9px}
+.native-android-app .premium-session-calendar footer span{display:flex;align-items:center;gap:5px;color:#e4cbd5;font-size:9px}
+.native-android-app .premium-session-calendar footer i{width:7px;height:7px;border-radius:2px;background:#d9a92f}
+.native-android-app .premium-session-calendar footer .legend-weekend,.native-android-app .premium-session-calendar footer .legend-holiday{background:#a62c49}
+@media(max-width:420px){.native-android-app .premium-session-flip{min-height:170px}.native-android-app .premium-session-calendar footer{gap:6px 9px}}
