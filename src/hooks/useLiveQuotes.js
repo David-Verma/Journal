@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../services/api.js';
+import { isNseHoliday } from '../utils/nseMarketCalendar.js';
 
 // One shared quote poller for the whole RECORD workspace.
 // Route changes only change subscriptions; cached prices remain available.
@@ -21,7 +22,8 @@ let polling = false;
 let lastPollAt = 0;
 let visibilityHandlerAttached = false;
 let appFocused = typeof document === 'undefined' ? true : !document.hidden;
-const isNseMarketHours = () => { const now = new Date(); const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now); const values = Object.fromEntries(parts.map(part => [part.type, part.value])); const minutes = Number(values.hour) * 60 + Number(values.minute); return !['Sat', 'Sun'].includes(values.weekday) && minutes >= 555 && minutes < 930; };
+function publishPollStatus(state, message = '') { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('record:fyers-poll-status', { detail: { state, message, at: Date.now() } })); }
+const isNseMarketHours = () => { const now = new Date(); const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now); const values = Object.fromEntries(parts.map(part => [part.type, part.value])); const minutes = Number(values.hour) * 60 + Number(values.minute); const date = `${values.year}-${values.month}-${values.day}`; return !['Sat', 'Sun'].includes(values.weekday) && !isNseHoliday(date) && minutes >= 555 && minutes < 930; };
 
 const cacheKey = (instrument, symbol) => `${instrument}::${symbol}`;
 
@@ -53,22 +55,30 @@ async function refreshQuotes() {
   polling = true;
   try {
     const jobs = [];
+    const failures = [];
+    let successfulBatches = 0;
     for (const [instrument, symbolSet] of groups) {
       const symbols = [...symbolSet];
       for (let index = 0; index < symbols.length; index += 50) {
         const batch = symbols.slice(index, index + 50);
         jobs.push(api(`/fyers/quotes?symbols=${encodeURIComponent(batch.join(','))}&instrument=${encodeURIComponent(instrument)}`)
           .then(result => {
-            for (const [symbol, quote] of Object.entries(result.quotes || {})) {
-              quoteCache.set(cacheKey(instrument, symbol), { ...quote, receivedAt: Date.now() });
-            }
-          }).catch(() => {}));
+            const entries = Object.entries(result.quotes || {});
+            if (!entries.length) { failures.push('FYERS returned no quote data.'); return; }
+            for (const [symbol, quote] of entries) quoteCache.set(cacheKey(instrument, symbol), { ...quote, receivedAt: Date.now() });
+            successfulBatches += 1;
+          }).catch(error => { failures.push(error?.message || 'FYERS quote request failed.'); }));
       }
     }
     await Promise.all(jobs);
-    persistQuoteCache();
-    lastPollAt = Date.now();
-    notifySubscribers();
+    if (successfulBatches) {
+      persistQuoteCache();
+      lastPollAt = Date.now();
+      notifySubscribers();
+      publishPollStatus(failures.length ? 'partial' : 'ok', failures[0] || '');
+    } else {
+      publishPollStatus('error', failures[0] || 'FYERS did not return quote data.');
+    }
   } catch {
     // Keep the last successful quote snapshot visible during brief API/network outages.
   } finally {
@@ -80,8 +90,7 @@ function startSharedPoller() {
   if (!pollTimer) pollTimer = window.setInterval(refreshQuotes, 10000);
   if (!visibilityHandlerAttached) {
     document.addEventListener('visibilitychange', () => { appFocused = !document.hidden; if (appFocused && Date.now() - lastPollAt > 9500) refreshQuotes(); });
-    window.addEventListener('focus', () => { appFocused = true; if (Date.now() - lastPollAt > 9500) refreshQuotes(); });
-    window.addEventListener('blur', () => { appFocused = false; });
+    window.addEventListener('focus', () => { if (!document.hidden) { appFocused = true; if (Date.now() - lastPollAt > 9500) refreshQuotes(); } });
     window.addEventListener('pagehide', () => { appFocused = false; });
     window.addEventListener('pageshow', () => { appFocused = !document.hidden; if (appFocused) refreshQuotes(); });
     visibilityHandlerAttached = true;

@@ -3,9 +3,9 @@ export const NSE_2026_HOLIDAYS = new Set(['2026-01-15','2026-01-26','2026-03-03'
 export function isNseHoliday(date, entries = []) {
   const manual = Array.isArray(entries)
     ? entries.find(item => item?.date === date && item?.isHoliday)
-    : entries instanceof Set && entries.has(date) ? { note: 'Manually marked holiday' } : null;
+    : entries instanceof Set && entries.has(date) ? { note: 'Special trading holiday' } : null;
   if (String(date).startsWith('2026-')) {
-    return NSE_2026_HOLIDAYS.has(date) || Boolean(manual && /manual|special/i.test(String(manual.note || '')));
+    return NSE_2026_HOLIDAYS.has(date) || Boolean(manual && /special|emergency|unscheduled|exchange notice/i.test(String(manual.note || '')));
   }
   return Boolean(manual);
 }

@@ -13,7 +13,7 @@ const money = value => `₹${number(value)}`;
 const signed = value => `${Number(value) > 0 ? '+' : Number(value) < 0 ? '−' : ''}${number(Math.abs(Number(value) || 0))}`;
 const time = value => value ? new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date(Number(value))) : '';
 const isFresh = quote => Number(quote?.receivedAt) > 0 && Date.now() - Number(quote.receivedAt) < 25000;
-const quoteTimeLabel = quote => { if (!quote?.receivedAt) return 'Waiting for FYERS'; const age = Math.max(0, Math.floor((Date.now() - Number(quote.receivedAt)) / 1000)); const freshness = age < 25 ? 'Updated' : 'Last quote'; const clock = time(quote.receivedAt); const ageText = age < 60 ? `${age}s ago` : `${Math.floor(age / 60)}m ago`; return `${freshness} · ${clock} IST · ${ageText}`; };
+const quoteTimeLabel = quote => { const stamp = Number(quote?.timestamp) > 0 ? (Number(quote.timestamp) < 1e12 ? Number(quote.timestamp) * 1000 : Number(quote.timestamp)) : Number(quote?.receivedAt); if (!stamp) return 'Waiting for FYERS'; const age = Math.max(0, Math.floor((Date.now() - stamp) / 1000)); const freshness = age < 25 ? 'Updated' : 'Last quote'; const clock = time(stamp); const ageText = age < 60 ? `${age}s ago` : age < 3600 ? `${Math.floor(age / 60)}m ago` : `${Math.floor(age / 3600)}h ${Math.floor(age % 3600 / 60)}m ago`; return `${freshness} · ${clock} IST · ${ageText}`; };
 
 function makeLine(quote, candles, width, height) {
   const values = (candles || []).slice(-80).map(candle => Number(candle?.[4])).filter(Number.isFinite);
@@ -42,6 +42,8 @@ export default function DashboardMarketData({ onOpenSettings, onOpenChart, nativ
   const [, setQuoteClock] = useState(0);
   useEffect(() => { const timer = window.setInterval(() => setQuoteClock(Date.now()), 1000); return () => window.clearInterval(timer); }, []);
   const [connection, setConnection] = useState({state:'checking'});
+  const [quotePollStatus, setQuotePollStatus] = useState({state:'waiting',message:''});
+  useEffect(() => { const onStatus = event => setQuotePollStatus(event.detail || {state:'waiting',message:''}); window.addEventListener('record:fyers-poll-status', onStatus); return () => window.removeEventListener('record:fyers-poll-status', onStatus); }, []);
   const feedConnected = Boolean(quotes.NIFTY50 || quotes.BANKNIFTY);
   useEffect(() => {
     let active=true, checking=false;
@@ -72,7 +74,7 @@ export default function DashboardMarketData({ onOpenSettings, onOpenChart, nativ
       <div className="premium-market-stat stat-win"><Trophy size={22}/><b>{Number(winRate).toFixed(0)}%</b><span>Win Rate</span></div>
     </div>}
     {nativePremium&&children}
-    <div className="dashboard-market-heading"><div><span className="eyebrow">LIVE MARKET</span><h2>Market overview</h2><p>NIFTY 50 and Bank NIFTY, refreshed while this page is open.</p></div><button type="button" className={`market-feed-status connection-${connection.state}`} onClick={onOpenSettings} aria-label="Open FYERS connection settings"><i/>{connection.state==='checking'?<><RefreshCw size={13}/> Connecting</>:connection.state==='connected'?<><CheckCircle2 size={14}/> Connected</>:<><AlertCircle size={14}/> Connection error</>}</button></div>
+    <div className="dashboard-market-heading"><div><span className="eyebrow">LIVE MARKET</span><h2>Market overview</h2><p>NIFTY 50 and Bank NIFTY, refreshed while this page is open.</p></div><button type="button" className={`market-feed-status connection-${quotePollStatus.state==='error'?'error':connection.state}`} onClick={onOpenSettings} aria-label="Open FYERS connection settings"><i/>{quotePollStatus.state==='error'?<><AlertCircle size={14}/> Data feed error</>:connection.state==='checking'?<><RefreshCw size={13}/> Connecting</>:connection.state==='connected'?<><CheckCircle2 size={14}/> Connected</>:<><AlertCircle size={14}/> Connection error</>}</button></div>
     <div className="dashboard-index-grid">{indexCards.map(item => {
       const quote = quotes[item.symbol];
       const positive = Number(quote?.change || 0) >= 0;
@@ -84,6 +86,8 @@ export default function DashboardMarketData({ onOpenSettings, onOpenChart, nativ
       </button>;
     })}</div>
 
+    {quotePollStatus.state==='error' && <p className="dashboard-feed-help" role="status">FYERS quote refresh failed: {quotePollStatus.message || 'No fresh quote received.'} Cached prices are shown until the next successful update.</p>}
+    {quotePollStatus.state==='partial' && <p className="dashboard-feed-help" role="status">Some FYERS quotes could not refresh: {quotePollStatus.message}</p>}
     {!quotes.NIFTY50 && !quotes.BANKNIFTY && <p className="dashboard-feed-help">FYERS connection: {connection.state==='checking'?'checking…':connection.state==='connected'?'connected':'not connected'}. <button type="button" onClick={onOpenSettings}>Open connection settings</button>.</p>}
   </section>;
 }

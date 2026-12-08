@@ -1,6 +1,6 @@
 {
-  "versionCode": 35,
-  "versionName": "1.34",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.34/app-release.apk",
-  "changelog": "Fix dashboard NSE calendar layout across desktop and Android; poll FYERS quotes every 10 seconds; show the real quote receipt time and elapsed age so stale prices are obvious; improve timestamp readability on mobile."
+  "versionCode": 36,
+  "versionName": "1.35",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.35/app-release.apk",
+  "changelog": "Correct false 2026 NSE holiday marks; keep FYERS quotes refreshing while the app is visible and report feed errors; show the actual quote timestamp; preserve sign-in during temporary server outages."
 }
