@@ -65,15 +65,14 @@ jobs:
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.31
-          name: RECORD Android v1.31
+          tag_name: android-v1.32
+          name: RECORD Android v1.32
           body: |
-            RECORD Android v1.31
-            - Interactive NSE market calendar with manual holiday marking.
-            - Live IST clock and explicit FYERS connection status.
-            - Restore last successful market quotes after app relaunch.
-            - FYERS API rate-limit reference in Settings.
-            - Stable four-card Weekly Trade details with TP/SL flip.
+            RECORD Android v1.32
+            - Fix Weekly Trade blank screen.
+            - Restore refined native RECORD login and signup design.
+            - Reliable same-card NSE calendar flip and holiday marking.
+            - Live IST clock, market countdown and four-card Weekly details.
           files: android/app/build/outputs/apk/release/app-release.apk
           make_latest: true
 

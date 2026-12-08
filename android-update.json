@@ -1,6 +1,6 @@
 {
-  "versionCode": 32,
-  "versionName": "1.31",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.31/app-release.apk",
-  "changelog": "Interactive NSE calendar and holiday marking, live IST clock, persistent last market quotes, explicit FYERS connection state, API rate-limit reference, and stable four-card Weekly Trade details."
+  "versionCode": 33,
+  "versionName": "1.32",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.32/app-release.apk",
+  "changelog": "Fix Weekly Trade blank screen, restore native RECORD login design, working flip calendar with holiday marking, live IST clock and clean four-card Weekly details."
 }
