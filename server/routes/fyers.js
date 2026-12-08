@@ -216,7 +216,9 @@ router.post('/options-eod-marks', async (req, res, next) => {
     const nowTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
     const credentials = await sessionFor(userId);
     if (!credentials) return res.status(401).json({ error: 'Connect FYERS to capture option closing marks.' });
-    const holidays = new Set((await MarketDay.find({ userId, isHoliday: true }).select('date').lean()).map(day => day.date));
+    const NSE_2026_HOLIDAYS = new Set(['2026-01-15','2026-01-26','2026-03-03','2026-03-26','2026-03-31','2026-04-03','2026-04-14','2026-05-01','2026-05-28','2026-06-26','2026-09-14','2026-10-02','2026-10-20','2026-11-10','2026-11-24','2026-12-25']);
+    const holidayRows = await MarketDay.find({ userId, isHoliday: true }).select('date note').lean();
+    const holidays = new Set(holidayRows.filter(day => !String(day.date).startsWith('2026-') || NSE_2026_HOLIDAYS.has(day.date) || /special|emergency|unscheduled|exchange notice/i.test(String(day.note || ''))).map(day => day.date));
     // Include expired contracts too: their final available session is the expiry
     // session (or the prior exchange session when expiry falls on a holiday).
     const entries = await OptionEntry.find({ userId, result: 'Pending', contractSymbol: { $ne: '' } }).sort({ date: 1 }).limit(100);
