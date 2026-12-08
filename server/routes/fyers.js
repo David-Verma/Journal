@@ -383,8 +383,32 @@ router.get('/daily-candle', async (req, res, next) => {
     if (!candle) return res.status(404).json({ error: `FYERS has no ${instrumentType.toLowerCase()} daily candle for ${underlying} on ${date}. The date may be a market holiday or unavailable in your FYERS history.` });
     const high = Number(candle[2]), low = Number(candle[3]), close = Number(candle[4]);
     if (high < low || close <= 0) return res.status(502).json({ error: 'FYERS returned invalid daily OHLC values. No prices were filled.' });
+    let firstHit = null, firstHitTimestamp = null;
+    const stop = Number(req.query.stop), target = Number(req.query.target);
+    if (stop > 0 && target > 0 && low <= stop && high >= target) {
+      const minuteUrl = new URL(`${fyersApiBase}/data/history`);
+      minuteUrl.searchParams.set('symbol', instrumentSymbol);
+      minuteUrl.searchParams.set('resolution', '1');
+      minuteUrl.searchParams.set('date_format', '1');
+      minuteUrl.searchParams.set('range_from', date);
+      minuteUrl.searchParams.set('range_to', date);
+      minuteUrl.searchParams.set('cont_flag', '1');
+      const minuteResponse = await fetch(minuteUrl, { headers: { Authorization: `${process.env.FYERS_APP_ID}:${credentials.accessToken}` }, signal: AbortSignal.timeout(12000) });
+      const minuteBody = await minuteResponse.json().catch(() => ({}));
+      if (minuteResponse.ok && minuteBody.s !== 'error' && Array.isArray(minuteBody.candles)) {
+        for (const row of minuteBody.candles.slice().sort((x, y) => Number(x[0]) - Number(y[0]))) {
+          const hitStop = Number(row[3]) <= stop, hitTarget = Number(row[2]) >= target;
+          if (!hitStop && !hitTarget) continue;
+          // If both levels occur inside the same one-minute bar, their order is unknowable.
+          if (hitStop && hitTarget) break;
+          firstHit = hitStop ? 'SL Hit' : 'TP Hit';
+          firstHitTimestamp = Number(row[0]);
+          break;
+        }
+      }
+    }
     res.set('Cache-Control', 'private, max-age=60');
-    res.json({ symbol: underlying, date, open: Number(candle[1]), high, low, close, volume: Number(candle[5]) || 0, source: 'FYERS daily candle', instrumentType, contractSymbol: selectedFuture.symbol, expiry: selectedFuture.expiry, lotSize: selectedFuture.lotSize, asOf: new Date().toISOString() });
+    res.json({ symbol: underlying, date, open: Number(candle[1]), high, low, close, volume: Number(candle[5]) || 0, source: 'FYERS daily candle', instrumentType, contractSymbol: selectedFuture.symbol, expiry: selectedFuture.expiry, lotSize: selectedFuture.lotSize, firstHit, firstHitTimestamp, asOf: new Date().toISOString() });
   } catch (error) { next(error); }
 });
 

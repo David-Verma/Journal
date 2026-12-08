@@ -63,7 +63,7 @@ async function refreshQuotes() {
 }
 
 function startSharedPoller() {
-  if (!pollTimer) pollTimer = window.setInterval(refreshQuotes, 10000);
+  if (!pollTimer) pollTimer = window.setInterval(refreshQuotes, 5000);
   if (!visibilityHandlerAttached) {
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && Date.now() - lastPollAt > 1500) refreshQuotes();
