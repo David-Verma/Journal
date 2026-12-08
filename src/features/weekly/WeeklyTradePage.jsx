@@ -56,8 +56,8 @@ export default function WeeklyTradePage({ entries = [], onEntriesChange }) {
   const [historyFrom, setHistoryFrom] = useState('');
   const [historyTo, setHistoryTo] = useState('');
   const [sortMode, setSortMode] = useState('newest');
-  const [investmentFlip, setInvestmentFlip] = useState(false);
-  useEffect(() => { const timer = window.setInterval(() => setInvestmentFlip(value => !value), 2000); return () => window.clearInterval(timer); }, []);
+  const [levelsFlip, setLevelsFlip] = useState(false);
+  useEffect(() => { const timer = window.setInterval(() => setLevelsFlip(value => !value), 3000); return () => window.clearInterval(timer); }, []);
   const [marketHolidays, setMarketHolidays] = useState(() => new Set());
   const [marketClock, setMarketClock] = useState(() => new Date());
   const entriesRef = useRef(entries);
