@@ -9,6 +9,8 @@ let pollTimer = null;
 let polling = false;
 let lastPollAt = 0;
 let visibilityHandlerAttached = false;
+let appFocused = typeof document === 'undefined' ? true : !document.hidden;
+const isNseMarketHours = () => { const now = new Date(); const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now); const values = Object.fromEntries(parts.map(part => [part.type, part.value])); const minutes = Number(values.hour) * 60 + Number(values.minute); return !['Sat', 'Sun'].includes(values.weekday) && minutes >= 555 && minutes < 930; };
 
 const cacheKey = (instrument, symbol) => `${instrument}::${symbol}`;
 
@@ -28,7 +30,7 @@ function notifySubscribers() {
 }
 
 async function refreshQuotes() {
-  if (polling || (typeof document !== 'undefined' && document.hidden)) return;
+  if (polling || !appFocused || (typeof document !== 'undefined' && document.hidden) || !isNseMarketHours()) return;
   const groups = new Map();
   for (const subscriber of subscribers) {
     if (!subscriber.enabled) continue;
@@ -63,11 +65,13 @@ async function refreshQuotes() {
 }
 
 function startSharedPoller() {
-  if (!pollTimer) pollTimer = window.setInterval(refreshQuotes, 5000);
+  if (!pollTimer) pollTimer = window.setInterval(refreshQuotes, 3000);
   if (!visibilityHandlerAttached) {
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && Date.now() - lastPollAt > 1500) refreshQuotes();
-    });
+    document.addEventListener('visibilitychange', () => { appFocused = !document.hidden; if (appFocused && Date.now() - lastPollAt > 2500) refreshQuotes(); });
+    window.addEventListener('focus', () => { appFocused = true; if (Date.now() - lastPollAt > 2500) refreshQuotes(); });
+    window.addEventListener('blur', () => { appFocused = false; });
+    window.addEventListener('pagehide', () => { appFocused = false; });
+    window.addEventListener('pageshow', () => { appFocused = !document.hidden; if (appFocused) refreshQuotes(); });
     visibilityHandlerAttached = true;
   }
 }
