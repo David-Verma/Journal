@@ -1,6 +1,6 @@
 {
-  "versionCode": 27,
-  "versionName": "1.26",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.26/app-release.apk",
-  "changelog": "Faster shared live quote refresh; Dashboard data cache on Android; Today P&L includes realized Weekly Trade results only; weekly trades detect first TP or SL hit using intraday candles."
+  "versionCode": 28,
+  "versionName": "1.27",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.27/app-release.apk",
+  "changelog": "Weekly Trade date-wise cards; rotating stock investment, return and ROI breakdown; plus previous Dashboard and TP/SL improvements."
 }
