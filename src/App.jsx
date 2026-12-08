@@ -638,7 +638,7 @@ function Dashboard({trades,weeklyTrades=[],nativeApp=false,date,onWatchlistActio
  </div>;
  return <div className="record-dashboard dashboard-home">
   <Header eyebrow="YOUR TRADING WORKSPACE" title="Dashboard" sub="A clear view of your performance, trades and plans for the trading day." action={<><DashboardHeroCandles/><MarketWallClock/></>}/>
-  <DashboardMarketSession date={date}/>
+  <DashboardMarketSession date={date} classic/>
   <DashboardMarketData onOpenSettings={onOpenSettings} onOpenChart={onOpenChart}/>
   <div className="stat-grid dashboard-stats"><Stat label="All-time net realized P&L" value={money(lifetime.net)} sub={historyError|| (historyLoading?'Loading complete account history…':`${lifetime.wins} wins · ${lifetime.losses} losses · trades, watchlists, Sheets & Options`)} icon={Wallet} tone={lifetime.net>=0?'green':'red'} onClick={()=>setShowPnlBreakdown(true)}/><Stat label="All-time win rate" value={lifetime.winRate.toFixed(1)+'%'} sub={historyError||`${lifetime.wins} wins · ${lifetime.losses} losses`} icon={Target} tone="blue"/><Stat label="Today realized P&L" value={money(todayPerformance.net)} sub={historyError|| (historyLoading?'Loading today’s results…':`${todayPerformance.totalTrades} completed · ${todayPerformance.noTrades} no trade`)} icon={CalendarDays} tone={todayPerformance.net>=0?'green':'red'} onClick={()=>setShowTodayPnl(true)}/></div>
   <DashboardOverview rows={pnlRows} date={date} holidays={marketHolidays} onOpenCalendar={onOpenCalendar}/>
