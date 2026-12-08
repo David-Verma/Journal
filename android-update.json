@@ -1,6 +1,6 @@
 {
-  "versionCode": 33,
-  "versionName": "1.32",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.32/app-release.apk",
-  "changelog": "Fix Weekly Trade blank screen, restore native RECORD login design, working flip calendar with holiday marking, live IST clock and clean four-card Weekly details."
+  "versionCode": 34,
+  "versionName": "1.33",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.33/app-release.apk",
+  "changelog": "Correct NSE 2026 holiday calendar and next-session countdown; live FYERS connection status with green/yellow/red states; accurate local quote refresh timestamps; dashboard Connection shortcut."
 }
