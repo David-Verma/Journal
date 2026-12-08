@@ -23,7 +23,7 @@ let lastPollAt = 0;
 let visibilityHandlerAttached = false;
 let appFocused = typeof document === 'undefined' ? true : !document.hidden;
 function publishPollStatus(state, message = '') { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('record:fyers-poll-status', { detail: { state, message, at: Date.now() } })); }
-const isNseMarketHours = () => { const now = new Date(); const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now); const values = Object.fromEntries(parts.map(part => [part.type, part.value])); const minutes = Number(values.hour) * 60 + Number(values.minute); const date = `${values.year}-${values.month}-${values.day}`; return !['Sat', 'Sun'].includes(values.weekday) && !isNseHoliday(date) && minutes >= 555 && minutes < 930; };
+const isNseMarketHours = () => { const now = new Date(); const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now); const values = Object.fromEntries(parts.map(part => [part.type, part.value])); const minutes = Number(values.hour) * 60 + Number(values.minute); const date = `${values.year}-${values.month}-${values.day}`; return !['Sat', 'Sun'].includes(values.weekday) && !isNseHoliday(date) && minutes >= 555 && minutes < 930; };
 
 const cacheKey = (instrument, symbol) => `${instrument}::${symbol}`;
 
