@@ -263,12 +263,18 @@ router.post('/options-eod-marks', async (req, res, next) => {
 
 router.get('/status', async (req, res, next) => {
   try {
-    const session = await FyersSession.findOne({ userId: req.user._id }).select('expiresAt');
-    res.json({
-      configured: configured(),
-      connected: Boolean(session && session.expiresAt > new Date()),
-      expiresAt: session?.expiresAt || null
-    });
+    const session = await FyersSession.findOne({ userId: req.user._id }).select('expiresAt encryptedAccessToken iv authTag');
+    const validSession = Boolean(session && session.expiresAt > new Date());
+    if (!configured() || !validSession) return res.json({ configured: configured(), connected: false, reachable: false, expiresAt: session?.expiresAt || null, checkedAt: new Date().toISOString() });
+    let reachable = false, message = '';
+    try {
+      const accessToken = openToken(session);
+      const response = await fetch(fyersApiBase + '/api/v3/profile', { headers: { Authorization: process.env.FYERS_APP_ID + ':' + accessToken }, signal: AbortSignal.timeout(4500) });
+      const body = await response.json().catch(() => ({}));
+      reachable = response.ok && body.s === 'ok';
+      if (!reachable) message = body.message || 'FYERS rejected the active session.';
+    } catch (error) { message = error.name === 'TimeoutError' ? 'FYERS connection timed out.' : 'Could not reach FYERS right now.'; }
+    res.json({ configured: true, connected: validSession && reachable, reachable, expiresAt: session.expiresAt, checkedAt: new Date().toISOString(), message });
   } catch (error) { next(error); }
 });
 
