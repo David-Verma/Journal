@@ -23,7 +23,7 @@ export default function DashboardMarketSession({classic=false}){
  const left=marketOpen?countdown(indiaStamp(today,CLOSE)-now.getTime()):seconds<OPEN&&!weekend&&!holiday?countdown(indiaStamp(today,OPEN)-now.getTime()):countdown(indiaStamp(nextTrading,OPEN)-now.getTime());
  const first=Date.UTC(month.getUTCFullYear(),month.getUTCMonth(),1),offset=(new Date(first).getUTCDay()+6)%7,total=new Date(Date.UTC(month.getUTCFullYear(),month.getUTCMonth()+1,0)).getUTCDate();
  const days=Array.from({length:Math.ceil((offset+total)/7)*7},(_,i)=>{const n=i-offset+1;return n>0&&n<=total?dateKey(month.getUTCFullYear(),month.getUTCMonth(),n):null;});
- async function toggleHoliday(key){if(!key||[0,6].includes(weekday(key)))return;const was=holidays.has(key);setSaving(key);try{await api('/market-days/'+key,{method:'PUT',body:JSON.stringify({isHoliday:!was,note:!was?'Manually marked holiday':''})});setHolidays(old=>{const next=new Set(old);was?next.delete(key):next.add(key);return next;});window.dispatchEvent(new Event('record:market-days-refresh'));}catch{}finally{setSaving('');}}
+ async function toggleHoliday(key){if(!key||[0,6].includes(weekday(key)))return;const was=holidays.has(key);setSaving(key);try{await api('/market-days/'+key,{method:'PUT',body:JSON.stringify({isHoliday:!was,note:!was?'Special trading holiday':''})});setHolidays(old=>{const next=new Set(old);was?next.delete(key):next.add(key);return next;});window.dispatchEvent(new Event('record:market-days-refresh'));}catch{}finally{setSaving('');}}
  const monthTitle=new Intl.DateTimeFormat('en-IN',{month:'long',year:'numeric',timeZone:'UTC'}).format(month);
  if(classic){
   const sessionKind=marketOpen?'open':holiday?'holiday':weekend?'weekend':'closed';
