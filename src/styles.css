@@ -2322,3 +2322,11 @@ body:has(.native-android-app),
 }
 
 @media(max-width:700px){.open-trades-stock-details{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}.open-trades-stock-details>div{min-width:0}.open-trades-stock-details b{font-size:11px;overflow-wrap:anywhere}.open-stock-row{grid-template-columns:minmax(0,1fr);}.open-stock-symbol,.open-trades-stock-details,.open-stock-result-actions{min-width:0;width:100%;}}
+
+/* Open Trades cards: prevent the count from escaping narrow tiles. */
+.open-trades-types{grid-template-columns:repeat(4,minmax(0,1fr));min-width:0}
+.open-trades-type-card{grid-template-columns:minmax(0,1fr) auto;min-width:0;overflow:hidden;gap:6px 8px}
+.open-trades-type-card>span,.open-trades-type-card>small{grid-column:1;min-width:0;overflow-wrap:anywhere;white-space:normal}
+.open-trades-type-card>b{grid-column:2;grid-row:1/3;justify-self:end;align-self:center;min-width:0;font-size:clamp(18px,2.5vw,25px);line-height:1;overflow-wrap:anywhere}
+@media(max-width:900px){.open-trades-types{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.open-trades-type-card{min-height:88px;padding:13px}}
+@media(max-width:380px){.open-trades-types{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.open-trades-type-card{padding:10px}.open-trades-type-card>b{font-size:19px}}
