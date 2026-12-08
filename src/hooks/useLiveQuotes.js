@@ -4,6 +4,17 @@ import { api } from '../services/api.js';
 // One shared quote poller for the whole RECORD workspace.
 // Route changes only change subscriptions; cached prices remain available.
 const quoteCache = new Map();
+const PERSIST_KEY = 'record-live-quote-cache-v1';
+try {
+  const saved = JSON.parse(localStorage.getItem(PERSIST_KEY) || '{}');
+  for (const [key, quote] of Object.entries(saved)) {
+    const stamp = Number(quote?.timestamp || 0);
+    if (quote && Number(quote.price) > 0 && stamp > 0 && Date.now() - stamp * 1000 < 24 * 60 * 60 * 1000) quoteCache.set(key, quote);
+  }
+} catch { /* Ignore unavailable or invalid local quote cache. */ }
+function persistQuoteCache() {
+  try { localStorage.setItem(PERSIST_KEY, JSON.stringify(Object.fromEntries(quoteCache))); } catch { /* Storage may be full or disabled. */ }
+}
 const subscribers = new Set();
 let pollTimer = null;
 let polling = false;
@@ -55,6 +66,7 @@ async function refreshQuotes() {
       }
     }
     await Promise.all(jobs);
+    persistQuoteCache();
     lastPollAt = Date.now();
     notifySubscribers();
   } catch {
