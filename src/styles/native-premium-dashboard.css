@@ -315,3 +315,6 @@
 .native-android-app .market-feed-status.connection-error{color:#ff687d;border-color:rgba(255,104,125,.35);background:rgba(180,35,60,.1)}
 .native-android-app .market-feed-status.connection-error i{background:#ff687d;box-shadow:0 0 0 4px rgba(255,104,125,.13)}
 .native-android-app .market-feed-status svg{width:13px;height:13px}
+
+.native-android-app .record-premium-dashboard .dashboard-index-bottom small{font-size:10px!important;gap:5px!important;white-space:nowrap!important;font-variant-numeric:tabular-nums}
+@media(max-width:430px){.native-android-app .record-premium-dashboard .dashboard-index-bottom{flex-wrap:wrap!important}.native-android-app .record-premium-dashboard .dashboard-index-bottom small{width:100%;margin-left:0!important;justify-content:flex-start;font-size:10px!important}}

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LayoutDashboard, ListPlus, CandlestickChart, History, CalendarDays, CalendarOff, ChartNoAxesCombined, BookOpen, Settings, Search, Plus, Download, Upload, Moon, Sun, Menu, X, ChevronDown, ChevronLeft, ChevronRight, Trash2, Pencil, Eye, TrendingUp, TrendingDown, Wallet, Target, ShieldCheck, CircleHelp, LogOut, FileSpreadsheet, Filter, Check, AlertTriangle, Bot, Send, LockKeyhole, ArrowUpRight, Clock3, Activity, Camera, KeyRound, Save, RefreshCw, Bookmark, Briefcase, Gavel, Bell, MoreHorizontal, Crown, Home, ArrowLeftRight } from 'lucide-react';
 import { api } from './services/api.js';
+import { validNseHolidayEntries } from './utils/nseMarketCalendar.js';
 import { hideNativeSplash, isNativeAndroidApp, syncNativeStatusBar, RecordAppUpdater } from './native/androidShell.js';
 import Modal from './components/Modal.jsx';
 const StockAutocomplete = React.lazy(() => import('./components/StockAutocomplete.jsx'));
@@ -600,7 +601,7 @@ function Dashboard({trades,weeklyTrades=[],nativeApp=false,date,onWatchlistActio
   let active=true;
   const loadNextSession=async()=>{
    let holidays=[];
-   try{const result=await api('/market-days');holidays=(result.days||[]).filter(day=>day.isHoliday);setMarketHolidays(holidays); }catch{setMarketHolidays([]);}
+   try{const result=await api('/market-days');holidays=validNseHolidayEntries(result.days||[]);setMarketHolidays(holidays); }catch{setMarketHolidays([]);}
    const next=nextMarketDate(date,holidays.map(day=>day.date));
    if(active)setNextSession(displayIndiaDate(next));
   };
