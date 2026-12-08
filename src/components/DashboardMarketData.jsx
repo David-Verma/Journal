@@ -74,7 +74,7 @@ export default function DashboardMarketData({ onOpenSettings, onOpenChart, nativ
       <div className="premium-market-stat stat-win"><Trophy size={22}/><b>{Number(winRate).toFixed(0)}%</b><span>Win Rate</span></div>
     </div>}
     {nativePremium&&children}
-    <div className="dashboard-market-heading"><div><span className="eyebrow">LIVE MARKET</span><h2>Market overview</h2><p>NIFTY 50 and Bank NIFTY, refreshed while this page is open.</p></div><button type="button" className={`market-feed-status connection-${connection.state}`} onClick={onOpenSettings} aria-label="Open FYERS connection settings"><i/>{connection.state==='checking'?<><RefreshCw size={13}/> Connecting</>:connection.state==='connected'?<><CheckCircle2 size={14}/> Connected</>:<><AlertCircle size={14}/> Connection error</>}</button></div>
+    <div className="dashboard-market-heading"><div><span className="eyebrow">LIVE MARKET</span><h2>Market overview</h2><p>NIFTY 50 and Bank NIFTY, refreshed while this page is open.</p></div><button type="button" className={`market-feed-status connection-${quotePollStatus.state==='error'?'error':connection.state}`} onClick={onOpenSettings} aria-label="Open FYERS connection settings"><i/>{quotePollStatus.state==='error'?<><AlertCircle size={14}/> Data feed error</>:connection.state==='checking'?<><RefreshCw size={13}/> Connecting</>:connection.state==='connected'?<><CheckCircle2 size={14}/> Connected</>:<><AlertCircle size={14}/> Connection error</>}</button></div>
     <div className="dashboard-index-grid">{indexCards.map(item => {
       const quote = quotes[item.symbol];
       const positive = Number(quote?.change || 0) >= 0;
