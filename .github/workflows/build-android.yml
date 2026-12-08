@@ -65,14 +65,14 @@ jobs:
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.33
-          name: RECORD Android v1.33
+          tag_name: android-v1.34
+          name: RECORD Android v1.34
           body: |
-            RECORD Android v1.33
-            - Use the official NSE 2026 equity/F&O holiday calendar for accurate session status and countdown.
-            - Add live FYERS API reachability with green Connected, yellow Connecting and red Connection error states.
-            - Replace Add Trade with a clickable Connection shortcut on the dashboard.
-            - Show the local quote refresh time instead of midnight candle timestamps.
+            RECORD Android v1.34
+            - Fix the dashboard session calendar layout on desktop, Android and mobile.
+            - Refresh FYERS quote data every 10 seconds instead of every 3 seconds.
+            - Show the actual last successful quote receipt time and elapsed age so stale quotes are clear.
+            - Use the official NSE 2026 holiday calendar and ignore invalid saved holiday entries.
           files: android/app/build/outputs/apk/release/app-release.apk
           make_latest: true
 
