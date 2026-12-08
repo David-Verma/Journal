@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../services/api.js';
 import './market-wall-clock.css';
+import { isNseHoliday } from '../utils/nseMarketCalendar.js';
 
 function indiaClockParts(date) {
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -37,7 +38,7 @@ function marketStatus(now, holidays) {
   const secondsToday = hour * 3600 + minute * 60 + second;
   const openAt = 9 * 3600 + 15 * 60;
   const closeAt = 15 * 3600 + 30 * 60;
-  if (holidays.has(date)) return 'Today is a market holiday';
+  if (isNseHoliday(date, holidays)) return 'Today is a market holiday';
   if (isTradingWeekday(date) && secondsToday >= openAt && secondsToday < closeAt) {
     return `Market closes in ${countdownLabel(closeAt - secondsToday)}`;
   }
@@ -47,7 +48,7 @@ function marketStatus(now, holidays) {
   let nextOpen = null;
   for (let offset = 0; offset < 370; offset += 1) {
     const candidate = new Date(todayUtc + offset * 86400000).toISOString().slice(0, 10);
-    if (!isTradingWeekday(candidate) || holidays.has(candidate)) continue;
+    if (!isTradingWeekday(candidate) || isNseHoliday(candidate, holidays)) continue;
     if (offset === 0 && secondsToday >= openAt) continue;
     const [candidateYear, candidateMonth, candidateDay] = candidate.split('-').map(Number);
     nextOpen = Date.UTC(candidateYear, candidateMonth - 1, candidateDay, 3, 45, 0);
@@ -58,7 +59,7 @@ function marketStatus(now, holidays) {
 
 export default function MarketWallClock() {
   const [now, setNow] = useState(() => new Date());
-  const [holidays, setHolidays] = useState(() => new Set());
+  const [holidays, setHolidays] = useState(() => []);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 100);
     return () => window.clearInterval(timer);
@@ -68,7 +69,7 @@ export default function MarketWallClock() {
     const loadHolidays = async () => {
       try {
         const result = await api('/market-days');
-        if (active) setHolidays(new Set((result.days || []).filter(day => day.isHoliday).map(day => day.date)));
+        if (active) setHolidays((result.days || []).filter(day => day.isHoliday));
       } catch { /* Weekend and session countdowns still work without holiday data. */ }
     };
     loadHolidays();
