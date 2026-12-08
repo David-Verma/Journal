@@ -14,7 +14,7 @@ export async function api(path, options = {}) {
     }
   });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || `Request failed (${response.status})`);
+  if (!response.ok) { const error = new Error(body.error || `Request failed (${response.status})`); error.status = response.status; throw error; }
   const method = String(options.method || 'GET').toUpperCase();
   const cleanPath = String(path).split('?')[0];
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)
