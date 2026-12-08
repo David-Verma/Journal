@@ -77,10 +77,10 @@ async function refreshQuotes() {
 }
 
 function startSharedPoller() {
-  if (!pollTimer) pollTimer = window.setInterval(refreshQuotes, 3000);
+  if (!pollTimer) pollTimer = window.setInterval(refreshQuotes, 10000);
   if (!visibilityHandlerAttached) {
-    document.addEventListener('visibilitychange', () => { appFocused = !document.hidden; if (appFocused && Date.now() - lastPollAt > 2500) refreshQuotes(); });
-    window.addEventListener('focus', () => { appFocused = true; if (Date.now() - lastPollAt > 2500) refreshQuotes(); });
+    document.addEventListener('visibilitychange', () => { appFocused = !document.hidden; if (appFocused && Date.now() - lastPollAt > 9500) refreshQuotes(); });
+    window.addEventListener('focus', () => { appFocused = true; if (Date.now() - lastPollAt > 9500) refreshQuotes(); });
     window.addEventListener('blur', () => { appFocused = false; });
     window.addEventListener('pagehide', () => { appFocused = false; });
     window.addEventListener('pageshow', () => { appFocused = !document.hidden; if (appFocused) refreshQuotes(); });
@@ -102,7 +102,7 @@ export default function useLiveQuotes(symbols, enabled = true, instrument = 'aut
     subscribers.add(subscriber);
     setQuotes(snapshotFor(normalizedSymbols, instrument));
     startSharedPoller();
-    if (Date.now() - lastPollAt > 1500) refreshQuotes();
+    if (Date.now() - lastPollAt > 9500) refreshQuotes();
     return () => { subscribers.delete(subscriber); if (!subscribers.size && pollTimer) { window.clearInterval(pollTimer); pollTimer = null; } };
   }, [enabled, key, instrument]);
 
