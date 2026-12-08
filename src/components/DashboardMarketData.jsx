@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, Building2, ChartNoAxesCombined, TrendingUp, Briefcase, Trophy } from 'lucide-react';
+import { ArrowUpRight, Building2, ChartNoAxesCombined, TrendingUp, Briefcase, Trophy, LoaderCircle, WifiOff } from 'lucide-react';
 import useLiveQuotes from '../hooks/useLiveQuotes.js';
 import { api } from '../services/api.js';
 import './dashboard-market-data.css';
@@ -37,7 +37,9 @@ export default function DashboardMarketData({ onOpenSettings, onOpenChart, nativ
   const symbols = useMemo(() => indexCards.map(item => item.symbol), []);
   const quotes = useLiveQuotes(symbols);
   const [history, setHistory] = useState({});
+  const [connection, setConnection] = useState('checking');
   const feedConnected = Boolean(quotes.NIFTY50 || quotes.BANKNIFTY);
+  useEffect(() => { let active = true; const check = async () => { try { const status = await api('/fyers/status'); if (active) setConnection(status.connected ? 'connected' : 'disconnected'); } catch { if (active) setConnection('disconnected'); } }; check(); const timer = window.setInterval(check, 60000); return () => { active = false; window.clearInterval(timer); }; }, []);
 
   useEffect(() => {
     let active = true;
@@ -61,7 +63,7 @@ export default function DashboardMarketData({ onOpenSettings, onOpenChart, nativ
       <div className="premium-market-stat stat-win"><Trophy size={22}/><b>{Number(winRate).toFixed(0)}%</b><span>Win Rate</span></div>
     </div>}
     {nativePremium&&children}
-    <div className="dashboard-market-heading"><div><span className="eyebrow">LIVE MARKET</span><h2>Market overview</h2><p>NIFTY 50 and Bank NIFTY, refreshed while this page is open.</p></div><span className={`market-feed-status${feedConnected ? ' connected' : ''}`}><i/>{feedConnected ? 'Live · FYERS' : 'FYERS waiting'}</span></div>
+    <div className="dashboard-market-heading"><div><span className="eyebrow">LIVE MARKET</span><h2>Market overview</h2><p>NIFTY 50 and Bank NIFTY, refreshed while this page is open.</p></div><span className={`market-feed-status${feedConnected ? ' connected' : connection === 'checking' ? ' checking' : ''}`}>{feedConnected ? <><i/>FYERS connected</> : connection === 'checking' ? <><LoaderCircle className="market-feed-spinner" size={13}/>Connecting FYERS</> : <><WifiOff size={13}/>FYERS not connected</>}</span></div>
     <div className="dashboard-index-grid">{indexCards.map(item => {
       const quote = quotes[item.symbol];
       const positive = Number(quote?.change || 0) >= 0;
