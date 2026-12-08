@@ -91,7 +91,7 @@ export default function useLiveQuotes(symbols, enabled = true, instrument = 'aut
     setQuotes(snapshotFor(normalizedSymbols, instrument));
     startSharedPoller();
     if (Date.now() - lastPollAt > 1500) refreshQuotes();
-    return () => { subscribers.delete(subscriber); };
+    return () => { subscribers.delete(subscriber); if (!subscribers.size && pollTimer) { window.clearInterval(pollTimer); pollTimer = null; } };
   }, [enabled, key, instrument]);
 
   return quotes;

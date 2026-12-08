@@ -65,10 +65,10 @@ jobs:
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.29
-          name: RECORD Android v1.29
+          tag_name: android-v1.30
+          name: RECORD Android v1.30
           body: |
-            RECORD Android v1.29
+            RECORD Android v1.30
             - Weekly Trade date-wise cards and rotating investment, return, and ROI breakdown.\n            - Faster shared live quote refresh.
             - Android Dashboard restores cached data when navigating back.
             - Today P&L includes realized Weekly Trade results only.
