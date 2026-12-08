@@ -13,7 +13,8 @@ const money = value => `₹${number(value)}`;
 const signed = value => `${Number(value) > 0 ? '+' : Number(value) < 0 ? '−' : ''}${number(Math.abs(Number(value) || 0))}`;
 const time = value => value ? new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date(Number(value))) : '';
 const isFresh = quote => Number(quote?.receivedAt) > 0 && Date.now() - Number(quote.receivedAt) < 25000;
-const quoteTimeLabel = quote => { const stamp = Number(quote?.timestamp) > 0 ? (Number(quote.timestamp) < 1e12 ? Number(quote.timestamp) * 1000 : Number(quote.timestamp)) : Number(quote?.receivedAt); if (!stamp) return 'Waiting for FYERS'; const age = Math.max(0, Math.floor((Date.now() - stamp) / 1000)); const freshness = age < 25 ? 'Updated' : 'Last quote'; const clock = time(stamp); const ageText = age < 60 ? `${age}s ago` : age < 3600 ? `${Math.floor(age / 60)}m ago` : `${Math.floor(age / 3600)}h ${Math.floor(age % 3600 / 60)}m ago`; return `${freshness} · ${clock} IST · ${ageText}`; };
+const exchangeTime = quote => { const value = Number(quote?.timestamp); return value > 0 ? time(value < 1e12 ? value * 1000 : value) : ''; };
+const quoteTimeLabel = quote => { const stamp = Number(quote?.receivedAt) || (Number(quote?.timestamp) > 0 ? Number(quote.timestamp) * (Number(quote.timestamp) < 1e12 ? 1000 : 1) : 0); if (!stamp) return 'Waiting for FYERS'; const age = Math.max(0, Math.floor((Date.now() - stamp) / 1000)); const freshness = isFresh(quote) ? 'Updated' : 'Last refresh'; const clock = time(stamp); const ageText = age < 60 ? `${age}s ago` : age < 3600 ? `${Math.floor(age / 60)}m ago` : `${Math.floor(age / 3600)}h ${Math.floor(age % 3600 / 60)}m ago`; return `${freshness} · ${clock} IST · ${ageText}`; };
 
 function makeLine(quote, candles, width, height) {
   const values = (candles || []).slice(-80).map(candle => Number(candle?.[4])).filter(Number.isFinite);
@@ -82,7 +83,7 @@ export default function DashboardMarketData({ onOpenSettings, onOpenChart, nativ
       return <button type="button" key={item.symbol} className={`dashboard-index-card ${quote ? (positive ? 'up' : 'down') : 'waiting'}`} onClick={() => onOpenChart?.({ symbol: item.symbol, name: item.title })} aria-label={`Open full chart for ${item.title}`}>
         <div className="dashboard-index-top"><span className="dashboard-index-icon"><Icon size={18}/></span><span className="dashboard-index-title"><b>{item.title}</b><small>{item.subtitle}</small></span><span className="dashboard-index-change">{quote ? `${positive ? '▲' : '▼'} ${signed(quote.changePercent)}%` : '—'}</span></div>
         <div className="dashboard-index-middle"><strong>{quote ? number(quote.price) : '—'}</strong><Sparkline quote={quote} candles={history[item.symbol]}/></div>
-        <div className="dashboard-index-bottom"><span>O <b>{quote?.open ? number(quote.open) : '—'}</b></span><span>H <b>{quote?.high ? number(quote.high) : '—'}</b></span><span>L <b>{quote?.low ? number(quote.low) : '—'}</b></span><small>{quote?.receivedAt ? <><i/>{quoteTimeLabel(quote)}</> : 'Waiting for FYERS'}<ArrowUpRight size={13}/></small></div>
+        <div className="dashboard-index-bottom"><span>O <b>{quote?.open ? number(quote.open) : '—'}</b></span><span>H <b>{quote?.high ? number(quote.high) : '—'}</b></span><span>L <b>{quote?.low ? number(quote.low) : '—'}</b></span><small title={exchangeTime(quote) ? `FYERS exchange tick: ${exchangeTime(quote)} IST` : 'Time this app last fetched the FYERS quote'}>{quote?.receivedAt ? <><i/>{quoteTimeLabel(quote)}</> : 'Waiting for FYERS'}<ArrowUpRight size={13}/></small></div>
       </button>;
     })}</div>
 

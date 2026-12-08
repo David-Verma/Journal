@@ -65,14 +65,13 @@ jobs:
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.35
-          name: RECORD Android v1.35
+          tag_name: android-v1.36
+          name: RECORD Android v1.36
           body: |
-            RECORD Android v1.35
-            - Correct false 2026 NSE holiday overrides across website and Android.
-            - Keep FYERS quotes refreshing while the app is visible and report data-feed errors.
-            - Show the actual market quote timestamp and age.
-            - Preserve valid login sessions during temporary server/network failures.
+            RECORD Android v1.36
+            - Shows when the app last fetched FYERS quotes; the exchange tick time remains available separately.
+            - Carries each symbol's most recently saved trade quantity into the next watchlist session.
+            - Includes the latest v1.35 polling, holiday calendar, dashboard, and login recovery fixes.
           files: android/app/build/outputs/apk/release/app-release.apk
           make_latest: true
 

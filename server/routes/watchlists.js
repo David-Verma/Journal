@@ -74,6 +74,20 @@ function stockFields(body, { creating = false } = {}) {
   return fields;
 }
 
+async function previousQuantities(userId, tradingDate, symbols) {
+  const uniqueSymbols = [...new Set((symbols || []).map(symbol => String(symbol || '').trim().toUpperCase()).filter(Boolean))];
+  if (!uniqueSymbols.length) return new Map();
+  const rows = await WatchlistItem.aggregate([
+    { $match: { userId, symbol: { $in: uniqueSymbols }, $or: [{ actualQuantity: { $gt: 0 } }, { quantity: { $gt: 0 } }] } },
+    { $lookup: { from: Watchlist.collection.name, localField: 'watchlistId', foreignField: '_id', as: 'watchlist' } },
+    { $unwind: '$watchlist' },
+    { $match: { 'watchlist.tradingDate': { $lt: tradingDate } } },
+    { $sort: { 'watchlist.tradingDate': -1, updatedAt: -1, createdAt: -1 } },
+    { $group: { _id: '$symbol', quantity: { $first: { $cond: [{ $gt: ['$actualQuantity', 0] }, '$actualQuantity', '$quantity'] } } } }
+  ]);
+  return new Map(rows.filter(row => Number.isInteger(Number(row.quantity)) && Number(row.quantity) > 0).map(row => [row._id, Number(row.quantity)]));
+}
+
 function watchlistFields(body, { creating = false } = {}) {
   body = body || {};
   const fields = {};
@@ -281,10 +295,15 @@ router.post('/watchlists/:watchlistId/items', async (req, res, next) => {
     const watchlist = await Watchlist.findOne({ _id: req.params.watchlistId, userId }).select('_id tradingDate status');
     if (!watchlist) return res.status(404).json({ error: 'Watchlist not found.' });
     ensureFutureEditable(watchlist);
+    const fields = stockFields(req.body, { creating: true });
+    if (!fields.quantity) {
+      const remembered = await previousQuantities(userId, watchlist.tradingDate, [fields.symbol]);
+      if (remembered.has(fields.symbol)) fields.quantity = remembered.get(fields.symbol);
+    }
     const item = await WatchlistItem.create({
       userId,
       watchlistId: watchlist._id,
-      ...stockFields(req.body, { creating: true })
+      ...fields
     });
     res.status(201).json({ item });
   } catch (error) {
@@ -303,10 +322,11 @@ router.post('/watchlists/:watchlistId/items/bulk', async (req, res, next) => {
     ensureFutureEditable(watchlist);
     if (!Array.isArray(req.body.items) || req.body.items.length > 500) return res.status(400).json({ error: 'Provide up to 500 stock-library entries.' });
     const normalized = req.body.items.map(item => stockFields({ symbol: item.symbol, stockName: item.stockName }, { creating: true }));
+    const rememberedQuantities = await previousQuantities(userId, watchlist.tradingDate, normalized.map(item => item.symbol));
     const operations = normalized.map(fields => ({
       updateOne: {
         filter: { userId, watchlistId: watchlist._id, symbol: fields.symbol },
-        update: { $setOnInsert: { userId, watchlistId: watchlist._id, marker: '', labels: [], status: 'Watching', ...fields } },
+        update: { $setOnInsert: { userId, watchlistId: watchlist._id, marker: '', labels: [], status: 'Watching', ...fields, ...(rememberedQuantities.has(fields.symbol) ? { quantity: rememberedQuantities.get(fields.symbol) } : {}) } },
         upsert: true
       }
     }));

@@ -1,6 +1,6 @@
 {
-  "versionCode": 36,
-  "versionName": "1.35",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.35/app-release.apk",
-  "changelog": "Correct false 2026 NSE holiday marks; keep FYERS quotes refreshing while the app is visible and report feed errors; show the actual quote timestamp; preserve sign-in during temporary server outages."
+  "versionCode": 37,
+  "versionName": "1.36",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.36/app-release.apk",
+  "changelog": "Show the FYERS quote fetch time accurately instead of an outdated exchange tick time; carry forward each stock's last saved trade quantity into the next watchlist session."
 }
