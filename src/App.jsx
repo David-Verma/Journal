@@ -792,16 +792,17 @@ function HistoryPage({allRows,date,setDate,query,setQuery,setEditing,setModal}) 
  </div>;
 }
 function HolidayCalendarPage() {
- const [holidays,setHolidays]=useState([]), [month,setMonth]=useState(indiaDate().slice(0,7)), [selected,setSelected]=useState(indiaDate()), [note,setNote]=useState('Exchange holiday'), [loading,setLoading]=useState(true), [busy,setBusy]=useState(false), [error,setError]=useState('');
+ const [holidays,setHolidays]=useState([]), [month,setMonth]=useState(indiaDate().slice(0,7)), [selected,setSelected]=useState(indiaDate()), [note,setNote]=useState('Special trading holiday'), [loading,setLoading]=useState(true), [busy,setBusy]=useState(false), [error,setError]=useState('');
  useEffect(()=>{let active=true;api('/market-days').then(result=>{if(active)setHolidays(result.days||[]);}).catch(loadError=>{if(active)setError(loadError.message);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[]);
  const [year,monthNumber]=month.split('-').map(Number);
  const offset=(new Date(year,monthNumber-1,1).getDay()+6)%7;
  const daysInMonth=new Date(year,monthNumber,0).getDate();
  const cells=[...Array(offset).fill(null),...Array.from({length:daysInMonth},(_,index)=>index+1)];
- const selectedHoliday=holidays.find(day=>day.date===selected&&day.isHoliday);
- const holidayDates=holidays.filter(day=>day.isHoliday).map(day=>day.date);
+ const validHolidayEntries=validNseHolidayEntries(holidays);
+ const selectedHoliday=validHolidayEntries.find(day=>day.date===selected);
+ const holidayDates=validHolidayEntries.map(day=>day.date);
  function shiftMonth(amount){const current=new Date(`${month}-01T12:00:00Z`);current.setUTCMonth(current.getUTCMonth()+amount);setMonth(`${current.getUTCFullYear()}-${String(current.getUTCMonth()+1).padStart(2,'0')}`);}
- async function toggleHoliday(){setBusy(true);setError('');try{await api(`/market-days/${selected}`,{method:'PUT',body:JSON.stringify({isHoliday:!selectedHoliday,note:note.trim()||'Exchange holiday'})});const result=await api('/market-days');setHolidays(result.days||[]);window.dispatchEvent(new Event('record:market-days-refresh'));}catch(saveError){setError(saveError.message||'Could not update holiday.');}finally{setBusy(false);}}
+ async function toggleHoliday(){setBusy(true);setError('');try{await api(`/market-days/${selected}`,{method:'PUT',body:JSON.stringify({isHoliday:!selectedHoliday,note:note.trim()||'Special trading holiday'})});const result=await api('/market-days');setHolidays(result.days||[]);window.dispatchEvent(new Event('record:market-days-refresh'));}catch(saveError){setError(saveError.message||'Could not update holiday.');}finally{setBusy(false);}}
  return <div className="holiday-page">
   <Header eyebrow="MARKET CALENDAR · ASIA/KOLKATA" title="Market holidays" sub="Mark exchange holidays manually. Weekends are already skipped when finding the next trading session."/>
   <section className="holiday-next-session"><span className="holiday-next-icon"><CalendarDays size={22}/></span><div><small>SELECTED DATE</small><b>{displayIndiaDate(selected)}</b></div><ArrowUpRight size={17}/><div><small>NEXT TRADING SESSION</small><b>{displayIndiaDate(nextMarketDate(selected,holidayDates))}</b></div></section>
@@ -815,7 +816,7 @@ function HolidayCalendarPage() {
    </section>
    <section className="panel holiday-editor"><div className="holiday-editor-icon"><CalendarOff size={21}/></div><div><span className="eyebrow">HOLIDAY OVERRIDE</span><h2>{selectedHoliday?'Remove holiday':'Mark as holiday'}</h2><p>{selectedHoliday?`${displayIndiaDate(selected)} is currently skipped when planning the next trading day.`:`Mark ${displayIndiaDate(selected)} as a non-trading day for your account.`}</p></div><label>Holiday label<input value={selectedHoliday?.note||note} onChange={event=>setNote(event.target.value)} maxLength={200} placeholder="e.g. Exchange holiday"/></label><button className={`btn ${selectedHoliday?'subtle':'primary'}`} disabled={busy||loading} onClick={toggleHoliday}>{busy?'Saving…':selectedHoliday?'Remove holiday':'Mark selected date'}</button><small>Changes sync with Watchlists and are applied to “Add Stock for Next Trading Day”.</small></section>
   </div>
-  <section className="panel holiday-list-panel"><div className="panel-head"><div><h3>Marked holidays</h3><p>{loading?'Loading holidays…':`${holidayDates.length} account-specific exchange holidays`}</p></div></div>{holidayDates.length?<div className="holiday-list">{holidays.filter(day=>day.isHoliday).map(day=><button type="button" className="holiday-list-row" key={day.date} onClick={()=>{setSelected(day.date);setMonth(day.date.slice(0,7));}}><span className="holiday-mark-dot"/><b>{displayIndiaDate(day.date)}</b><small>{day.note||'Exchange holiday'}</small><CalendarDays size={15}/></button>)}</div>:<p className="holiday-empty">No manually marked holidays yet. Weekends are skipped automatically.</p>}</section>
+  <section className="panel holiday-list-panel"><div className="panel-head"><div><h3>Marked holidays</h3><p>{loading?'Loading holidays…':`${holidayDates.length} account-specific exchange holidays`}</p></div></div>{holidayDates.length?<div className="holiday-list">{validHolidayEntries.map(day=><button type="button" className="holiday-list-row" key={day.date} onClick={()=>{setSelected(day.date);setMonth(day.date.slice(0,7));}}><span className="holiday-mark-dot"/><b>{displayIndiaDate(day.date)}</b><small>{day.note||'Exchange holiday'}</small><CalendarDays size={15}/></button>)}</div>:<p className="holiday-empty">No manually marked holidays yet. Weekends are skipped automatically.</p>}</section>
  </div>;
 }
 
