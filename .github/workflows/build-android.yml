@@ -65,14 +65,15 @@ jobs:
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.30
-          name: RECORD Android v1.30
+          tag_name: android-v1.31
+          name: RECORD Android v1.31
           body: |
-            RECORD Android v1.30
-            - Weekly Trade date-wise cards and rotating investment, return, and ROI breakdown.\n            - Faster shared live quote refresh.
-            - Android Dashboard restores cached data when navigating back.
-            - Today P&L includes realized Weekly Trade results only.
-            - Weekly trades determine the first TP or SL hit from intraday candles when available.
+            RECORD Android v1.31
+            - Interactive NSE market calendar with manual holiday marking.
+            - Live IST clock and explicit FYERS connection status.
+            - Restore last successful market quotes after app relaunch.
+            - FYERS API rate-limit reference in Settings.
+            - Stable four-card Weekly Trade details with TP/SL flip.
           files: android/app/build/outputs/apk/release/app-release.apk
           make_latest: true
 
