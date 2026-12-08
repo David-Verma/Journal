@@ -1,6 +1,6 @@
 {
-  "versionCode": 25,
-  "versionName": "1.24",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.24/app-release.apk",
-  "changelog": "Fixes Android keyboard resize gaps across the app: native WebView and window backgrounds stay black, keyboard uses native resize with adjustResize, and fullscreen mode no longer reapplies while the keyboard is visible."
+  "versionCode": 26,
+  "versionName": "1.25",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.25/app-release.apk",
+  "changelog": "Keeps one shared live-quote refresh loop and cached prices across page navigation; fixes cold-start weekly futures candle lookup; repairs production website API fallback and CORS allowlist; preserves native keyboard resize."
 }

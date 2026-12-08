@@ -1,4 +1,7 @@
-const API = (import.meta.env.VITE_API_URL || 'http://localhost:4000/api').replace(/\/$/, '');
+const defaultApi = import.meta.env.DEV
+  ? 'http://localhost:4000/api'
+  : 'https://record-lzdr.onrender.com/api';
+const API = (import.meta.env.VITE_API_URL || defaultApi).trim().replace(/\/$/, '');
 
 export async function api(path, options = {}) {
   const token = localStorage.getItem('record-token');
@@ -11,7 +14,7 @@ export async function api(path, options = {}) {
     }
   });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || 'Request failed');
+  if (!response.ok) throw new Error(body.error || `Request failed (${response.status})`);
   const method = String(options.method || 'GET').toUpperCase();
   const cleanPath = String(path).split('?')[0];
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)

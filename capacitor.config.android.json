@@ -17,6 +17,6 @@
       "style": "DARK",
       "backgroundColor": "#080d12"
     },
-    "Keyboard": { "resize": "body" }
+    "Keyboard": { "resize": "native" }
   }
 }

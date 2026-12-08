@@ -37,7 +37,11 @@ const allowedClientOrigins = new Set([
   ...configuredClientOrigins,
   'https://localhost',
   'http://localhost',
-  'capacitor://localhost'
+  'capacitor://localhost',
+  'https://keeprecordinoneplace.in',
+  'https://www.keeprecordinoneplace.in',
+  'http://keeprecordinoneplace.in',
+  'http://www.keeprecordinoneplace.in'
 ]);
 
 app.use(cors({
