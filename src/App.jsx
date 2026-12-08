@@ -616,7 +616,7 @@ function Dashboard({trades,weeklyTrades=[],nativeApp=false,date,onWatchlistActio
     <DashboardHeroCandles/>
    </section>
    <nav className="premium-dashboard-actions" aria-label="Dashboard shortcuts">
-    <button type="button" className="action-add" onClick={onAddTrade}><span><Plus size={22}/></span><b>Add Trade</b></button>
+    <button type="button" className="action-add action-connection" onClick={onOpenSettings}><span><Activity size={22}/></span><b>Connection</b></button>
     <button type="button" className="action-watch" onClick={()=>onWatchlistAction('tomorrow')}><span><Bookmark size={22}/></span><b>Watchlist</b></button>
     <button type="button" className="action-weekly" onClick={onOpenWeekly}><span><CalendarDays size={22}/></span><b>Weekly</b></button>
     <button type="button" className="action-analytics" onClick={()=>setShowPnlBreakdown(true)}><span><ChartNoAxesCombined size={22}/></span><b>Analytics</b></button>
