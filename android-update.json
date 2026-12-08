@@ -1,6 +1,6 @@
 {
-  "versionCode": 26,
-  "versionName": "1.25",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.25/app-release.apk",
-  "changelog": "Keeps one shared live-quote refresh loop and cached prices across page navigation; fixes cold-start weekly futures candle lookup; repairs production website API fallback and CORS allowlist; preserves native keyboard resize."
+  "versionCode": 27,
+  "versionName": "1.26",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.26/app-release.apk",
+  "changelog": "Faster shared live quote refresh; Dashboard data cache on Android; Today P&L includes realized Weekly Trade results only; weekly trades detect first TP or SL hit using intraday candles."
 }
