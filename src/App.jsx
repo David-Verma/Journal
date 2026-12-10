@@ -60,17 +60,17 @@ function performanceRows(trades = [], stocks = [], sheets = [], options = [], we
   const rows = [];
   const closedTrades = trades.filter(trade => trade.status === 'Closed');
   for (const trade of closedTrades) {
-     if (trade.recordedOutcome === 'No Trade') { rows.push({ date: trade.exitDate || trade.date, entryDate: trade.date, exitDate: trade.exitDate, symbol: trade.symbol, name: trade.stockName || trade.symbol, source: 'Stock', pnl: 0, gross: 0, charges: 0, outcome: 'No Trade', entry: trade.entry, exit: trade.exit, quantity: trade.quantity, direction: directionLabel(trade) }); continue; }
+     if (trade.recordedOutcome === 'No Trade') { rows.push({ date: trade.exitDate || trade.date, entryDate: trade.date, exitDate: trade.exitDate, symbol: trade.symbol, name: trade.stockName || trade.symbol, source: 'Stock', sourceGroup: 'Trades', pnl: 0, gross: 0, charges: 0, outcome: 'No Trade', entry: trade.entry, exit: trade.exit, quantity: trade.quantity, direction: directionLabel(trade) }); continue; }
     const hasPrices = Number(trade.entry) > 0 && Number(trade.exit) > 0 && Number(trade.quantity) > 0;
     const value = hasPrices ? pnl(trade) : null;
-     rows.push({ date: trade.exitDate || trade.date, entryDate: trade.date, exitDate: trade.exitDate, symbol: trade.symbol, name: trade.stockName || trade.symbol, source: 'Stock', pnl: value, gross: hasPrices ? grossPnl(trade) : null, charges: Number(trade.charges) || 0, outcome: value === null ? (trade.recordedOutcome || 'Unpriced') : value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: trade.entry, exit: trade.exit, quantity: trade.quantity, direction: directionLabel(trade) });
+     rows.push({ date: trade.exitDate || trade.date, entryDate: trade.date, exitDate: trade.exitDate, symbol: trade.symbol, name: trade.stockName || trade.symbol, source: 'Stock', sourceGroup: 'Trades', pnl: value, gross: hasPrices ? grossPnl(trade) : null, charges: Number(trade.charges) || 0, outcome: value === null ? (trade.recordedOutcome || 'Unpriced') : value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: trade.entry, exit: trade.exit, quantity: trade.quantity, direction: directionLabel(trade) });
   }
   for (const stock of stocks) {
     const fills = Array.isArray(stock.actualExitFills) ? stock.actualExitFills : [];
     if ((!['Win', 'Loss', 'No Trade'].includes(stock.outcome) && !fills.length) || closedTrades.some(trade => planMatchesTrade(stock, trade))) continue;
     const value = stock.outcome === 'No Trade' ? 0 : calculateRecordedStockPnl(stock);
      const charges = Number(stock.actualCharges) || 0;
-     rows.push({ date: fills.at(-1)?.date || stock.exitDate || stock.date || stock.tradingDate, entryDate: stock.date || stock.tradingDate, exitDate: stock.exitDate, symbol: stock.symbol, name: stock.stockName || stock.symbol, source: 'Stock', pnl: value, gross: value === null ? null : value + charges, charges, outcome: stock.outcome === 'No Trade' ? 'No Trade' : value === null ? stock.outcome : value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: stock.actualEntry || stock.entry, exit: stock.actualAverageExitPrice || stock.actualExit || stock.exit, quantity: stock.actualQuantity || stock.quantity, direction: stock.position || stock.direction });
+     rows.push({ date: fills.at(-1)?.date || stock.exitDate || stock.date || stock.tradingDate, entryDate: stock.date || stock.tradingDate, exitDate: stock.exitDate, symbol: stock.symbol, name: stock.stockName || stock.symbol, source: 'Stock', sourceGroup: 'Watchlist', pnl: value, gross: value === null ? null : value + charges, charges, outcome: stock.outcome === 'No Trade' ? 'No Trade' : value === null ? stock.outcome : value > 0 ? 'Win' : value < 0 ? 'Loss' : 'Neutral', entry: stock.actualEntry || stock.entry, exit: stock.actualAverageExitPrice || stock.actualExit || stock.exit, quantity: stock.actualQuantity || stock.quantity, direction: stock.position || stock.direction });
   }
   for (const entry of sheets) {
     const fills = Array.isArray(entry.exitFills) ? entry.exitFills : [];
@@ -131,6 +131,10 @@ function periodRange(period, anchor) {
 }
 function shiftPeriod(period, anchor, amount) {
   const next = keyDate(anchor);
+  if (period === 'year') {
+    next.setUTCFullYear(next.getUTCFullYear() + amount);
+    return dateKey(next);
+  }
   if (period === 'month') {
     const day = next.getUTCDate();
     next.setUTCDate(1);
@@ -654,27 +658,49 @@ function Dashboard({trades,weeklyTrades=[],nativeApp=false,date,onWatchlistActio
  </div>;
 }
 function PnlPerformanceDialog({rows,loading,onClose,dailyDate=''}){
-  const [period,setPeriod]=useState('month'),[anchor,setAnchor]=useState(indiaDate()),[source,setSource]=useState('All');
-  const range=dailyDate?{start:dailyDate,end:dailyDate}:periodRange(period,anchor);
+  const [period,setPeriod]=useState('all'),[anchor,setAnchor]=useState(indiaDate()),[source,setSource]=useState('All');
+  const [customStart,setCustomStart]=useState(''),[customEnd,setCustomEnd]=useState('');
+  const range=useMemo(()=>{
+    if(dailyDate)return {start:dailyDate,end:dailyDate};
+    if(period==='all')return {start:'0000-01-01',end:'9999-12-31'};
+    if(period==='custom')return {start:customStart||'0000-01-01',end:customEnd||'9999-12-31'};
+    if(period==='month')return periodRange('month',anchor);
+    if(period==='week')return periodRange('week',anchor);
+    if(period==='previousMonth')return periodRange('month',shiftPeriod('month',anchor,-1));
+    if(period==='year')return {start:`${anchor.slice(0,4)}-01-01`,end:`${anchor.slice(0,4)}-12-31`};
+    return {start:anchor.slice(0,7)+'-01',end:anchor};
+  },[dailyDate,period,anchor,customStart,customEnd]);
   const periodRows=useMemo(()=>rows.filter(row=>row.date>=range.start&&row.date<=range.end),[rows,range.start,range.end]);
-  const matchesSource=row=>source==='All'||(source==='Stock'?row.source==='Stock':source==='Weekly'?row.source==='Weekly':row.source===`${source}s`);
-  const summary=rangePerformance(periodRows.filter(matchesSource),{start:range.start,end:range.end});
-  const sourceSummary=rangePerformance(periodRows,{start:range.start,end:range.end});
-  const dailyRows=useMemo(()=>periodRows.filter(matchesSource).sort((a,b)=>b.date.localeCompare(a.date)||((b.pnl||0)-(a.pnl||0))),[periodRows,source]);
- const label=dailyDate?displayIndiaDate(dailyDate):period==='month'
-  ? new Date(`${anchor}T12:00:00+05:30`).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',month:'long',year:'numeric'})
-  : `${displayIndiaDate(range.start)} – ${displayIndiaDate(range.end)}`;
- return <Modal title={dailyDate?"Today's realized P&L":"P&L performance"} subtitle={dailyDate?`${displayIndiaDate(dailyDate)} · Today’s recorded exits across stocks, Sheets, Options and Weekly trades.`:"One account view across recorded exits in trades, watchlists, Sheets, Options and Weekly trades. Open quantities are excluded."} onClose={onClose} className="pnl-performance-modal">
-  {loading?<div className="pnl-loading-state"><i className="loading-ring"/><span>Loading your complete trading history…</span></div>:<div className="pnl-period-dialog">
-    {!dailyDate&&<><div className="pnl-period-tabs" role="tablist" aria-label="P&L reporting period"><button type="button" role="tab" aria-selected={period==='week'} className={period==='week'?'active':''} onClick={()=>setPeriod('week')}>Weekly</button><button type="button" role="tab" aria-selected={period==='month'} className={period==='month'?'active':''} onClick={()=>setPeriod('month')}>Monthly</button></div>
-   <div className="pnl-period-navigation"><button className="icon-btn" type="button" aria-label="Previous period" onClick={()=>setAnchor(value=>shiftPeriod(period,value,-1))}><ChevronLeft size={18}/></button><b>{label}</b><button className="icon-btn" type="button" aria-label="Next period" onClick={()=>setAnchor(value=>shiftPeriod(period,value,1))}><ChevronRight size={18}/></button></div></>}
-    <div className="pnl-source-select" aria-label="Filter performance source">{[{name:'All',net:sourceSummary.net,count:sourceSummary.totalTrades+sourceSummary.noTrades},{name:'Stock',net:sourceSummary.sources.find(item=>item.source==='Stock')?.net||0,count:sourceSummary.sources.find(item=>item.source==='Stock')?.count||0},{name:'Sheet',net:sourceSummary.sources.find(item=>item.source==='Sheet')?.net||0,count:sourceSummary.sources.find(item=>item.source==='Sheet')?.count||0},{name:'Option',net:sourceSummary.sources.find(item=>item.source==='Option')?.net||0,count:sourceSummary.sources.find(item=>item.source==='Option')?.count||0},{name:'Weekly',net:sourceSummary.sources.find(item=>item.source==='Weekly')?.net||0,count:sourceSummary.sources.find(item=>item.source==='Weekly')?.count||0}].map(item=><button key={item.name} type="button" className={source===item.name?'active':''} onClick={()=>setSource(item.name)}><span>{item.name}</span><b className={item.net>0?'positive':item.net<0?'negative':''}>{money(item.net)}</b><small>{item.count} results</small></button>)}</div>
-   <div className="pnl-period-metrics"><div><span>Total trades</span><b>{summary.totalTrades}</b></div><div className="positive"><span>Wins</span><b>{summary.wins}</b></div><div className="negative"><span>Losses</span><b>{summary.losses}</b></div><div className="neutral-value"><span>No trade</span><b>{summary.noTrades}</b></div><div><span>Neutral</span><b>{summary.neutral}</b></div><div><span>Win rate</span><b>{summary.winRate.toFixed(1)}%</b></div></div>
-   <div className={`pnl-period-net ${summary.net>0?'positive':summary.net<0?'negative':'neutral-value'}`}><span>Net realized P&amp;L</span><strong>{money(summary.net)}</strong></div>
-    <div className="pnl-detail-grid"><section><h3>{dailyDate?(source==='All'?"Today's source totals":`Today's ${source} totals`):source==='All'?'Period highlights':`${source} highlights`}</h3>{dailyDate?<>{sourceSummary.sources.map(item=><div key={item.source}><span>{item.source}</span><b>{money(item.net)} · {item.count} results</b></div>)}<div><span>Priced results today</span><b>{summary.pricedCount}</b></div></>:<><div><span>Best day</span><b>{summary.bestDay?`${displayIndiaDate(summary.bestDay.date)} · ${money(summary.bestDay.pnl)}`:'—'}</b></div><div><span>Worst day</span><b>{summary.worstDay?`${displayIndiaDate(summary.worstDay.date)} · ${money(summary.worstDay.pnl)}`:'—'}</b></div><div><span>Average realized day</span><b>{money(summary.averageDay)}</b></div><div><span>Top symbol</span><b>{summary.bestStock?`${summary.bestStock.symbol} · ${money(summary.bestStock.pnl)}`:'—'}</b></div><div><span>Lowest symbol</span><b>{summary.worstStock?`${summary.worstStock.symbol} · ${money(summary.worstStock.pnl)}`:'—'}</b></div><div><span>Priced results</span><b>{summary.pricedCount}</b></div></>}</section><section><h3>How this is counted</h3><p className="pnl-source-note">Only recorded exits contribute to realized P&amp;L. Open quantities and pending option marks stay out; recorded partial exits are included. No-trade results count in activity, not in profit.</p><div><span>Selected source</span><b>{source}</b></div><div><span>Completed outcomes</span><b>{summary.totalTrades}</b></div><div><span>No-trade records</span><b>{summary.noTrades}</b></div></section></div>
-    <section className="pnl-day-breakdown"><h3>{source==='All'?'Results in this period':`${source} results`}</h3>{dailyRows.length?<div>{dailyRows.map((row,index)=><article key={`${row.source}-${row.symbol}-${row.date}-${index}`}><span><b>{row.name||row.symbol}{row.contract?` · ${row.contract}`:''}</b><small>{displayIndiaDate(row.date)} · {row.source} · {row.outcome}{row.direction||row.action?` · ${row.direction||row.action}`:''}{row.quantity?` · Qty ${Number(row.quantity).toLocaleString('en-IN')}`:''}{row.entry?` · Entry ${money(row.entry)}`:''}{row.exit?` · Exit ${money(row.exit)}`:''}</small></span><strong className={row.pnl>0?'positive':row.pnl<0?'negative':''}>{Number.isFinite(row.pnl)?money(row.pnl):'Amount unavailable'}</strong></article>)}</div>:<p>No completed results in this period.</p>}</section>
-  </div>}
- </Modal>;
+  const groupFor=row=>row.sourceGroup||(row.source==='Stock'?'Watchlist':row.source==='Sheet'?'Sheets':row.source==='Option'?'Options':row.source);
+  const matchesSource=row=>source==='All'||groupFor(row)===source;
+  const selectedRows=periodRows.filter(matchesSource);
+  const pricedRows=selectedRows.filter(row=>Number.isFinite(row.pnl)&&row.outcome!=='No Trade');
+  const summary=rangePerformance(selectedRows,{start:range.start,end:range.end});
+  const sourceNames=['Watchlist','Sheets','Weekly','Options','Trades'];
+  const sourceCards=[{name:'All',rows:periodRows},...sourceNames.map(name=>({name,rows:periodRows.filter(row=>groupFor(row)===name)}))].map(item=>({name:item.name,rows:item.rows,net:item.rows.reduce((sum,row)=>sum+(Number.isFinite(row.pnl)&&row.outcome!=='No Trade'?row.pnl:0),0),count:item.rows.filter(row=>row.outcome!=='No Trade'&&Number.isFinite(row.pnl)).length}));
+  const totalProfit=pricedRows.reduce((sum,row)=>sum+Math.max(0,row.pnl),0);
+  const totalLoss=Math.abs(pricedRows.reduce((sum,row)=>sum+Math.min(0,row.pnl),0));
+  const biggestProfit=pricedRows.filter(row=>row.pnl>0).sort((a,b)=>b.pnl-a.pnl)[0];
+  const biggestLoss=pricedRows.filter(row=>row.pnl<0).sort((a,b)=>a.pnl-b.pnl)[0];
+  const dailyRows=[...selectedRows].sort((a,b)=>b.date.localeCompare(a.date)||((Number(b.pnl)||0)-(Number(a.pnl)||0)));
+  const label=dailyDate?displayIndiaDate(dailyDate):period==='all'?'All time':period==='custom'?`${customStart?displayIndiaDate(customStart):'Start'} – ${customEnd?displayIndiaDate(customEnd):'Today'}`:period==='month'||period==='previousMonth'?new Date(`${range.start}T12:00:00+05:30`).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',month:'long',year:'numeric'}):period==='year'?anchor.slice(0,4):period==='week'?`${displayIndiaDate(range.start)} – ${displayIndiaDate(range.end)}`:`${displayIndiaDate(range.start)} – ${displayIndiaDate(range.end)}`;
+  const metricCards=[{title:'Total profit',value:money(totalProfit),tone:'positive',detail:`${pricedRows.filter(row=>row.pnl>0).length} profitable results`},{title:'Total loss',value:money(totalLoss),tone:'negative',detail:`${pricedRows.filter(row=>row.pnl<0).length} loss results`},{title:'Biggest profit',value:biggestProfit?money(biggestProfit.pnl):money(0),tone:'positive',detail:biggestProfit?`${biggestProfit.symbol} · ${displayIndiaDate(biggestProfit.date)}`:'No profitable result yet'},{title:'Biggest loss',value:biggestLoss?money(Math.abs(biggestLoss.pnl)):money(0),tone:'negative',detail:biggestLoss?`${biggestLoss.symbol} · ${displayIndiaDate(biggestLoss.date)}`:'No loss result yet'}];
+  return <Modal title={dailyDate?"Today's realized P&L":"All-time realized P&L"} subtitle={dailyDate?`${displayIndiaDate(dailyDate)} · Recorded results for the selected day.`:'Explore realized performance across your complete trading history. Use source and date filters to focus the totals.'} onClose={onClose} className="pnl-performance-modal">
+    {loading?<div className="pnl-loading-state"><i className="loading-ring"/><span>Loading your complete trading history…</span></div>:<div className="pnl-period-dialog">
+      <section className="pnl-range-toolbar" aria-label="P&L date range">
+       {!dailyDate&&<label className="pnl-range-preset">Time period<select value={period} onChange={event=>setPeriod(event.target.value)}><option value="all">All time</option><option value="month">Current month</option><option value="previousMonth">Previous month</option><option value="year">Current year</option><option value="week">Current week</option><option value="custom">Custom range</option></select></label>}
+       {period==='custom'&&!dailyDate&&<div className="pnl-custom-dates"><label>From<input type="date" value={customStart} max={customEnd||undefined} onChange={event=>setCustomStart(event.target.value)}/></label><label>To<input type="date" value={customEnd} min={customStart||undefined} onChange={event=>setCustomEnd(event.target.value)}/></label></div>}
+       {(period==='month'||period==='previousMonth'||period==='week'||period==='year')&&!dailyDate&&<div className="pnl-range-navigation"><button className="icon-btn" type="button" aria-label="Previous period" onClick={()=>setAnchor(value=>shiftPeriod(period==='previousMonth'?'month':period,value,-1))}><ChevronLeft size={18}/></button><b>{label}</b><button className="icon-btn" type="button" aria-label="Next period" onClick={()=>setAnchor(value=>shiftPeriod(period==='previousMonth'?'month':period,value,1))}><ChevronRight size={18}/></button></div>}
+       <span className="pnl-range-caption">{label}</span>
+      </section>
+      <div className="pnl-source-heading"><div><h3>Filter by source</h3><p>Select a card to update every metric and result below.</p></div><span>{summary.pricedCount} priced results</span></div>
+      <div className="pnl-source-select" aria-label="Filter performance source">{sourceCards.map(item=><button key={item.name} type="button" aria-pressed={source===item.name} className={source===item.name?'active':''} onClick={()=>setSource(item.name)}><span>{item.name}</span><b className={item.net>0?'positive':item.net<0?'negative':''}>{money(item.net)}</b><small>{item.count} completed</small></button>)}</div>
+      <div className="pnl-lifetime-cards">{metricCards.map(item=><article key={item.title} className={item.tone}><span>{item.title}</span><strong>{item.value}</strong><small>{item.detail}</small></article>)}</div>
+      <div className={`pnl-period-net ${summary.net>0?'positive':summary.net<0?'negative':'neutral-value'}`}><span>Net realized P&amp;L · {source}</span><strong>{money(summary.net)}</strong></div>
+      <div className="pnl-period-metrics"><div><span>Completed results</span><b>{summary.totalTrades}</b></div><div className="positive"><span>Wins</span><b>{summary.wins}</b></div><div className="negative"><span>Losses</span><b>{summary.losses}</b></div><div><span>Win rate</span><b>{summary.winRate.toFixed(1)}%</b></div></div>
+      <section className="pnl-day-breakdown"><div className="pnl-records-heading"><div><h3>Result details</h3><p>{dailyRows.length} records · {label} · {source}</p></div></div>{dailyRows.length?<div>{dailyRows.map((row,index)=><article key={`${row.source}-${row.symbol}-${row.date}-${index}`}><span><b>{row.name||row.symbol}{row.contract?` · ${row.contract}`:''}</b><small>{displayIndiaDate(row.date)} · {groupFor(row)} · {row.outcome}{row.direction||row.action?` · ${row.direction||row.action}`:''}{row.quantity?` · Qty ${Number(row.quantity).toLocaleString('en-IN')}`:''}{row.entry?` · Entry ${money(row.entry)}`:''}{row.exit?` · Exit ${money(row.exit)}`:''}</small></span><strong className={row.pnl>0?'positive':row.pnl<0?'negative':''}>{Number.isFinite(row.pnl)?money(row.pnl):'Amount unavailable'}</strong></article>)}</div>:<p>No completed results in this range.</p>}</section>
+    </div>}
+  </Modal>;
 }
 function Empty({icon:Icon,title,text}){return <div className="empty"><span><Icon size={22}/></span><b>{title}</b><p>{text}</p></div>}
 const tradeTime = (trade, field) => {

@@ -1,6 +1,6 @@
 {
-  "versionCode": 37,
-  "versionName": "1.36",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.36/app-release.apk",
-  "changelog": "Show the FYERS quote fetch time accurately instead of an outdated exchange tick time; carry forward each stock's last saved trade quantity into the next watchlist session."
+  "versionCode": 38,
+  "versionName": "1.37",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.37/app-release.apk",
+  "changelog": "Adds all-time P&L analytics with source filters, custom date ranges, total profit and loss, biggest win and loss, and detailed records."
 }

@@ -65,13 +65,13 @@ jobs:
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.36
-          name: RECORD Android v1.36
+          tag_name: android-v1.37
+          name: RECORD Android v1.37
           body: |
-            RECORD Android v1.36
-            - Shows when the app last fetched FYERS quotes; the exchange tick time remains available separately.
-            - Carries each symbol's most recently saved trade quantity into the next watchlist session.
-            - Includes the latest v1.35 polling, holiday calendar, dashboard, and login recovery fixes.
+            RECORD Android v1.37
+            - Adds all-time realized P&L analytics across the trading workspace.
+            - Filter by source and all time, month, year, week, or a custom date range.
+            - Shows total profit, total loss, biggest profit, biggest loss, net P&L, win rate, and result details.
           files: android/app/build/outputs/apk/release/app-release.apk
           make_latest: true
 
