@@ -1,6 +1,6 @@
 {
-  "versionCode": 38,
-  "versionName": "1.37",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.37/app-release.apk",
-  "changelog": "Adds all-time P&L analytics with source filters, custom date ranges, total profit and loss, biggest win and loss, and detailed records."
+  "versionCode": 39,
+  "versionName": "1.38",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.38/app-release.apk",
+  "changelog": "Weekly Trade lets you choose a ₹5,000, ₹10,000, ₹15,000, or custom profit goal and optionally set a custom stop loss."
 }

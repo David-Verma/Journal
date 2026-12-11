@@ -65,13 +65,14 @@ jobs:
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.37
-          name: RECORD Android v1.37
+          tag_name: android-v1.38
+          name: RECORD Android v1.38
           body: |
-            RECORD Android v1.37
-            - Adds all-time realized P&L analytics across the trading workspace.
-            - Filter by source and all time, month, year, week, or a custom date range.
-            - Shows total profit, total loss, biggest profit, biggest loss, net P&L, win rate, and result details.
+            RECORD Android v1.38
+            - Choose a ₹5,000, ₹10,000, ₹15,000, or custom profit goal for weekly trades.
+            - Target points are calculated from the profit goal and selected futures lot size.
+            - Keep the FYERS weekly candle low as stop loss or enter a custom stop.
+            - Weekly detail cards and Excel exports show the selected goal and stop basis.
           files: android/app/build/outputs/apk/release/app-release.apk
           make_latest: true
 
