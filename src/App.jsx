@@ -166,6 +166,20 @@ function load(){ try { return {...seed,...JSON.parse(localStorage.getItem('recor
 function loadCachedUser(){ try { return JSON.parse(localStorage.getItem('record-user')||'null'); } catch { return null; } }
 function readRecordNotifications(){try{return JSON.parse(localStorage.getItem('record-notifications')||'[]')}catch{return []}}
 function saveRecordNotification(item){const rows=readRecordNotifications();if(rows.some(x=>x.id===item.id))return rows;const next=[item,...rows].slice(0,200);try{localStorage.setItem('record-notifications',JSON.stringify(next))}catch{}return next;}
+async function withTimeout(promise,milliseconds,message){let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(message)),milliseconds);})]);}finally{clearTimeout(timer);}}
+async function fetchAndroidUpdateManifest(){
+ const urls=[`${window.location.origin}/android-update.json?ts=${Date.now()}`,`https://raw.githubusercontent.com/David-Verma/Journal/main/android-update.json?ts=${Date.now()}`];
+ let lastError;
+ for(const url of urls){
+  const controller=new AbortController();
+  try{
+   const response=await withTimeout(fetch(url,{cache:'no-store',signal:controller.signal}),8000,'The update server took too long to respond. Try again.');
+   if(!response.ok)throw new Error('The update server returned an error.');
+   return await withTimeout(response.json(),4000,'The update information could not be read.');
+  }catch(error){lastError=error;}finally{controller.abort();}
+ }
+ throw lastError||new Error('Could not reach the RECORD update server. Please try again.');
+}
 const navGroups = [
   ['WORKSPACE', [['Dashboard',LayoutDashboard],['Notifications',Bell],['Watchlists',ListPlus],['Weekly Trade',TrendingUp],['Sheets',FileSpreadsheet],['Options',Target],['Live Market',Activity]]],
   ['TRADING', [['Open Trades',CandlestickChart],['Trade History',History],['Calendar',CalendarDays],['Holidays',CalendarOff]]]
@@ -291,7 +305,7 @@ function App(){
  useEffect(()=>{if(!token||!authReady)return;const lots=db.lotOverrides||{};localStorage.setItem('record-lot-overrides',JSON.stringify(lots));window.dispatchEvent(new CustomEvent('record:lot-overrides',{detail:lots}));},[db.lotOverrides,token,authReady]);
  useEffect(()=>{if(!token||!authReady||!remoteReady||!pwa.online)return;if(skipCloudSync.current){skipCloudSync.current=false;return;}let cancelled=false;const t=setTimeout(()=>{api('/data',{method:'PUT',body:JSON.stringify({data:db})}).then(()=>{if(!cancelled){setSyncError('');localStorage.removeItem('record-sync-pending');}}).catch(e=>{if(!cancelled){setSyncError(e.message||'Sync queued');localStorage.setItem('record-sync-pending','true');}});},700);return()=>{cancelled=true;clearTimeout(t);};},[db,token,authReady,remoteReady,pwa.online]);
   useEffect(()=>{if(!token||!pwa.online||!localStorage.getItem('record-sync-pending'))return;api('/data',{method:'PUT',body:JSON.stringify({data:db})}).then(()=>{localStorage.removeItem('record-sync-pending');setSyncError('');}).catch(()=>{});},[pwa.online,token]);
-  useEffect(()=>{if(!isNativeAndroidApp())return;let active=true;const checkUpdate=async()=>{try{const [res,installed]=await Promise.all([fetch('https://raw.githubusercontent.com/David-Verma/Journal/main/android-update.json?ts='+Date.now(),{cache:'no-store'}),RecordAppUpdater.getInstalledVersion()]);if(!res.ok||!active)return;const latest=await res.json();if(Number(latest.versionCode)>Number(installed.versionCode)){setAvailableAppUpdate(latest);const key='update-'+latest.versionCode;const item={id:key,type:'update',title:'RECORD update available',body:'Version '+latest.versionName+' is ready. Tap Update now to install.',createdAt:new Date().toISOString(),read:false};setNotifications(saveRecordNotification(item));}else setAvailableAppUpdate(null);}catch(error){if(active)console.warn('RECORD update check failed',error);}};checkUpdate();const timer=setInterval(checkUpdate,30*60*1000);const onResume=()=>checkUpdate();document.addEventListener('visibilitychange',onResume);return()=>{active=false;clearInterval(timer);document.removeEventListener('visibilitychange',onResume);};},[]);
+  useEffect(()=>{if(!isNativeAndroidApp())return;let active=true;const checkUpdate=async()=>{try{const [latest,installed]=await Promise.all([fetchAndroidUpdateManifest(),withTimeout(RecordAppUpdater.getInstalledVersion(),6000,'Could not read the installed app version.')]);if(!active)return;if(Number(latest.versionCode)>Number(installed.versionCode)){setAvailableAppUpdate(latest);const key='update-'+latest.versionCode;const item={id:key,type:'update',title:'RECORD update available',body:'Version '+latest.versionName+' is ready. Tap Update now to install.',createdAt:new Date().toISOString(),read:false};setNotifications(saveRecordNotification(item));}else setAvailableAppUpdate(null);}catch(error){if(active)console.warn('RECORD update check failed',error);}};checkUpdate();const timer=setInterval(checkUpdate,30*60*1000);const onResume=()=>checkUpdate();document.addEventListener('visibilitychange',onResume);return()=>{active=false;clearInterval(timer);document.removeEventListener('visibilitychange',onResume);};},[]);
   useEffect(()=>{const weekly=(db.weeklyTrades||[]).filter(x=>x.autoDetected&&['TP Hit','SL Hit'].includes(x.result));for(const trade of weekly){const key='weekly-'+trade.id+'-'+trade.result;if(!readRecordNotifications().some(n=>n.id===key)){const item={id:key,type:'trade',title:trade.symbol+' · '+trade.result,body:'Automatic weekly trade result detected on '+(trade.resultDate||trade.date)+'.',createdAt:trade.resultDetectedAt||new Date().toISOString(),read:false};setNotifications(saveRecordNotification(item));}}},[db.weeklyTrades]);
   useEffect(()=>{const onSheetResult=event=>{const item=event.detail;if(item?.id)setNotifications(saveRecordNotification(item));};window.addEventListener('record:trade-result-notification',onSheetResult);return()=>window.removeEventListener('record:trade-result-notification',onSheetResult);},[]);
   useEffect(()=>{try{localStorage.setItem('record-notifications',JSON.stringify(notifications));}catch{}},[notifications]);
@@ -497,10 +511,8 @@ function NativeAppUpdateCard(){
   try{
    const {RecordAppUpdater}=await import('./native/androidShell.js');
    let installedNow=installed;
-   try{const actual=await RecordAppUpdater.getInstalledVersion();if(actual?.versionCode){installedNow={versionName:actual.versionName||installed.versionName,versionCode:Number(actual.versionCode)};setInstalled(installedNow);}}catch{}
-   const response=await fetch('https://raw.githubusercontent.com/David-Verma/Journal/main/android-update.json?ts='+Date.now(),{cache:'no-store'});
-   if(!response.ok)throw new Error('Could not reach the RECORD update server. Please try again.');
-   const latest=await response.json();
+   try{const actual=await withTimeout(RecordAppUpdater.getInstalledVersion(),6000,'Could not read the installed app version.');if(actual?.versionCode){installedNow={versionName:actual.versionName||installed.versionName,versionCode:Number(actual.versionCode)};setInstalled(installedNow);}}catch{}
+   const latest=await fetchAndroidUpdateManifest();
    if(!Number.isFinite(Number(latest.versionCode))||!latest.versionName||!latest.apkUrl||!/^https:\/\/github\.com\//i.test(latest.apkUrl))throw new Error('The official update information is incomplete or invalid.');
    const available=Number(latest.versionCode)>installedNow.versionCode?latest:null;
    setState({checking:false,installing:false,latest:available,error:'',done:true,message:available?'':'You are using the latest RECORD version.'});
