@@ -1,6 +1,6 @@
 {
-  "versionCode": 39,
-  "versionName": "1.38",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.38/app-release.apk",
-  "changelog": "Weekly Trade lets you choose a ₹5,000, ₹10,000, ₹15,000, or custom profit goal and optionally set a custom stop loss."
+  "versionCode": 40,
+  "versionName": "1.39",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.39/app-release.apk",
+  "changelog": "Sheets adds FYERS connection status, a 10-second quote countdown and manual refresh. Watchlist stock additions use the nearest futures lot size. Trade results can calculate exit price from profit or loss and quantity; entry and exit times are no longer required."
 }
