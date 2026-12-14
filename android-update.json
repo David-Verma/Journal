@@ -1,6 +1,6 @@
 {
-  "versionCode": 40,
-  "versionName": "1.39",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.39/app-release.apk",
-  "changelog": "Sheets adds FYERS connection status, a 10-second quote countdown and manual refresh. Watchlist stock additions use the nearest futures lot size. Trade results can calculate exit price from profit or loss and quantity; entry and exit times are no longer required."
+  "versionCode": 41,
+  "versionName": "1.40",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.40/app-release.apk",
+  "changelog": "Sheets now refreshes only pending positions and uses the last completed NSE daily close after market hours. Unrealized P&L and prices stay aligned across web, PWA, and Android. Summary cards jump to all stocks or pending positions."
 }

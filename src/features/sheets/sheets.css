@@ -4,6 +4,7 @@
 .sheets-export-actions .btn{flex:none}
 .sheets-overview{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:13px}
 .sheets-count-card{display:flex;align-items:center;gap:13px;min-height:94px;padding:18px}
+.sheets-summary-jump{width:100%;text-align:left;color:var(--text);font:inherit;cursor:pointer;transition:transform .18s ease,border-color .18s ease,background .18s ease}.sheets-summary-jump:hover,.sheets-summary-jump:focus-visible{transform:translateY(-2px);border-color:var(--blue)}
 .sheets-count-card>span{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:var(--panel2);color:var(--blue)}
 .sheets-count-card>.sheets-pending-icon{color:var(--amber)}
 .sheets-count-card>.sheets-pnl-icon{color:var(--green);font-size:20px;font-weight:800}

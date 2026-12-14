@@ -194,6 +194,42 @@ async function fetchFyersQuotes(symbols, accessToken) {
   return new Map((body.d || []).filter(item => item.s === 'ok').map(item => [String(item.n || item.v?.symbol || '').toUpperCase(), item.v]));
 }
 
+async function fetchLastCompletedClose(symbol, accessToken) {
+  const today = istDateKey(new Date());
+  const fromDate = new Date(`${today}T00:00:00.000Z`);
+  fromDate.setUTCDate(fromDate.getUTCDate() - 12);
+  const url = new URL(`${fyersApiBase}/data/history`);
+  url.searchParams.set('symbol', symbol);
+  url.searchParams.set('resolution', 'D');
+  url.searchParams.set('date_format', '1');
+  url.searchParams.set('range_from', fromDate.toISOString().slice(0, 10));
+  url.searchParams.set('range_to', today);
+  url.searchParams.set('cont_flag', '1');
+  const response = await fetch(url, { headers: { Authorization: `${process.env.FYERS_APP_ID}:${accessToken}` }, signal: AbortSignal.timeout(10000) });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok || body.s === 'error' || body.s === 'no_data') return null;
+  const candles = (Array.isArray(body.candles) ? body.candles : [])
+    .filter(row => Array.isArray(row) && Number(row[0]) > 0 && Number(row[4]) > 0)
+    .sort((a, b) => Number(a[0]) - Number(b[0]));
+  const candle = candles.at(-1);
+  if (!candle) return null;
+  const priorClose = candles.length > 1 ? Number(candles.at(-2)[4]) : 0;
+  const timestamp = Number(candle[0]);
+  return {
+    price: Number(candle[4]),
+    change: priorClose > 0 ? Number(candle[4]) - priorClose : 0,
+    changePercent: priorClose > 0 ? (Number(candle[4]) - priorClose) / priorClose * 100 : 0,
+    timestamp,
+    open: Number(candle[1]) || null,
+    high: Number(candle[2]) || null,
+    low: Number(candle[3]) || null,
+    previousClose: priorClose || null,
+    volume: Number(candle[5]) || 0,
+    priceBasis: 'Last completed NSE session close',
+    asOf: new Date(timestamp * 1000).toISOString()
+  };
+}
+
 function formatQuote(pair, item, instrumentType = pair.instrumentType || 'Equity') {
   return {
     symbol: pair.symbol,
@@ -834,6 +870,28 @@ router.get('/quotes', async (req, res, next) => {
         : await quotePairs(symbols);
     const credentials = await sessionFor(req.user._id);
     if (!credentials) return res.status(401).json({ error: 'Connect FYERS to load live prices.' });
+    if (String(req.query.basis || '').toLowerCase() === 'close') {
+      const quotes = {};
+      await Promise.all(pairs.map(async pair => {
+        try {
+          let quote = await fetchLastCompletedClose(pair.primary, credentials.accessToken);
+          let sourceType = pair.instrumentType || 'Equity';
+          if (!quote && pair.fallback) {
+            quote = await fetchLastCompletedClose(pair.fallback, credentials.accessToken);
+            sourceType = 'Equity';
+          }
+          if (quote) quotes[pair.symbol] = {
+            symbol: pair.symbol,
+            ...quote,
+            instrumentType: sourceType,
+            contractSymbol: sourceType === 'Futures' ? pair.primary : undefined,
+            expiry: sourceType === 'Futures' ? pair.expiry : undefined
+          };
+        } catch { /* A single missing symbol must not block other pending positions. */ }
+      }));
+      res.set('Cache-Control', 'private, no-store');
+      return res.json({ quotes, priceBasis: 'Last completed NSE session close', asOf: new Date().toISOString() });
+    }
     const responses = await fetchFyersQuotes(pairs.map(pair => pair.primary), credentials.accessToken);
     const missingFallbacks = pairs.filter(pair => pair.fallback && !responses.has(pair.primary));
     if (missingFallbacks.length) {
@@ -849,7 +907,8 @@ router.get('/quotes', async (req, res, next) => {
         if (equity && Number.isFinite(Number(equity.lp))) quotes[pair.symbol] = formatQuote(pair, equity, 'Equity');
       }
     }
-    res.json({ quotes });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ quotes, priceBasis: 'Live FYERS quote', asOf: new Date().toISOString() });
   } catch (error) { next(error); }
 });
 

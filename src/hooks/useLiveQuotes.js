@@ -20,10 +20,12 @@ const subscribers = new Set();
 let pollTimer = null;
 let polling = false;
 let lastPollAt = 0;
+let lastClosePollKey = '';
 let visibilityHandlerAttached = false;
 let appFocused = typeof document === 'undefined' ? true : !document.hidden;
 function publishPollStatus(state, message = '') { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('record:fyers-poll-status', { detail: { state, message, at: Date.now() } })); }
 const isNseMarketHours = () => { const now = new Date(); const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now); const values = Object.fromEntries(parts.map(part => [part.type, part.value])); const minutes = Number(values.hour) * 60 + Number(values.minute); const date = `${values.year}-${values.month}-${values.day}`; return !['Sat', 'Sun'].includes(values.weekday) && !isNseHoliday(date) && minutes >= 555 && minutes < 930; };
+const indiaDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 const cacheKey = (instrument, symbol) => `${instrument}::${symbol}`;
 
@@ -42,39 +44,58 @@ function notifySubscribers() {
   }
 }
 
-async function refreshQuotes() {
-  if (polling || !appFocused || (typeof document !== 'undefined' && document.hidden) || !isNseMarketHours()) return false;
+async function refreshQuotes({ force = false, symbols = null, instrument: requestedInstrument = 'auto' } = {}) {
+  if (polling || (!force && (!appFocused || (typeof document !== 'undefined' && document.hidden)))) return false;
+  const marketOpen = isNseMarketHours();
+  const closeDate = indiaDate();
   const groups = new Map();
-  for (const subscriber of subscribers) {
-    if (!subscriber.enabled) continue;
-    if (!groups.has(subscriber.instrument)) groups.set(subscriber.instrument, new Set());
-    for (const symbol of subscriber.symbols) groups.get(subscriber.instrument).add(symbol);
+  if (symbols) {
+    const unique = [...new Set(symbols.map(value => String(value || '').trim().toUpperCase()).filter(Boolean))];
+    if (unique.length) groups.set(requestedInstrument, new Set(unique));
+  } else {
+    for (const subscriber of subscribers) {
+      if (!subscriber.enabled) continue;
+      if (!groups.has(subscriber.instrument)) groups.set(subscriber.instrument, new Set());
+      for (const symbol of subscriber.symbols) groups.get(subscriber.instrument).add(symbol);
+    }
   }
   if (!groups.size) return false;
+  const closePollKey = `${closeDate}:${[...groups].map(([instrument, names]) => `${instrument}:${[...names].sort().join(',')}`).sort().join('|')}`;
+  if (!marketOpen && !force && lastClosePollKey === closePollKey) return false;
 
   polling = true;
   try {
     const jobs = [];
     const failures = [];
     let successfulBatches = 0;
+    let cacheChanged = false;
+    const closingBasis = !marketOpen;
     for (const [instrument, symbolSet] of groups) {
       const symbols = [...symbolSet];
       for (let index = 0; index < symbols.length; index += 50) {
         const batch = symbols.slice(index, index + 50);
-        jobs.push(api(`/fyers/quotes?symbols=${encodeURIComponent(batch.join(','))}&instrument=${encodeURIComponent(instrument)}`)
+        jobs.push(api(`/fyers/quotes?symbols=${encodeURIComponent(batch.join(','))}&instrument=${encodeURIComponent(instrument)}${closingBasis ? '&basis=close' : ''}`)
           .then(result => {
             const entries = Object.entries(result.quotes || {});
-            if (!entries.length) { failures.push('FYERS returned no quote data.'); return; }
-            for (const [symbol, quote] of entries) quoteCache.set(cacheKey(instrument, symbol), { ...quote, receivedAt: Date.now() });
+            const received = new Set(entries.map(([symbol]) => symbol));
+            if (!entries.length) failures.push('FYERS returned no quote data.');
+            for (const symbol of batch) {
+              if (closingBasis && !received.has(symbol)) cacheChanged = quoteCache.delete(cacheKey(instrument, symbol)) || cacheChanged;
+            }
+            for (const [symbol, quote] of entries) { quoteCache.set(cacheKey(instrument, symbol), { ...quote, receivedAt: Date.now() }); cacheChanged = true; }
+            if (!entries.length) return;
             successfulBatches += 1;
           }).catch(error => { failures.push(error?.message || 'FYERS quote request failed.'); }));
       }
     }
     await Promise.all(jobs);
-    if (successfulBatches) {
+    if (closingBasis) lastClosePollKey = closePollKey;
+    if (successfulBatches || cacheChanged) {
       persistQuoteCache();
       lastPollAt = Date.now();
       notifySubscribers();
+    }
+    if (successfulBatches) {
       publishPollStatus(failures.length ? 'partial' : 'ok', failures[0] || '');
       return true;
     } else {
@@ -89,7 +110,11 @@ async function refreshQuotes() {
 }
 
 export async function refreshLiveQuotesNow() {
-  return refreshQuotes();
+  return refreshQuotes({ force: true });
+}
+
+export async function refreshSymbolsQuotesNow(symbols, instrument = 'auto') {
+  return refreshQuotes({ force: true, symbols, instrument });
 }
 
 function startSharedPoller() {

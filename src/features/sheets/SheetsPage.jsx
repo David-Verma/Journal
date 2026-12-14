@@ -8,7 +8,7 @@ import { calculateSheetAverageExitPrice, calculateSheetRealizedPnl } from '../..
 import StockAutocomplete from '../../components/StockAutocomplete.jsx';
 import InvestmentQuantityInput from '../../components/InvestmentQuantityInput.jsx';
 import { wholeSharesForBudget } from '../../utils/investment.js';
-import useLiveQuotes, { refreshLiveQuotesNow } from '../../hooks/useLiveQuotes.js';
+import useLiveQuotes, { refreshSymbolsQuotesNow } from '../../hooks/useLiveQuotes.js';
 import { fetchFyersQuote } from '../../services/fyers.js';
 import { saveAndOpenExport, shareProtectedExport } from '../../utils/protectedShare.js';
 import './sheets.css';
@@ -88,6 +88,7 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
   const selectedSymbol = useRef('');
   const dailyPriceRequest = useRef(0);
   const autoResultIds = useRef(new Set());
+  const entriesListRef = useRef(null);
 
   async function loadEntries() {
     setLoading(true);
@@ -106,14 +107,15 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
     setRefreshingQuotes(true);
     try {
       const [quoteUpdated, status] = await Promise.all([
-        refreshLiveQuotesNow(),
+        refreshSymbolsQuotesNow(entries.filter(entry => entry.result === 'Pending').map(entry => entry.symbol)),
         api('/fyers/status')
       ]);
       setFyersConnection({ ...status, loading: false });
       if (!status.connected) setNotice(status.message || 'FYERS is not connected. Connect it in Settings to load current prices.');
-      else if (!isMarketOpenNow()) setNotice('FYERS is connected. Live quote refresh resumes during NSE market hours.');
-      else if (!quoteUpdated && !pendingCount) setNotice('FYERS is connected. Add an open Sheet position to fetch its live price.');
-      else setNotice('FYERS live quotes refreshed.');
+      else if (!pendingCount) setNotice('FYERS is connected. There are no pending Sheet positions to refresh.');
+      else if (!quoteUpdated) setNotice('FYERS did not return a price for the pending Sheet positions. Try again shortly.');
+      else if (!isMarketOpenNow()) setNotice(`Loaded the last completed NSE closing price for ${pendingCount} pending Sheet ${pendingCount === 1 ? 'position' : 'positions'}.`);
+      else setNotice(`Refreshed FYERS prices for ${pendingCount} pending Sheet ${pendingCount === 1 ? 'position' : 'positions'}.`);
     } catch (refreshError) {
       setFyersConnection(current => ({ ...current, loading: false, connected: false, message: refreshError.message || 'FYERS refresh failed.' }));
       setNotice(refreshError.message || 'Could not refresh FYERS data.');
@@ -234,6 +236,12 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
     || (sheetStatusFilter === 'Pending' ? entry.result === 'Pending' : entry.result !== 'Pending'));
   const periodPendingCount = periodEntries.filter(entry => entry.result === 'Pending').length;
   const periodCompletedCount = periodEntries.length - periodPendingCount;
+  const scrollToSheetEntries = status => {
+    setSelectedSheetDate('');
+    setShowPerformanceDetails(false);
+    setSheetStatusFilter(status);
+    window.requestAnimationFrame(() => entriesListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
   const tightLevels = useMemo(() => {
     const high = Number(form.dayHigh), low = Number(form.dayLow), close = Number(form.entry);
     if (!(high > 0 && low > 0 && close > 0 && high >= low)) return { tp: null, sl: null };
@@ -599,8 +607,8 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
     </header>
 
     <section className="sheets-overview" aria-label="Sheet totals">
-      <article className="panel sheets-count-card"><span className="sheets-count-icon"><FileSpreadsheet size={20}/></span><div><small>Total stocks saved</small><strong>{entries.length}</strong></div></article>
-      <article className="panel sheets-count-card"><span className="sheets-pending-icon"><RefreshCw size={19}/></span><div><small>Pending results</small><strong>{pendingCount}</strong></div></article>
+      <button type="button" className="panel sheets-count-card sheets-summary-jump" onClick={() => scrollToSheetEntries('All')} aria-label="Show all saved Sheet stocks"><span className="sheets-count-icon"><FileSpreadsheet size={20}/></span><div><small>Total stocks saved</small><strong>{entries.length}</strong><small>View all dates</small></div></button>
+      <button type="button" className="panel sheets-count-card sheets-summary-jump" onClick={() => scrollToSheetEntries('Pending')} aria-label="Show pending Sheet results across all dates"><span className="sheets-pending-icon"><RefreshCw size={19}/></span><div><small>Pending results</small><strong>{pendingCount}</strong><small>View pending across all dates</small></div></button>
       <button type="button" className={`panel sheets-count-card sheets-pnl-card ${totalPnl > 0 ? 'profit' : totalPnl < 0 ? 'loss' : ''}`} onClick={() => setPnlDetailsType('realized')} aria-label={`Realized Sheet P&L ${money(totalPnl)}. View per-stock details`}>
         <span className="sheets-pnl-icon">₹</span><div><small>Realized P&amp;L</small><strong>{money(totalPnl)}</strong><small>Profit {money(realizedProfit)} · Loss {money(realizedLoss)} · View details</small></div>
       </button>
@@ -610,7 +618,7 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
       <article className={`panel sheets-count-card sheets-fyers-status-card${fyersConnection.connected ? ' connected' : ''}`}>
         <span className="sheets-fyers-status-icon">{fyersConnection.connected ? <Wifi size={19}/> : <WifiOff size={19}/>}</span>
         <div><small>FYERS connection</small><strong>{fyersConnection.loading ? 'Checking…' : fyersConnection.connected ? 'Connected' : 'Not connected'}</strong>
-          <small>{!fyersConnection.connected ? (fyersConnection.message || 'Connect FYERS in Settings') : !isMarketOpenNow() ? 'Quotes resume during NSE market hours' : quotePoll.state === 'error' ? (quotePoll.message || 'Quote request failed') : pendingCount ? `Auto-refresh in ${String(pollCountdown).padStart(2, '0')}s · every 10s` : 'Connected · no open positions to refresh'}</small>
+          <small>{!fyersConnection.connected ? (fyersConnection.message || 'Connect FYERS in Settings') : !isMarketOpenNow() ? 'Last completed NSE close · tap Fetch now to refresh pending positions' : quotePoll.state === 'error' ? (quotePoll.message || 'Quote request failed') : pendingCount ? `Auto-refresh in ${String(pollCountdown).padStart(2, '0')}s · every 10s` : 'Connected · no open positions to refresh'}</small>
           {quotePoll.at > 0 && <small>Last quote refresh {new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(quotePoll.at)}</small>}
         </div>
         <button className="sheets-fyers-refresh" type="button" onClick={refreshFyersData} disabled={refreshingQuotes} aria-label="Refresh FYERS connection and quotes" title="Refresh FYERS connection and live quotes"><RefreshCw size={16} className={refreshingQuotes ? 'spin' : ''}/><span>{refreshingQuotes ? 'Fetching…' : 'Fetch now'}</span></button>
@@ -661,7 +669,7 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
       <div className="sheets-form-actions"><span>{multiAddEnabled && !editingId ? 'Review the list above; each stock keeps its own prices and budget.' : 'Saved privately to your account'}</span><button className="btn primary" type="submit" disabled={saving || (multiAddEnabled && !editingId ? !multiQueue.length || multiQueue.some(item => item.loading || item.error || !(Number(item.entry) > 0 && Number(item.tp) > 0 && Number(item.sl) > 0 && Number(item.quantity) > 0)) : !form.symbol.trim() || !form.date || !form.entry || !form.tp || !form.sl || !Number.isInteger(Number(form.quantity)) || Number(form.quantity)<1)}>{saving ? 'Saving…' : <><Plus size={16}/>{multiAddEnabled && !editingId ? `Add ${multiQueue.length || ''} ${multiQueue.length === 1 ? 'stock' : 'stocks'}` : editingId ? 'Save changes' : 'Add stock'}</>}</button></div>
     </form>}
 
-    <section className="sheets-list-section">
+    <section className="sheets-list-section" ref={entriesListRef}>
       <div className="sheets-list-heading"><div><h2>All stocks</h2><p>{entries.length} {entries.length === 1 ? 'stock' : 'stocks'} saved</p></div><button className="text-btn" type="button" onClick={loadEntries} disabled={loading}><RefreshCw size={15}/> Refresh</button></div>
       {!loading && sheetSessions.length > 0 && <div className="sheets-session-picker"><button type="button" className={`sheets-session-card ${!selectedSheetDate ? 'selected' : ''}`} onClick={showAllSheetHistory}><b>All dates · Full history</b><span>{entries.length} stocks · {pendingCount} pending · Invested {money(allDatesInvested)}</span><strong>{money(totalPnl)}</strong></button>{sheetSessions.map(session => <button type="button" key={session.date} className={`sheets-session-card ${selectedSheetDate === session.date ? 'selected' : ''}`} onClick={() => openSessionHistory(session.date)}><b>{displayDate(session.date)}</b><span>{session.count} stocks · Invested {money(session.invested)} · {session.pending} pending · {session.completed} completed</span><strong className={session.pnl > 0 ? 'profit' : session.pnl < 0 ? 'loss' : ''}>{money(session.pnl)}</strong></button>)}</div>}
       {showPerformanceDetails && <SheetHistoryDetails entries={periodEntries} liveQuotes={liveQuotes} selectedDate={selectedSheetDate} onClose={() => setShowPerformanceDetails(false)}/>}
@@ -682,7 +690,7 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
           const levelsRange = Number(entry.tp) - Number(entry.sl);
           const levelProgress = livePrice === null || levelsRange <= 0 ? null : Math.max(0, Math.min(100, (livePrice - Number(entry.sl)) / levelsRange * 100));
           return <article className={`panel sheets-entry-card${isExpanded ? ' is-expanded' : ''}`} key={entry._id}>
-          <div className="sheets-stock-identity"><span className="sheets-symbol-mark">{entry.symbol.slice(0, 1)}</span><div className="sheets-identity-copy"><h3>{entry.symbol}</h3><small>{displayDate(entry.date)}{entry.dayInstrument === 'Futures' ? ' · Futures' : ''}</small>{entry.result !== 'Pending' && (entry.exitDate || entry.updatedAt) && <small>Exited {displayDate(entry.exitDate || dateInIndia(entry.updatedAt))}</small>}{entry.result === 'Pending' && <div className={`sheets-live-quote${quoteChange > 0 ? ' up' : quoteChange < 0 ? ' down' : ''}`} aria-live="polite"><span className="sheets-live-dot"/><span><small>LTP · {quote?.instrumentType === 'Futures' ? 'FUTURES' : 'LIVE'}</small><b>{Number.isFinite(Number(quote?.price)) ? money(quote.price) : 'Waiting for quote'}</b></span></div>}</div></div>
+          <div className="sheets-stock-identity"><span className="sheets-symbol-mark">{entry.symbol.slice(0, 1)}</span><div className="sheets-identity-copy"><h3>{entry.symbol}</h3><small>{displayDate(entry.date)}{entry.dayInstrument === 'Futures' ? ' · Futures' : ''}</small>{entry.result !== 'Pending' && (entry.exitDate || entry.updatedAt) && <small>Exited {displayDate(entry.exitDate || dateInIndia(entry.updatedAt))}</small>}{entry.result === 'Pending' && <div className={`sheets-live-quote${quoteChange > 0 ? ' up' : quoteChange < 0 ? ' down' : ''}`} aria-live="polite"><span className="sheets-live-dot"/><span><small>{quote?.priceBasis ? 'CLOSE' : `LTP · ${quote?.instrumentType === 'Futures' ? 'FUTURES' : 'LIVE'}`}</small><b>{Number.isFinite(Number(quote?.price)) ? money(quote.price) : 'Waiting for quote'}</b></span></div>}</div></div>
           <div className="sheets-price"><small>ENTRY</small><b>{entry.entry ? money(entry.entry) : '—'}</b></div>
           <div className="sheets-price"><small>TP</small><b>{Number(entry.tp).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>
           <div className="sheets-price"><small>SL</small><b>{Number(entry.sl).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>
@@ -692,16 +700,16 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
           {isExpanded && <section className="sheets-expanded-details" id={`sheet-details-${entry._id}`} aria-label={`${entry.symbol} full trade details`}>
             <div className="sheets-expanded-heading"><div><span className="eyebrow">TRADE DETAILS</span><h4>{entry.symbol} · {displayDate(entry.date)}</h4></div><span className={`sheets-detail-status ${entry.result.toLowerCase().replaceAll(' ', '-')}`}>{entry.result}</span></div>
             <div className="sheets-expanded-grid">
-              <div><small>Live futures price</small><b className={quoteChange > 0 ? 'profit' : quoteChange < 0 ? 'loss' : ''}>{entry.result === 'Pending' && livePrice !== null ? money(livePrice) : entry.result === 'Pending' ? 'Unavailable' : 'Closed'}</b><span>{quote?.instrumentType === 'Futures' ? `FYERS · ${quote.expiry ? `expires ${new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(quote.expiry))}` : 'futures contract'}` : quote ? 'FYERS quote' : 'Refreshes about every 10 seconds'}</span></div>
+              <div><small>{quote?.priceBasis ? 'Last NSE close' : 'Live futures price'}</small><b className={quoteChange > 0 ? 'profit' : quoteChange < 0 ? 'loss' : ''}>{entry.result === 'Pending' && livePrice !== null ? money(livePrice) : entry.result === 'Pending' ? 'Unavailable' : 'Closed'}</b><span>{quote?.priceBasis || (quote?.instrumentType === 'Futures' ? `FYERS · ${quote.expiry ? `expires ${new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(quote.expiry))}` : 'futures contract'}` : quote ? 'FYERS quote' : 'Refreshes about every 10 seconds')}</span></div>
               <div><small>Contract</small><b>{entry.dayContractSymbol || 'Not recorded'}</b><span>{entry.dayInstrument || 'Instrument not recorded'}</span></div>
               <div><small>Entry · Target · Stop</small><b>{money(entry.entry)} · {money(entry.tp)} · {money(entry.sl)}</b><span>Trade levels per share</span></div>
               <div><small>Quantity remaining</small><b>{Number(remainingQuantity).toLocaleString('en-IN')} / {Number(entry.quantity || 0).toLocaleString('en-IN')} shares</b><span>{entry.investmentAmount ? `Investment budget ${money(entry.investmentAmount)}` : `Position value ${money(Number(entry.entry || 0) * Number(entry.quantity || 0))}`}</span></div>
               <div><small>Day high · low · close</small><b>{entry.dayHigh ? money(entry.dayHigh) : '—'} · {entry.dayLow ? money(entry.dayLow) : '—'}</b><span>Close {entry.dayClose ? money(entry.dayClose) : 'Not recorded'}</span></div>
               <div><small>Realized P&amp;L</small><b className={(sheetPnl(entry) || 0) > 0 ? 'profit' : (sheetPnl(entry) || 0) < 0 ? 'loss' : ''}>{sheetPnl(entry) === null ? 'Not realized' : money(sheetPnl(entry))}</b><span>{entry.exitDate ? `Last exit ${displayDate(entry.exitDate)}` : 'Final result not recorded'}</span></div>
-              <div><small>Unrealized P&amp;L</small><b className={unrealizedPnl === null ? '' : unrealizedPnl > 0 ? 'profit' : unrealizedPnl < 0 ? 'loss' : ''}>{unrealizedPnl === null ? 'Unavailable' : money(unrealizedPnl)}</b><span>{entry.result === 'Pending' ? `Based on LTP × ${remainingQuantity} remaining shares` : 'No open quantity'}</span></div>
+              <div><small>Unrealized P&amp;L</small><b className={unrealizedPnl === null ? '' : unrealizedPnl > 0 ? 'profit' : unrealizedPnl < 0 ? 'loss' : ''}>{unrealizedPnl === null ? 'Unavailable' : money(unrealizedPnl)}</b><span>{entry.result === 'Pending' ? `Based on ${quote?.priceBasis ? 'last close' : 'LTP'} × ${remainingQuantity} remaining shares` : 'No open quantity'}</span></div>
             </div>
             {entry.result === 'Pending' && <section className="sheets-level-tracker" aria-label="Live price distance to target and stop loss">
-              <div className="sheets-level-tracker-head"><div><span className="eyebrow">LIVE LEVEL TRACKER</span><h5>How far are TP and SL from LTP?</h5></div><span>{livePrice === null ? 'Waiting for live quote' : `LTP ${money(livePrice)}`}</span></div>
+              <div className="sheets-level-tracker-head"><div><span className="eyebrow">PRICE LEVEL TRACKER</span><h5>How far are TP and SL from the market price?</h5></div><span>{livePrice === null ? 'Waiting for FYERS price' : `${quote?.priceBasis ? 'Close' : 'LTP'} ${money(livePrice)}`}</span></div>
               <div className="sheets-level-distance-grid">
                 <article className="target"><div><small>TAKE PROFIT</small><b>{money(entry.tp)}</b></div><strong>{targetGap === null ? '—' : `${targetGap < 0 ? 'Passed by' : 'Remaining'} ${money(Math.abs(targetGap))}`}</strong><span>{targetGapPercent === null ? 'Distance unavailable' : `${targetGapPercent.toFixed(2)}% ${targetGap < 0 ? 'above target' : 'to target'}`}</span></article>
                 <article className="stop"><div><small>STOP LOSS</small><b>{money(entry.sl)}</b></div><strong>{stopGap === null ? '—' : `${stopGap < 0 ? 'Below stop by' : 'Remaining'} ${money(Math.abs(stopGap))}`}</strong><span>{stopGapPercent === null ? 'Distance unavailable' : `${stopGapPercent.toFixed(2)}% ${stopGap < 0 ? 'below stop' : 'to stop'}`}</span></article>

@@ -65,14 +65,13 @@ jobs:
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.39
-          name: RECORD Android v1.39
+          tag_name: android-v1.40
+          name: RECORD Android v1.40
           body: |
-            RECORD Android v1.39
-            - Sheets displays the FYERS connection state, 10-second live quote countdown, and manual refresh.
-            - Watchlist stock additions save the nearest current futures lot size, respecting uploaded lot overrides.
-            - Watchlist results calculate exit price from the entered profit or loss and share quantity.
-            - Removed required entry and exit time fields while retaining trading dates.
+            RECORD Android v1.40
+            - Sheets refreshes only pending positions and uses FYERS last completed NSE daily closes after market hours.
+            - Unrealized P&L quote marks align across web, PWA, and Android.
+            - Summary cards jump to all Sheet stocks or pending positions.
           files: android/app/build/outputs/apk/release/app-release.apk
           make_latest: true
 
