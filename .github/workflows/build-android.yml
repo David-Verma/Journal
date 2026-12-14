@@ -65,12 +65,12 @@ jobs:
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.43
-          name: RECORD Android v1.43
+          tag_name: android-v1.44
+          name: RECORD Android v1.44
           body: |
-            RECORD Android v1.43
-            - Long-pressing regular app text no longer selects or opens the copy menu.
-            - Text remains selectable and editable in input fields.
+            RECORD Android v1.44
+            - Sheets TP and SL levels and results are manual; no automatic levels or hit detection.
+            - Sheet quotes, unrealized P&L, and manual exits use the saved futures contract.
           files: android/app/build/outputs/apk/release/app-release.apk
           make_latest: true
 

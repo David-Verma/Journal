@@ -1,6 +1,6 @@
 {
-  "versionCode": 44,
-  "versionName": "1.43",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.43/app-release.apk",
-  "changelog": "Disable long-press text selection and copy menus in the Android app while preserving text selection and editing in input fields."
+  "versionCode": 45,
+  "versionName": "1.44",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.44/app-release.apk",
+  "changelog": "Sheets no longer generates or detects TP/SL automatically. Open Sheet prices and unrealized P&L now use the saved futures contract, and manual exits use that contract too."
 }

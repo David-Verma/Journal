@@ -8,7 +8,7 @@ import { calculateSheetAverageExitPrice, calculateSheetRealizedPnl } from '../..
 import StockAutocomplete from '../../components/StockAutocomplete.jsx';
 import InvestmentQuantityInput from '../../components/InvestmentQuantityInput.jsx';
 import { wholeSharesForBudget } from '../../utils/investment.js';
-import useLiveQuotes, { refreshSymbolsQuotesNow } from '../../hooks/useLiveQuotes.js';
+import useLiveQuotes, { refreshQuoteGroupsNow } from '../../hooks/useLiveQuotes.js';
 import { fetchFyersQuote } from '../../services/fyers.js';
 import { saveAndOpenExport, shareProtectedExport } from '../../utils/protectedShare.js';
 import './sheets.css';
@@ -87,7 +87,6 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
   const [pollCountdown, setPollCountdown] = useState(10);
   const selectedSymbol = useRef('');
   const dailyPriceRequest = useRef(0);
-  const autoResultIds = useRef(new Set());
   const entriesListRef = useRef(null);
 
   async function loadEntries() {
@@ -106,8 +105,13 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
   async function refreshFyersData() {
     setRefreshingQuotes(true);
     try {
+      const pending = entries.filter(entry => entry.result === 'Pending');
+      const groups = {
+        auto: pending.filter(entry => !entry.dayContractSymbol).map(entry => entry.symbol),
+        futures: pending.filter(entry => entry.dayContractSymbol).map(entry => entry.dayContractSymbol)
+      };
       const [quoteUpdated, status] = await Promise.all([
-        refreshSymbolsQuotesNow(entries.filter(entry => entry.result === 'Pending').map(entry => entry.symbol)),
+        refreshQuoteGroupsNow(groups),
         api('/fyers/status')
       ]);
       setFyersConnection({ ...status, loading: false });
@@ -157,7 +161,18 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
     onInitialEditHandled();
   }, [initialEditId, loading, entries, handledEditRequestId]);
   const pendingCount = useMemo(() => entries.filter(entry => entry.result === 'Pending').length, [entries]);
-  const liveQuotes = useLiveQuotes(entries.filter(entry => entry.result === 'Pending').map(entry => entry.symbol));
+  const pendingEntries = entries.filter(entry => entry.result === 'Pending');
+  const futuresQuoteContracts = pendingEntries.filter(entry => entry.dayContractSymbol).map(entry => entry.dayContractSymbol);
+  const autoQuoteSymbols = pendingEntries.filter(entry => !entry.dayContractSymbol).map(entry => entry.symbol);
+  const futuresQuotes = useLiveQuotes(futuresQuoteContracts, true, 'futures');
+  const autoQuotes = useLiveQuotes(autoQuoteSymbols);
+  const liveQuotes = useMemo(() => {
+    const result = { ...autoQuotes };
+    for (const entry of pendingEntries) {
+      if (entry.dayContractSymbol && futuresQuotes[entry.dayContractSymbol]) result[String(entry.symbol || '').toUpperCase()] = futuresQuotes[entry.dayContractSymbol];
+    }
+    return result;
+  }, [pendingEntries, futuresQuotes, autoQuotes]);
   const totalPnl = useMemo(() => entries.reduce((sum, entry) => sum + (sheetPnl(entry) ?? 0), 0), [entries]);
   const realizedRows = useMemo(() => entries.map(entry => ({ entry, value: sheetPnl(entry) })).filter(row => row.value !== null), [entries]);
   const realizedProfit = useMemo(() => realizedRows.reduce((sum, row) => sum + Math.max(0, row.value), 0), [realizedRows]);
@@ -242,38 +257,12 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
     setSheetStatusFilter(status);
     window.requestAnimationFrame(() => entriesListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
-  const tightLevels = useMemo(() => {
-    const high = Number(form.dayHigh), low = Number(form.dayLow), close = Number(form.entry);
-    if (!(high > 0 && low > 0 && close > 0 && high >= low)) return { tp: null, sl: null };
-    return { tp: Number((close + (high - low) / 2).toFixed(2)), sl: Number(low.toFixed(2)) };
-  }, [form.dayHigh, form.dayLow, form.entry]);
-  const targetPreview = Number(form.tp) > 0 && Number(form.entry) > 0 && Number(form.quantity) > 0
-    ? (Number(form.tp) - Number(form.entry)) * Number(form.quantity) : null;
-  const stopPreview = Number(form.sl) > 0 && Number(form.entry) > 0 && Number(form.quantity) > 0
-    ? (Number(form.sl) - Number(form.entry)) * Number(form.quantity) : null;
-  const previewRoi = value => Number(form.entry) > 0 && Number(form.quantity) > 0
-    ? value / (Number(form.entry) * Number(form.quantity)) * 100 : null;
   const previewPnl = sheetPnl({ ...form, entry: Number(form.entry), tp: Number(form.tp), sl: Number(form.sl), quantity: Number(form.quantity) });
   const exitRemainingPreview = Math.max(0, Number(form.quantity) - (editingId ? (entries.find(entry => entry._id === editingId)?.exitFills || []).reduce((sum, fill) => sum + Number(fill.quantity), 0) : 0));
   const exitQuantityPreview = form.result === 'Exit' && Number(form.exitPercent) > 0 ? Math.min(exitRemainingPreview, Math.max(1, Math.round(exitRemainingPreview * Number(form.exitPercent) / 100))) : 0;
 
   function updateForm(key, value) {
-    setForm(current => {
-      if (key === 'dayHigh' || key === 'dayLow') {
-        const next = { ...current, [key]: value };
-        const high = Number(next.dayHigh), low = Number(next.dayLow), close = Number(next.entry);
-        if (high > 0 && low > 0 && close > 0 && high >= low) next.tp = String(Number((close + (high - low) / 2).toFixed(2)));
-        if (low > 0) next.sl = String(Number(low.toFixed(2)));
-        return next;
-      }
-      if (key === 'entry') {
-        const next = { ...current, entry: value, dayClose: value };
-        const high = Number(next.dayHigh), low = Number(next.dayLow), close = Number(value);
-        if (high > 0 && low > 0 && close > 0 && high >= low) next.tp = String(Number((close + (high - low) / 2).toFixed(2)));
-        return next;
-      }
-      return { ...current, [key]: value };
-    });
+    setForm(current => key === 'entry' ? { ...current, entry: value, dayClose: value } : { ...current, [key]: value });
   }
 
   async function fetchAvailableFutures(symbol) {
@@ -304,19 +293,28 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
       if (requestId !== dailyPriceRequest.current) return;
       const high = Number(data.high), low = Number(data.low), close = Number(data.close);
       if (!(high > 0 && low > 0 && close > 0 && high >= low)) throw new Error('FYERS returned invalid OHLC values; nothing was filled.');
-      const target = Number((close + (high - low) / 2).toFixed(2));
       setForm(current => current.symbol.toUpperCase() === symbol.toUpperCase() && current.date === date
-        ? { ...current, dayHigh: String(high), dayLow: String(low), dayClose: String(close), entry: String(close), sl: String(low), tp: String(target) }
+        ? { ...current, dayHigh: String(high), dayLow: String(low), dayClose: String(close), entry: String(close) }
         : current);
       setForm(current => current.symbol.toUpperCase() === symbol.toUpperCase() && current.date === date
         ? { ...current, dayInstrument: 'Futures', dayContractSymbol: data.contractSymbol || contractSymbol }
         : current);
-      setDailyPriceMessage(`Loaded ${date} prices from FUT ${data.contractSymbol}. Entry, target and stop loss are editable.`);
+      setDailyPriceMessage(`Loaded ${date} futures OHLC from ${data.contractSymbol}. Entry uses the fetched close; enter target and stop loss manually.`);
     } catch (lookupError) {
       if (requestId === dailyPriceRequest.current) setDailyPriceMessage(lookupError.message || 'Could not load daily prices. Enter values manually.');
     } finally {
       if (requestId === dailyPriceRequest.current) setDailyPriceLoading(false);
     }
+  }
+
+  async function fetchSheetPositionQuote(entry) {
+    if (!entry.dayContractSymbol) return fetchFyersQuote(entry.symbol);
+    const query = new URLSearchParams({ symbols: entry.dayContractSymbol, instrument: 'futures' });
+    if (!isMarketOpenNow()) query.set('basis', 'close');
+    const result = await api(`/fyers/quotes?${query}`);
+    const quote = result.quotes?.[entry.dayContractSymbol];
+    if (!(Number(quote?.price) > 0)) throw new Error(`FYERS did not return a price for ${entry.dayContractSymbol}. The position is unchanged.`);
+    return quote;
   }
 
   async function loadQueuedPrices(id, symbol, date, contractSymbol = '') {
@@ -338,7 +336,7 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
         ...item, loading: false, error: '', contracts: contracts.length ? contracts : item.contracts,
         contractSymbol: candle.contractSymbol || selectedContract, dayInstrument: 'Futures',
         dayHigh: String(high), dayLow: String(low), dayClose: String(close), entry: String(close),
-        tp: String(Number((close + (high - low) / 2).toFixed(2))), sl: String(low.toFixed(2)),
+        tp: '', sl: '',
         quantity: String(wholeSharesForBudget(item.investmentAmount, close) || '')
       } : item));
     } catch (loadError) {
@@ -361,15 +359,10 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
     setMultiQueue(current => current.map(item => {
       if (item.id !== id) return item;
       const next = { ...item, [key]: value };
-      const high = Number(next.dayHigh), low = Number(next.dayLow), close = Number(next.entry);
+      const close = Number(next.entry);
       if (key === 'entry') {
         next.dayClose = value;
-        if (high > 0 && low > 0 && close > 0 && high >= low) next.tp = String(Number((close + (high - low) / 2).toFixed(2)));
         next.quantity = String(wholeSharesForBudget(next.investmentAmount, close) || '');
-      }
-      if (key === 'dayHigh' || key === 'dayLow') {
-        if (high > 0 && low > 0 && close > 0 && high >= low) next.tp = String(Number((close + (high - low) / 2).toFixed(2)));
-        if (low > 0) next.sl = String(Number(low.toFixed(2)));
       }
       if (key === 'investmentAmount') next.quantity = String(wholeSharesForBudget(value, close) || '');
       return next;
@@ -448,7 +441,6 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
       quantity: Number(form.quantity),
       investmentAmount: form.quantityMode === 'investment' ? Number(form.investmentAmount) : null,
       exitPrice: form.result === 'Exit' ? Number(form.exitPrice) : null,
-      // The fetched formula provides defaults; the user may adjust TP and SL before saving.
       enforceTightLevels: false,
       exitFill: form.result === 'Exit' ? { quantity: exitQuantity, price: Number(form.exitPrice), date: form.exitDate || indiaDate() } : null
     };
@@ -495,14 +487,14 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
     }
   }
 
-  const updateResult = useCallback(async (entry, result, automatic = false) => {
+  const updateResult = useCallback(async (entry, result) => {
     if (result === entry.result) return;
-    if (!automatic && !window.confirm(`Change ${entry.symbol} from ${entry.result} to ${result}?`)) return;
+    if (!window.confirm(`Change ${entry.symbol} from ${entry.result} to ${result}?`)) return;
     if (result === 'Exit') {
       setUpdatingId(entry._id);
       setError(''); setNotice('');
       try {
-        const quote = await fetchFyersQuote(entry.symbol);
+        const quote = await fetchSheetPositionQuote(entry);
         if (!(Number(quote?.price) > 0)) throw new Error(`Could not fetch a current price for ${entry.symbol}. The position is unchanged.`);
         const exited = Array.isArray(entry.exitFills) ? entry.exitFills.reduce((sum, fill) => sum + Number(fill.quantity), 0) : 0;
         const remaining = Math.max(0, Number(entry.quantity) - exited);
@@ -534,7 +526,6 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
           quantity: Number(entry.quantity),
           investmentAmount: entry.investmentAmount ?? null,
           result,
-          automatic,
           exitPrice: null,
           exitFill: null
         })
@@ -546,21 +537,6 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
       setUpdatingId('');
     }
   }, []);
-
-  useEffect(() => {
-    for (const entry of entries) {
-      if (entry.result !== 'Pending' || !(Number(entry.tp) > Number(entry.sl))) continue;
-      const quote = liveQuotes[String(entry.symbol || '').toUpperCase()];
-      if (!quote || autoResultIds.current.has(entry._id)) continue;
-      const price = Number(quote.price);
-      const reachedResult = price >= Number(entry.tp) ? 'TP Hit'
-        : price <= Number(entry.sl) ? 'SL Hit'
-          : null;
-      if (!reachedResult) continue;
-      autoResultIds.current.add(entry._id);
-      updateResult(entry, reachedResult, true).finally(() => autoResultIds.current.delete(entry._id));
-    }
-  }, [entries, liveQuotes, updateResult]);
 
   function createExcelFile() {
     const headers = ['Date', 'Stock name', 'Entry', 'Exit', 'Difference (Points)', 'Quantity', 'Result', 'P&L (₹)'];
@@ -602,7 +578,7 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
 
   return <div className="sheets-page">
     <header className="page-head sheets-heading">
-      <div><div className="eyebrow">METHOD B · SHEET</div><h1>Method B = See Today, Trade Today, Exit Tomorrow</h1><p>Save entry, target, stop loss, and quantity. Mark TP Hit or SL Hit to calculate profit or loss automatically.</p><small className="sheets-auto-result-note">Pending long setups check the latest quote about every 10 seconds and mark TP/SL when reached. You can edit the result anytime.</small></div>
+      <div><div className="eyebrow">METHOD B · SHEET</div><h1>Method B = See Today, Trade Today, Exit Tomorrow</h1><p>Entry, target, stop loss, and result stay under your control. Unrealized P&amp;L updates from the selected FYERS futures contract.</p><small className="sheets-auto-result-note">TP and SL are never generated or marked automatically. Enter levels and record outcomes manually.</small></div>
       <div className="sheets-export-actions"><button className="btn primary" type="button" onClick={shareExcel} disabled={!entries.length || sharing}><Share2 size={16}/>{sharing ? 'Preparing file…' : 'Share protected'}</button><button className="btn subtle" type="button" onClick={downloadExcel} disabled={!entries.length}><Download size={16}/> Download &amp; Open</button></div>
     </header>
 
@@ -658,11 +634,6 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
       {multiAddEnabled && !editingId && <section className="sheets-multi-queue" aria-live="polite"><div className="sheets-multi-queue-heading"><b>Stocks to add</b><span>{multiQueue.length} selected · {displayDate(form.date)}</span></div>{multiQueue.length ? <div className="sheets-multi-queue-list">{multiQueue.map(item => <article className="sheets-multi-queue-item" key={item.id}><div className="sheets-multi-queue-top"><div><b>{item.name}</b><small>{item.symbol}{item.loading ? ' · Loading futures prices…' : item.contractSymbol ? ` · ${item.contractSymbol}` : ''}</small></div><button type="button" className="icon-btn sheets-delete" disabled={saving} onClick={() => setMultiQueue(current => current.filter(row => row.id !== item.id))} aria-label={`Remove ${item.symbol} from the list`}><X size={15}/></button></div>{item.error ? <p className="sheets-message error">{item.error}<button type="button" className="text-btn" disabled={item.loading} onClick={() => loadQueuedPrices(item.id, item.symbol, form.date, item.contractSymbol)}>Retry</button></p> : item.loading ? <p className="muted">Fetching this date’s futures OHLC and nearest expiry…</p> : <><div className="sheets-queue-contract"><small>Futures expiry</small><select value={item.contractSymbol} disabled={!item.contracts.length || saving} onChange={event => loadQueuedPrices(item.id, item.symbol, form.date, event.target.value)}>{item.contracts.length ? item.contracts.map((contract, index) => <option key={contract.symbol} value={contract.symbol}>{index === 0 ? 'Nearest · ' : ''}{contract.expiryDate} · {contract.symbol}</option>) : <option value={item.contractSymbol}>{item.contractSymbol}</option>}</select></div><div className="sheets-queue-fields"><label>Entry<input type="number" min="0.01" step="any" value={item.entry} onChange={event => updateQueuedStock(item.id, 'entry', event.target.value)}/></label><label>High<input type="number" min="0.01" step="any" value={item.dayHigh} onChange={event => updateQueuedStock(item.id, 'dayHigh', event.target.value)}/></label><label>Low<input type="number" min="0.01" step="any" value={item.dayLow} onChange={event => updateQueuedStock(item.id, 'dayLow', event.target.value)}/></label><label>Target<input type="number" min="0.01" step="any" value={item.tp} onChange={event => updateQueuedStock(item.id, 'tp', event.target.value)}/></label><label>Stop loss<input type="number" min="0.01" step="any" value={item.sl} onChange={event => updateQueuedStock(item.id, 'sl', event.target.value)}/></label><label>Investment<input type="number" min="0.01" step="any" value={item.investmentAmount} onChange={event => updateQueuedStock(item.id, 'investmentAmount', event.target.value)}/></label></div><small className="sheets-queue-quantity">Quantity: {Number(item.quantity) > 0 ? `${Number(item.quantity).toLocaleString('en-IN')} whole shares` : 'budget is below one share'}</small></>}</article>)}</div> : <p className="muted">Search above and select each stock. Each one will appear here with its own fetched prices before you add them.</p>}</section>}
       {dailyPriceMessage && !multiAddEnabled && <p className={`sheets-message ${dailyPriceLoading ? '' : /loaded/i.test(dailyPriceMessage) ? 'success' : 'error'}`} role="status">{dailyPriceLoading && <span className="loading-ring"/>}{dailyPriceMessage}</p>}
       {form.symbol && form.date && <button className="text-btn" type="button" onClick={() => fetchDailyPrices(form.symbol, form.date, form.dayContractSymbol)} disabled={dailyPriceLoading}><RefreshCw size={15}/>{dailyPriceLoading ? ' Fetching futures prices…' : ' Fetch futures prices for selected date'}</button>}
-      {tightLevels.tp !== null && tightLevels.sl !== null && <div className="sheets-tight-level-preview" aria-live="polite">
-        <div><small>Tight target formula</small><b>{money(tightLevels.tp)}</b><span>Close + (High - Low) / 2</span></div>
-        <div><small>Tight stop loss</small><b className="loss">{money(tightLevels.sl)}</b><span>Low of day</span></div>
-      </div>}
-      {(targetPreview !== null || stopPreview !== null) && <div className="sheets-tight-level-preview sheets-risk-preview"><div><small>Estimated target profit · ROI</small><b className="profit">{targetPreview === null ? 'Enter target' : `${money(targetPreview)} · ${previewRoi(targetPreview).toFixed(2)}%`}</b></div><div><small>Estimated stop loss · ROI</small><b className="loss">{stopPreview === null ? 'Enter stop loss' : `${money(stopPreview)} · ${previewRoi(stopPreview).toFixed(2)}%`}</b></div></div>}
       {form.result !== 'Pending' && <div className={`sheets-pnl-preview ${previewPnl === null ? 'unavailable' : previewPnl > 0 ? 'profit' : previewPnl < 0 ? 'loss' : 'flat'}`} aria-live="polite"><span>{previewPnl === null ? 'Enter entry, target, stop loss, and quantity to calculate P&L.' : previewPnl > 0 ? 'Calculated profit' : previewPnl < 0 ? 'Calculated loss' : 'Break-even'}</span>{previewPnl !== null && <b>{money(previewPnl)}</b>}</div>}
       {error && <p className="sheets-message error" role="alert">{error}</p>}
       {notice && <p className="sheets-message success" role="status">{notice}</p>}
