@@ -65,12 +65,13 @@ jobs:
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.41
-          name: RECORD Android v1.41
+          tag_name: android-v1.42
+          name: RECORD Android v1.42
           body: |
-            RECORD Android v1.41
-            - Tap the RECORD logo to refresh NIFTY 50, Bank NIFTY, and open positions across all dates and trading sections.
-            - The logo color shows FYERS connection and refresh state.
+            RECORD Android v1.42
+            - Dashboard NIFTY 50 and Bank NIFTY tiles open their live charts.
+            - Open Trades and Win Rate tiles open the positions page and performance details.
+            - Sheets is in the Android bottom navigation; Open Trades is available from More.
           files: android/app/build/outputs/apk/release/app-release.apk
           make_latest: true
 

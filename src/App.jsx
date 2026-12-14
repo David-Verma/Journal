@@ -171,8 +171,8 @@ const navGroups = [
   ['TRADING', [['Open Trades',CandlestickChart],['Trade History',History],['Calendar',CalendarDays],['Holidays',CalendarOff]]]
 ];
 const mobileTabs = [['Sheets', FileSpreadsheet, 'Sheets'], ['Watchlists', ListPlus, 'Watchlists'], ['Dashboard', LayoutDashboard, 'Dashboard'], ['Weekly Trade', TrendingUp, 'Weekly'], ['Live Market', Activity, 'Market'], ['Options', Target, 'Options']];
-const nativeMobileTabs = [['Watchlists', Bookmark, 'Watchlist'], ['Open Trades', ArrowLeftRight, 'Open Trades'], ['Dashboard', Home, 'Dashboard'], ['Weekly Trade', CalendarDays, 'Weekly'], ['More', MoreHorizontal, 'More']];
-const nativeMoreItems = [['Sheets',FileSpreadsheet,'Sheets'],['Options',Target,'Options'],['Live Market',Activity,'Live Market'],['Stock Library',BookOpen,'Stock Library'],['Trade History',History,'Trade History'],['Calendar',CalendarDays,'Calendar'],['Holidays',CalendarOff,'Holidays'],['Notifications',Bell,'Notifications'],['Settings',Settings,'Account Settings']];
+const nativeMobileTabs = [['Watchlists', Bookmark, 'Watchlist'], ['Sheets', FileSpreadsheet, 'Sheets'], ['Dashboard', Home, 'Dashboard'], ['Weekly Trade', CalendarDays, 'Weekly'], ['More', MoreHorizontal, 'More']];
+const nativeMoreItems = [['Open Trades',ArrowLeftRight,'Open Trades'],['Options',Target,'Options'],['Live Market',Activity,'Live Market'],['Stock Library',BookOpen,'Stock Library'],['Trade History',History,'Trade History'],['Calendar',CalendarDays,'Calendar'],['Holidays',CalendarOff,'Holidays'],['Notifications',Bell,'Notifications'],['Settings',Settings,'Account Settings']];
 function App(){
  const cachedToken=localStorage.getItem('record-token')||'';
  const cachedUser=loadCachedUser();
@@ -652,7 +652,7 @@ function Dashboard({trades,weeklyTrades=[],nativeApp=false,date,onWatchlistActio
  },[date]);
  if(isNativeAndroidApp()) return <div className="record-dashboard kite-native-dashboard record-premium-dashboard">
   <DashboardMarketSession/>
-  <DashboardMarketData onOpenSettings={onOpenSettings} onOpenChart={onOpenChart} nativePremium openTradesCount={trades.filter(trade=>trade.status!=='Closed').length+plannedStocks.filter(item=>(item.tradingDate||item.date||'')<=date&&!['Win','Loss','No Trade'].includes(item.outcome)).length+optionEntries.filter(item=>(item.result||'Pending')==='Pending').length+sheetEntries.filter(item=>(item.result||'Pending')==='Pending').length+weeklyTrades.filter(item=>item.result==='Pending').length} winRate={lifetime.winRate}>
+  <DashboardMarketData onOpenSettings={onOpenSettings} onOpenChart={onOpenChart} onOpenTrades={()=>setPage('Open Trades')} onOpenWinRate={()=>setShowPnlBreakdown(true)} nativePremium openTradesCount={trades.filter(trade=>trade.status!=='Closed').length+plannedStocks.filter(item=>(item.tradingDate||item.date||'')<=date&&!['Win','Loss','No Trade'].includes(item.outcome)).length+optionEntries.filter(item=>(item.result||'Pending')==='Pending').length+sheetEntries.filter(item=>(item.result||'Pending')==='Pending').length+weeklyTrades.filter(item=>item.result==='Pending').length} winRate={lifetime.winRate}>
    <section className="premium-dashboard-hero">
     <div className="premium-dashboard-hero-copy"><span className="kite-overline">YOUR ACCOUNT</span><h1>Dashboard</h1><p>Your trading performance, market activity and plans in one place.</p></div>
     <DashboardHeroCandles/>

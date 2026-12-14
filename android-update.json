@@ -1,6 +1,6 @@
 {
-  "versionCode": 42,
-  "versionName": "1.41",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.41/app-release.apk",
-  "changelog": "Tap the RECORD logo to refresh NIFTY 50, Bank NIFTY, and all open positions across trades, watchlists, Sheets, Options, and Weekly Trade. The logo shows FYERS connection and refresh status."
+  "versionCode": 43,
+  "versionName": "1.42",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.42/app-release.apk",
+  "changelog": "Dashboard index and account tiles open their charts or relevant details. Sheets is now in the Android bottom navigation; Open Trades remains available from More."
 }
