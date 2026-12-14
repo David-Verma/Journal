@@ -1,6 +1,6 @@
 {
-  "versionCode": 41,
-  "versionName": "1.40",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.40/app-release.apk",
-  "changelog": "Sheets now refreshes only pending positions and uses the last completed NSE daily close after market hours. Unrealized P&L and prices stay aligned across web, PWA, and Android. Summary cards jump to all stocks or pending positions."
+  "versionCode": 42,
+  "versionName": "1.41",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.41/app-release.apk",
+  "changelog": "Tap the RECORD logo to refresh NIFTY 50, Bank NIFTY, and all open positions across trades, watchlists, Sheets, Options, and Weekly Trade. The logo shows FYERS connection and refresh status."
 }

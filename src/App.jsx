@@ -13,7 +13,7 @@ import { notifyRecord } from './pwa/register.js';
 const OutcomeEntryForm = React.lazy(() => import('./features/watchlist/components/OutcomeEntryForm.jsx'));
 const TradeModal = React.lazy(() => import('./features/trading/TradeModal.jsx'));
 const FyersMarketDataSettings = React.lazy(() => import('./features/settings/FyersMarketDataSettings.jsx'));
-import useLiveQuotes from './hooks/useLiveQuotes.js';
+import useLiveQuotes, { refreshQuoteGroupsNow } from './hooks/useLiveQuotes.js';
 import LivePrice from './components/LivePrice.jsx';
 import MarketWallClock, { WorkspaceMarketStatus } from './components/MarketWallClock.jsx';
 import DashboardMarketSession from './components/DashboardMarketSession.jsx';
@@ -25,6 +25,7 @@ import { calculateDailyPerformance, calculateRecordedStockPnl, calculateSheetAve
 import './styles/colorful-workspace.css';
 import './styles/native-premium-dashboard.css';
 import './styles/native-dashboard-reference.css';
+import './styles/fyers-refresh-indicator.css';
 
 const WatchlistDashboard = React.lazy(() => import('./features/watchlist/WatchlistDashboard.jsx'));
 const WeeklyTradePage = React.lazy(() => import('./features/weekly/WeeklyTradePage.jsx'));
@@ -178,6 +179,8 @@ function App(){
  const hasCachedWorkspace=Boolean(cachedToken&&cachedUser&&localStorage.getItem('record-data'));
  const skipCloudSync=useRef(false);
  const [db,setDb]=useState(()=>load()), [notifications,setNotifications]=useState(()=>readRecordNotifications()), [availableAppUpdate,setAvailableAppUpdate]=useState(null), [page,setPage]=useState('Dashboard'), [query,setQuery]=useState(''), [nativeMoreOpen,setNativeMoreOpen]=useState(false), [theme,setTheme]=useState(()=>{const saved=localStorage.getItem('record-theme');return isNativeAndroidApp()?(saved==='light'?'light':'dark'):(['dark','light','black'].includes(saved)?saved:'dark');}), [interfaceMode,setInterfaceMode]=useState(()=>localStorage.getItem('record-interface-mode')==='laptop'?'laptop':'mobile'), [mobile,setMobile]=useState(false), [modal,setModal]=useState(null), [chartSelection,setChartSelection]=useState(null), [editing,setEditing]=useState(null), [notice,setNotice]=useState(''), [exitPrompt,setExitPrompt]=useState(false), [watchlistAction,setWatchlistAction]=useState(null), [marketDate,setMarketDate]=useState(indiaDate()), [historyDate,setHistoryDate]=useState(indiaDate());
+ const [logoFeedState,setLogoFeedState]=useState('checking');
+ const logoRefreshLock=useRef(false);
  const updateWeeklyEntries=useCallback(entries=>setDb(current=>({...current,weeklyTrades:entries})),[]);
  const [month,setMonth]=useState(today().slice(0,7));
  const [openTradeEditRequest,setOpenTradeEditRequest]=useState(null);
@@ -185,6 +188,39 @@ function App(){
  const pwa=usePwa();
  const mobileNavigation=useRef(null), allowPwaExit=useRef(false);
  mobileNavigation.current={page,modal,mobile,exitPrompt};
+ useEffect(()=>{
+  if(!token){setLogoFeedState('disconnected');return undefined;}
+  let active=true;
+  const check=async()=>{try{const status=await api('/fyers/status');if(active&&!logoRefreshLock.current)setLogoFeedState(status.connected&&status.reachable?'connected':'disconnected');}catch{if(active&&!logoRefreshLock.current)setLogoFeedState('disconnected');}};
+  check();const timer=window.setInterval(check,30000);
+  return()=>{active=false;window.clearInterval(timer);};
+ },[token]);
+ async function refreshAllPricesFromLogo(){
+  if(logoRefreshLock.current)return;
+  logoRefreshLock.current=true;setLogoFeedState('refreshing');
+  try{
+   const [statusResult,watchlistResult,sheetResult,optionResult]=await Promise.allSettled([api('/fyers/status'),api('/watchlist-backup'),api('/sheets'),api('/options')]);
+   const status=statusResult.status==='fulfilled'?statusResult.value:null;
+   if(!status?.connected||!status?.reachable){setLogoFeedState('disconnected');setNotice(status?.message||'FYERS is not connected. Connect it in Settings before refreshing prices.');return;}
+   const sourceErrors=[];
+   const watchlistItems=watchlistResult.status==='fulfilled'?(watchlistResult.value.watchlists||[]).flatMap(list=>list.items||[]):(sourceErrors.push('watchlists'),[]);
+   const sheets=sheetResult.status==='fulfilled'?(sheetResult.value.entries||[]):(sourceErrors.push('Sheets'),[]);
+   const options=optionResult.status==='fulfilled'?(optionResult.value.entries||[]):(sourceErrors.push('Options'),[]);
+   const groups={auto:['NIFTY50','BANKNIFTY'],futures:[]};
+   const add=(bucket,values)=>{for(const value of values){const symbol=String(value||'').trim().toUpperCase();if(symbol)groups[bucket].push(symbol);}};
+   add('auto',db.trades.filter(trade=>trade.status==='Open').map(trade=>trade.symbol));
+   add('auto',watchlistItems.filter(item=>!['Win','Loss','No Trade','Cancelled','Skipped'].includes(item.outcome)).map(item=>item.symbol));
+   add('auto',sheets.filter(item=>(item.result||'Pending')==='Pending').map(item=>item.symbol));
+   add('auto',options.filter(item=>(item.result||'Pending')==='Pending').map(item=>item.contractSymbol||item.symbol));
+   add('futures',(db.weeklyTrades||[]).filter(item=>item.result==='Pending').map(item=>item.contractSymbol||item.symbol));
+   groups.auto=[...new Set(groups.auto)];groups.futures=[...new Set(groups.futures)];
+   const refreshed=await refreshQuoteGroupsNow(groups);
+   if(!refreshed){setLogoFeedState('disconnected');setNotice('FYERS is connected, but it did not return fresh prices. Try again.');return;}
+   setLogoFeedState('connected');
+   setNotice(sourceErrors.length?`Prices refreshed. Could not load ${sourceErrors.join(', ')}.`:'Latest FYERS prices refreshed for NIFTY 50, Bank NIFTY, and all open positions.');
+  }catch(error){setLogoFeedState('disconnected');setNotice(error.message||'Could not refresh FYERS prices.');}
+  finally{logoRefreshLock.current=false;}
+ }
  useEffect(()=>{
   const standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
   const mobileTouch=window.matchMedia('(pointer: coarse)').matches&&(navigator.maxTouchPoints>0||'ontouchstart' in window);
@@ -297,9 +333,9 @@ function App(){
  function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();URL.revokeObjectURL(a.href);}
  function importJSON(e){const f=e.target.files?.[0];if(!f)return;const r=new FileReader();r.onload=async()=>{try{const v=JSON.parse(String(r.result||''));if(!Array.isArray(v.watchlists)||!Array.isArray(v.trades))throw new Error('Invalid RECORD backup file');if(confirm('Replace current RECORD data with this backup? New workspace and library entries will be safely added without deleting existing cloud watchlists.')){const {watchlistWorkspaces,stockLibrary,...recordData}=v;setDb({...seed,...recordData});if(Array.isArray(watchlistWorkspaces)||Array.isArray(stockLibrary)){await api('/watchlist-backup/restore',{method:'POST',body:JSON.stringify({watchlists:Array.isArray(watchlistWorkspaces)?watchlistWorkspaces:[],stocks:Array.isArray(stockLibrary)?stockLibrary:[]})});setNotice('Backup restored; dated watchlists and library were added safely');}else setNotice('Backup restored');}}catch(error){setNotice(error instanceof Error?`Backup restore failed: ${error.message}`:'Invalid RECORD backup file');}};r.readAsText(f);e.target.value='';}
  const nativeApp=isNativeAndroidApp();
- return <div className={`app antialiased selection:bg-record-green/20 ${nativeApp?'native-android-app ':''}${(nativeApp?(theme==='light'?'light':'dark'):(theme==='black'?'true-dark':theme))}${page==='Dashboard'?' dashboard-workspace':''}${!nativeApp&&interfaceMode==='laptop'?' interface-laptop':''}`}>
+ return <div className={`app antialiased selection:bg-record-green/20 fyers-indicator-${logoFeedState} ${nativeApp?'native-android-app ':''}${(nativeApp?(theme==='light'?'light':'dark'):(theme==='black'?'true-dark':theme))}${page==='Dashboard'?' dashboard-workspace':''}${!nativeApp&&interfaceMode==='laptop'?' interface-laptop':''}`}>
   <aside className={'sidebar '+(mobile?'show':'')}>
-   <div className="brand"><button type="button" className="brand-home" aria-label="Go to Dashboard" onClick={()=>{setPage('Dashboard');setMobile(false);}}><span className="brand-mark">R</span><span><b>RECORD</b><small>TRADING JOURNAL</small></span></button><button className="icon-btn close-nav" onClick={()=>setMobile(false)}><X size={18}/></button></div>
+   <div className="brand"><button type="button" className="brand-home" aria-label="Refresh FYERS prices for all open positions" title="Refresh all FYERS prices" onClick={refreshAllPricesFromLogo}><span className="brand-mark">R</span><span><b>RECORD</b><small>TRADING JOURNAL</small></span></button><button className="icon-btn close-nav" onClick={()=>setMobile(false)}><X size={18}/></button></div>
    <div className="workspace"><UserAvatar user={user}/><div><b>{user?.name||'Personal Workspace'}</b><small>Trading account</small><WorkspaceMarketStatus/></div><ShieldCheck size={15}/></div>
    <nav>{navGroups.map(([groupLabel,items]) => <div className="nav-group" key={groupLabel}>
      <div className="nav-label">{groupLabel}</div>
@@ -312,7 +348,7 @@ function App(){
   </aside>
   {mobile&&<div className="scrim" onClick={()=>setMobile(false)}></div>}
   <main className="main">
-  <header className="topbar"><div className="top-left"><button className="icon-btn menu-btn" onClick={()=>setMobile(true)} aria-label="Open navigation"><Menu/></button><div className="portfolio-heading"><button className="portfolio-logo-button" type="button" aria-label="Go to Dashboard" title="Dashboard" onClick={()=>{setPage('Dashboard');setMobile(false);}}><span className="portfolio-logo">R</span></button><div><b>{nativeApp?<>RECORD <span className="native-pro-pill"><Crown size={12}/> Pro</span></>:<><span className="portfolio-title-emoji">💀</span>{firstName(user?.name)}<span className="portfolio-title-emoji">🦥</span></>}</b><small>{nativeApp?(page==='Dashboard'?'Trading Workspace':page):(page==='Dashboard'?'Your trading overview':page)}</small></div></div></div><div className="top-actions">{nativeApp?<><button className="icon-btn native-header-action" type="button" onClick={()=>{setPage('Stock Library');setMobile(false);}} aria-label="Search stocks" title="Search"><Search size={21}/></button><button className="icon-btn native-header-action native-notification-action" type="button" onClick={()=>setPage('Notifications')} aria-label="Notifications" title="Notifications"><Bell size={20}/><i/></button><button className="icon-btn quick-settings native-header-action" type="button" onClick={()=>setPage('Account Settings')} aria-label="Open settings" title="Settings"><Settings size={21}/></button></>:<><button className="icon-btn quick-settings" type="button" onClick={()=>setPage('Account Settings')} aria-label="Open settings" title="Settings"><Settings size={18}/></button><ThemePicker theme={theme} onThemeChange={setTheme}/><button className="btn subtle signout-btn" onClick={signOut}><LogOut size={15}/> Sign out</button><UserAvatar user={user} className="top-avatar"/></>}</div></header>
+  <header className="topbar"><div className="top-left"><button className="icon-btn menu-btn" onClick={()=>setMobile(true)} aria-label="Open navigation"><Menu/></button><div className="portfolio-heading"><button className="portfolio-logo-button" type="button" aria-label="Refresh FYERS prices for all open positions" title="Refresh all FYERS prices" onClick={refreshAllPricesFromLogo}><span className="portfolio-logo">R</span></button><div><b>{nativeApp?<>RECORD <span className="native-pro-pill"><Crown size={12}/> Pro</span></>:<><span className="portfolio-title-emoji">💀</span>{firstName(user?.name)}<span className="portfolio-title-emoji">🦥</span></>}</b><small>{nativeApp?(page==='Dashboard'?'Trading Workspace':page):(page==='Dashboard'?'Your trading overview':page)}</small></div></div></div><div className="top-actions">{nativeApp?<><button className="icon-btn native-header-action" type="button" onClick={()=>{setPage('Stock Library');setMobile(false);}} aria-label="Search stocks" title="Search"><Search size={21}/></button><button className="icon-btn native-header-action native-notification-action" type="button" onClick={()=>setPage('Notifications')} aria-label="Notifications" title="Notifications"><Bell size={20}/><i/></button><button className="icon-btn quick-settings native-header-action" type="button" onClick={()=>setPage('Account Settings')} aria-label="Open settings" title="Settings"><Settings size={21}/></button></>:<><button className="icon-btn quick-settings" type="button" onClick={()=>setPage('Account Settings')} aria-label="Open settings" title="Settings"><Settings size={18}/></button><ThemePicker theme={theme} onThemeChange={setTheme}/><button className="btn subtle signout-btn" onClick={signOut}><LogOut size={15}/> Sign out</button><UserAvatar user={user} className="top-avatar"/></>}</div></header>
    {availableAppUpdate&&<div className="pwa-global-banner update" role="alert"><span>RECORD {availableAppUpdate.versionName} is available. Installed version is older.</span><button className="btn subtle" type="button" onClick={()=>setPage('Account Settings')}>Update now <ArrowUpRight size={14}/></button></div>}
    {!pwa.online&&<div className="pwa-global-banner offline" role="status"><span>Offline mode · showing your last synced journal. Reconnect before editing so every screen can sync.</span></div>}
    {pwa.updateAvailable&&<div className="pwa-global-banner update" role="status"><span>A RECORD update is ready to install.</span><button className="btn subtle" type="button" onClick={pwa.applyUpdate}><RefreshCw size={14}/> Update now</button></div>}

@@ -44,12 +44,17 @@ function notifySubscribers() {
   }
 }
 
-async function refreshQuotes({ force = false, symbols = null, instrument: requestedInstrument = 'auto' } = {}) {
+async function refreshQuotes({ force = false, symbols = null, symbolGroups = null, instrument: requestedInstrument = 'auto' } = {}) {
   if (polling || (!force && (!appFocused || (typeof document !== 'undefined' && document.hidden)))) return false;
   const marketOpen = isNseMarketHours();
   const closeDate = indiaDate();
   const groups = new Map();
-  if (symbols) {
+  if (symbolGroups) {
+    for (const [instrument, values] of Object.entries(symbolGroups)) {
+      const unique = [...new Set((values || []).map(value => String(value || '').trim().toUpperCase()).filter(Boolean))];
+      if (unique.length) groups.set(instrument, new Set(unique));
+    }
+  } else if (symbols) {
     const unique = [...new Set(symbols.map(value => String(value || '').trim().toUpperCase()).filter(Boolean))];
     if (unique.length) groups.set(requestedInstrument, new Set(unique));
   } else {
@@ -78,7 +83,7 @@ async function refreshQuotes({ force = false, symbols = null, instrument: reques
           .then(result => {
             const entries = Object.entries(result.quotes || {});
             const received = new Set(entries.map(([symbol]) => symbol));
-            if (!entries.length) failures.push('FYERS returned no quote data.');
+            if (received.size < batch.length) failures.push('FYERS did not return a price for every requested symbol.');
             for (const symbol of batch) {
               if (closingBasis && !received.has(symbol)) cacheChanged = quoteCache.delete(cacheKey(instrument, symbol)) || cacheChanged;
             }
@@ -97,7 +102,7 @@ async function refreshQuotes({ force = false, symbols = null, instrument: reques
     }
     if (successfulBatches) {
       publishPollStatus(failures.length ? 'partial' : 'ok', failures[0] || '');
-      return true;
+      return failures.length === 0;
     } else {
       publishPollStatus('error', failures[0] || 'FYERS did not return quote data.');
       return false;
@@ -115,6 +120,11 @@ export async function refreshLiveQuotesNow() {
 
 export async function refreshSymbolsQuotesNow(symbols, instrument = 'auto') {
   return refreshQuotes({ force: true, symbols, instrument });
+}
+
+export async function refreshQuoteGroupsNow(symbolGroups) {
+  for (let attempt = 0; polling && attempt < 120; attempt += 1) await new Promise(resolve => setTimeout(resolve, 100));
+  return refreshQuotes({ force: true, symbolGroups });
 }
 
 function startSharedPoller() {

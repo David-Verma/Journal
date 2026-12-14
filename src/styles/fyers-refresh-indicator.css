@@ -1,0 +1,24 @@
+.app.fyers-indicator-connected .brand-mark,
+.app.fyers-indicator-connected .portfolio-logo {
+  background: linear-gradient(145deg, #20d99b, #078b68) !important;
+  border-color: rgba(34, 221, 163, .72) !important;
+  box-shadow: 0 5px 18px rgba(20, 190, 137, .3) !important;
+}
+
+.app.fyers-indicator-disconnected .brand-mark,
+.app.fyers-indicator-disconnected .portfolio-logo,
+.app.fyers-indicator-error .brand-mark,
+.app.fyers-indicator-error .portfolio-logo {
+  background: linear-gradient(145deg, #ff6878, #c72d4d) !important;
+  border-color: rgba(255, 104, 120, .78) !important;
+  box-shadow: 0 5px 18px rgba(220, 55, 82, .28) !important;
+}
+
+.app.fyers-indicator-refreshing .brand-mark,
+.app.fyers-indicator-refreshing .portfolio-logo,
+.app.fyers-indicator-checking .brand-mark,
+.app.fyers-indicator-checking .portfolio-logo {
+  background: linear-gradient(145deg, #ffd35a, #d58b0a) !important;
+  border-color: rgba(255, 211, 90, .82) !important;
+  box-shadow: 0 5px 18px rgba(220, 160, 35, .28) !important;
+}
