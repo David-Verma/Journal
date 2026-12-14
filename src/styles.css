@@ -1625,7 +1625,22 @@ input:disabled, select:disabled, button:disabled { cursor: not-allowed; }
     radial-gradient(ellipse at 88% -8%, rgba(53,214,162,.10), transparent 34%),
     var(--bg);
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
   overscroll-behavior-y: contain;
+}
+.native-android-app * {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.native-android-app input,
+.native-android-app textarea,
+.native-android-app [contenteditable="true"] {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
 }
 .native-android-app .sidebar { padding-top: max(18px, env(safe-area-inset-top)); }
 .native-android-app .brand-mark {

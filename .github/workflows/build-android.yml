@@ -65,13 +65,12 @@ jobs:
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.42
-          name: RECORD Android v1.42
+          tag_name: android-v1.43
+          name: RECORD Android v1.43
           body: |
-            RECORD Android v1.42
-            - Dashboard NIFTY 50 and Bank NIFTY tiles open their live charts.
-            - Open Trades and Win Rate tiles open the positions page and performance details.
-            - Sheets is in the Android bottom navigation; Open Trades is available from More.
+            RECORD Android v1.43
+            - Long-pressing regular app text no longer selects or opens the copy menu.
+            - Text remains selectable and editable in input fields.
           files: android/app/build/outputs/apk/release/app-release.apk
           make_latest: true
 

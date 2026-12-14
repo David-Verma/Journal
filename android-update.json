@@ -1,6 +1,6 @@
 {
-  "versionCode": 43,
-  "versionName": "1.42",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.42/app-release.apk",
-  "changelog": "Dashboard index and account tiles open their charts or relevant details. Sheets is now in the Android bottom navigation; Open Trades remains available from More."
+  "versionCode": 44,
+  "versionName": "1.43",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.43/app-release.apk",
+  "changelog": "Disable long-press text selection and copy menus in the Android app while preserving text selection and editing in input fields."
 }
