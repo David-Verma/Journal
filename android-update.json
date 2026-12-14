@@ -1,6 +1,6 @@
 {
-  "versionCode": 45,
-  "versionName": "1.44",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.44/app-release.apk",
-  "changelog": "Sheets no longer generates or detects TP/SL automatically. Open Sheet prices and unrealized P&L now use the saved futures contract, and manual exits use that contract too."
+  "versionCode": 46,
+  "versionName": "1.45",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.45/app-release.apk",
+  "changelog": "Sheets monitor TP/SL against fresh quotes from the saved futures contract and notify when reached. Dashboard Open Trades shortcut now works."
 }

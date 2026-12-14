@@ -65,12 +65,13 @@ jobs:
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.44
-          name: RECORD Android v1.44
+          tag_name: android-v1.45
+          name: RECORD Android v1.45
           body: |
-            RECORD Android v1.44
-            - Sheets TP and SL levels and results are manual; no automatic levels or hit detection.
-            - Sheet quotes, unrealized P&L, and manual exits use the saved futures contract.
+            RECORD Android v1.45
+            - Sheet prices and unrealized P&L use the saved futures contract.
+            - Automatic TP/SL detection uses fresh in-session quotes for that contract and sends a notification when hit.
+            - Dashboard Open Trades shortcut now opens the Open Trades page.
           files: android/app/build/outputs/apk/release/app-release.apk
           make_latest: true
 

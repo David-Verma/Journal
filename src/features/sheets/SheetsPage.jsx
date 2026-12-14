@@ -88,6 +88,7 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
   const selectedSymbol = useRef('');
   const dailyPriceRequest = useRef(0);
   const entriesListRef = useRef(null);
+  const autoResultIds = useRef(new Set());
 
   async function loadEntries() {
     setLoading(true);
@@ -487,9 +488,9 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
     }
   }
 
-  const updateResult = useCallback(async (entry, result) => {
-    if (result === entry.result) return;
-    if (!window.confirm(`Change ${entry.symbol} from ${entry.result} to ${result}?`)) return;
+  const updateResult = useCallback(async (entry, result, automatic = false) => {
+    if (result === entry.result) return false;
+    if (!automatic && !window.confirm(`Change ${entry.symbol} from ${entry.result} to ${result}?`)) return false;
     if (result === 'Exit') {
       setUpdatingId(entry._id);
       setError(''); setNotice('');
@@ -526,17 +527,56 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
           quantity: Number(entry.quantity),
           investmentAmount: entry.investmentAmount ?? null,
           result,
+          ...(automatic ? { automatic: true } : {}),
           exitPrice: null,
           exitFill: null
         })
       });
       setEntries(current => current.map(value => value._id === entry._id ? { ...value, ...saved.entry } : value));
+      if (automatic && saved.entry?.result === result) {
+        const notification = {
+          id: `sheet-${entry._id}-${result}`,
+          type: 'trade',
+          title: `${entry.symbol} · ${result}`,
+          body: `The selected FYERS futures contract ${entry.dayContractSymbol || entry.symbol} reached its ${result === 'TP Hit' ? 'target' : 'stop loss'} at ${money(result === 'TP Hit' ? entry.tp : entry.sl)}.`,
+          createdAt: new Date().toISOString(),
+          read: false
+        };
+        window.dispatchEvent(new CustomEvent('record:trade-result-notification', { detail: notification }));
+      }
+      return saved.entry?.result === result;
     } catch (updateError) {
       setError(updateError.message || 'Could not update the result.');
+      return false;
     } finally {
       setUpdatingId('');
     }
   }, []);
+
+  useEffect(() => {
+    if (!isMarketOpenNow()) return;
+    for (const entry of pendingEntries) {
+      if (!entry.dayContractSymbol || autoResultIds.current.has(entry._id)) continue;
+      const quote = futuresQuotes[entry.dayContractSymbol];
+      const contract = String(quote?.contractSymbol || '').toUpperCase();
+      const price = Number(quote?.price);
+      const fresh = Number(quote?.receivedAt) > 0 && Date.now() - Number(quote.receivedAt) <= 25000;
+      if (!fresh || contract !== String(entry.dayContractSymbol).toUpperCase() || !(price > 0)) continue;
+      const result = Number(entry.tp) > 0 && price >= Number(entry.tp)
+        ? 'TP Hit'
+        : Number(entry.sl) > 0 && price <= Number(entry.sl)
+          ? 'SL Hit'
+          : '';
+      if (!result) continue;
+      autoResultIds.current.add(entry._id);
+      updateResult(entry, result, true).then(saved => {
+        if (!saved) autoResultIds.current.delete(entry._id);
+      });
+    }
+    for (const id of [...autoResultIds.current]) {
+      if (!pendingEntries.some(entry => entry._id === id)) autoResultIds.current.delete(id);
+    }
+  }, [pendingEntries, futuresQuotes, updateResult]);
 
   function createExcelFile() {
     const headers = ['Date', 'Stock name', 'Entry', 'Exit', 'Difference (Points)', 'Quantity', 'Result', 'P&L (₹)'];
@@ -578,7 +618,7 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
 
   return <div className="sheets-page">
     <header className="page-head sheets-heading">
-      <div><div className="eyebrow">METHOD B · SHEET</div><h1>Method B = See Today, Trade Today, Exit Tomorrow</h1><p>Entry, target, stop loss, and result stay under your control. Unrealized P&amp;L updates from the selected FYERS futures contract.</p><small className="sheets-auto-result-note">TP and SL are never generated or marked automatically. Enter levels and record outcomes manually.</small></div>
+      <div><div className="eyebrow">METHOD B · SHEET</div><h1>Method B = See Today, Trade Today, Exit Tomorrow</h1><p>Entry, target, stop loss, and result stay under your control. Unrealized P&amp;L and automatic TP/SL monitoring use the selected FYERS futures contract.</p><small className="sheets-auto-result-note">TP/SL alerts use fresh prices for the saved futures contract during NSE market hours.</small></div>
       <div className="sheets-export-actions"><button className="btn primary" type="button" onClick={shareExcel} disabled={!entries.length || sharing}><Share2 size={16}/>{sharing ? 'Preparing file…' : 'Share protected'}</button><button className="btn subtle" type="button" onClick={downloadExcel} disabled={!entries.length}><Download size={16}/> Download &amp; Open</button></div>
     </header>
 
