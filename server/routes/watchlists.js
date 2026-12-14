@@ -4,6 +4,7 @@ import { randomUUID, randomBytes } from 'node:crypto';
 import { SharedSnapshot } from '../models/share.js';
 import { MarketDay } from '../models/marketDay.js';
 import { StockLibrary, Watchlist, WatchlistItem, bookmarkColors, stockLabels, stockStatuses, tradingTypes } from '../models/watchlist.js';
+import { getNearestFuturesLots } from './fyers.js';
 
 const router = express.Router();
 const isValidId = value => mongoose.isValidObjectId(value);
@@ -34,6 +35,17 @@ const ensureFutureEditable = watchlist => {
 };
 
 const duplicateError = error => error?.code === 11000;
+async function fillMissingFutureLots(fields, userQuantities = new Map()) {
+  const symbols = fields.map(row => row.symbol);
+  const liveLots = await getNearestFuturesLots(symbols);
+  for (const row of fields) {
+    const uploadedLot = Number(userQuantities.get(row.symbol));
+    const liveLot = Number(liveLots.get(row.symbol)?.lotSize);
+    if (Number.isInteger(uploadedLot) && uploadedLot > 0) row.quantity = uploadedLot;
+    else if (Number.isInteger(liveLot) && liveLot > 0) row.quantity = liveLot;
+  }
+  return fields;
+}
 const asOptionalNumber = (value, label, min = 0) => {
   if (value === '' || value === null || value === undefined) return undefined;
   const number = Number(value);
@@ -296,6 +308,7 @@ router.post('/watchlists/:watchlistId/items', async (req, res, next) => {
     if (!watchlist) return res.status(404).json({ error: 'Watchlist not found.' });
     ensureFutureEditable(watchlist);
     const fields = stockFields(req.body, { creating: true });
+    await fillMissingFutureLots([fields], new Map([[fields.symbol, fields.quantity]]));
     if (!fields.quantity) {
       const remembered = await previousQuantities(userId, watchlist.tradingDate, [fields.symbol]);
       if (remembered.has(fields.symbol)) fields.quantity = remembered.get(fields.symbol);
@@ -321,12 +334,13 @@ router.post('/watchlists/:watchlistId/items/bulk', async (req, res, next) => {
     if (!watchlist) return res.status(404).json({ error: 'Watchlist not found.' });
     ensureFutureEditable(watchlist);
     if (!Array.isArray(req.body.items) || req.body.items.length > 500) return res.status(400).json({ error: 'Provide up to 500 stock-library entries.' });
-    const normalized = req.body.items.map(item => stockFields({ symbol: item.symbol, stockName: item.stockName }, { creating: true }));
+    const normalized = req.body.items.map(item => stockFields({ symbol: item.symbol, stockName: item.stockName, quantity: item.quantity }, { creating: true }));
+    await fillMissingFutureLots(normalized, new Map(req.body.items.map(item => [String(item.symbol || '').trim().toUpperCase(), item.quantity])));
     const rememberedQuantities = await previousQuantities(userId, watchlist.tradingDate, normalized.map(item => item.symbol));
     const operations = normalized.map(fields => ({
       updateOne: {
         filter: { userId, watchlistId: watchlist._id, symbol: fields.symbol },
-        update: { $setOnInsert: { userId, watchlistId: watchlist._id, marker: '', labels: [], status: 'Watching', ...fields, ...(rememberedQuantities.has(fields.symbol) ? { quantity: rememberedQuantities.get(fields.symbol) } : {}) } },
+        update: { $setOnInsert: { userId, watchlistId: watchlist._id, marker: '', labels: [], status: 'Watching', ...(rememberedQuantities.has(fields.symbol) && !fields.quantity ? { quantity: rememberedQuantities.get(fields.symbol) } : {}), ...fields } },
         upsert: true
       }
     }));
@@ -413,28 +427,23 @@ router.put('/watchlists/:watchlistId/items/:itemId/outcome', async (req, res, ne
         ? 0
         : Number(req.body.actualCharges);
       const actualDirection = String(req.body.actualDirection || '');
-      const actualEntryTime = String(req.body.actualEntryTime || '');
-      const actualExitTime = String(req.body.actualExitTime || '');
       if (!Number.isFinite(actualEntry) || actualEntry <= 0
         || (outcome !== 'Pending' && (!Number.isFinite(actualExit) || actualExit <= 0))
         || !Number.isInteger(actualQuantity) || actualQuantity < 1
         || !Number.isFinite(actualCharges) || actualCharges < 0
-        || !['Buy', 'Sell'].includes(actualDirection)
-        || !/^([01]\d|2[0-3]):[0-5]\d$/.test(actualEntryTime)
-        || (outcome !== 'Pending' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(actualExitTime))) {
-        return res.status(400).json({ error: 'Enter a valid entry price and time, whole share quantity, charges, and Buy/Sell direction. Closed trades also need an exit price and time.' });
+        || !['Buy', 'Sell'].includes(actualDirection)) {
+        return res.status(400).json({ error: 'Enter a valid entry price, whole share quantity, charges, and Buy/Sell direction. Closed trades also need a valid exit price.' });
       }
       let fills = existingItem.outcome !== 'No Trade' && Array.isArray(existingItem.actualExitFills)
-        ? existingItem.actualExitFills.map(fill => ({ quantity: Number(fill.quantity), price: Number(fill.price), date: fill.date, time: fill.time || '' }))
+        ? existingItem.actualExitFills.map(fill => ({ quantity: Number(fill.quantity), price: Number(fill.price), date: fill.date }))
         : [];
       let exitedQuantity = fills.reduce((sum, fill) => sum + fill.quantity, 0);
       if (exitedQuantity > actualQuantity) return res.status(400).json({ error: 'Total shares cannot be lower than the shares already exited.' });
       const partial = req.body.actualExitFill;
       if (partial && typeof partial === 'object') {
-        const fill = { quantity: Number(partial.quantity), price: Number(partial.price), date: String(partial.date || watchlist.tradingDate), time: String(partial.time || '') };
+        const fill = { quantity: Number(partial.quantity), price: Number(partial.price), date: String(partial.date || watchlist.tradingDate) };
         if (!Number.isInteger(fill.quantity) || fill.quantity < 1 || fill.quantity > actualQuantity - exitedQuantity
-          || !(fill.price > 0) || !Number.isFinite(fill.price) || !isDate(fill.date)
-          || (fill.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(fill.time))) {
+          || !(fill.price > 0) || !Number.isFinite(fill.price) || !isDate(fill.date)) {
           return res.status(400).json({ error: `Enter a valid partial exit within the ${Math.max(0, actualQuantity - exitedQuantity)} remaining shares.` });
         }
         fills.push(fill);
@@ -444,7 +453,7 @@ router.put('/watchlists/:watchlistId/items/:itemId/outcome', async (req, res, ne
         if (exitedQuantity > actualQuantity) return res.status(400).json({ error: 'Saved exit fills exceed the total share quantity.' });
         const remaining = actualQuantity - exitedQuantity;
         if (remaining > 0) {
-          fills.push({ quantity: remaining, price: actualExit, date: watchlist.tradingDate, time: actualExitTime });
+          fills.push({ quantity: remaining, price: actualExit, date: watchlist.tradingDate });
           exitedQuantity += remaining;
         }
       }
@@ -465,10 +474,9 @@ router.put('/watchlists/:watchlistId/items/:itemId/outcome', async (req, res, ne
         actualExitFills: fills,
         actualQuantity,
         actualDirection,
-        actualCharges,
-        actualEntryTime,
-        actualExitTime: fills.at(-1)?.time || actualExitTime
+        actualCharges
       };
+      update.$unset = { actualEntryTime: 1, actualExitTime: 1 };
     } else {
       update.$unset = {
         actualEntry: 1,
@@ -635,7 +643,8 @@ router.post('/watchlists/:watchlistId/import', async (req, res, next) => {
     }
     if (!rows.length) return res.status(400).json({ error: 'No stock symbols found. Use a CSV with a Symbol column, or a text-based PDF with one stock symbol per line.' });
     if (rows.length > 500) return res.status(400).json({ error: 'Import up to 500 stocks at a time.' });
-    const normalized = rows.map(row => stockFields({ symbol: row.symbol, stockName: row.stockName || '' }, { creating: true }));
+    const normalized = rows.map(row => stockFields({ symbol: row.symbol, stockName: row.stockName || '', quantity: row.quantity }, { creating: true }));
+    await fillMissingFutureLots(normalized, new Map(rows.map(row => [String(row.symbol || '').trim().toUpperCase(), row.quantity])));
     const operations = normalized.map(fields => ({ updateOne: { filter: { userId, watchlistId: watchlist._id, symbol: fields.symbol }, update: { $setOnInsert: { userId, watchlistId: watchlist._id, marker: '', labels: [], status: 'Watching', ...fields } }, upsert: true } }));
     const result = await WatchlistItem.bulkWrite(operations, { ordered: false });
     res.json({ imported: result.upsertedCount || 0, skipped: normalized.length - (result.upsertedCount || 0) });

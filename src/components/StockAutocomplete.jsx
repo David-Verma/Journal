@@ -56,8 +56,10 @@ const StockAutocomplete = forwardRef(function StockAutocomplete({ value = '', on
   const lotFor = symbol => resolveFuturesLot(symbol, lotOverrides, apiLots);
 
   function choose(stock) {
+    const rawOverride = lotOverrides?.[stock.symbol];
+    const manualLotSize = Number(typeof rawOverride === 'object' ? rawOverride?.lotSize : rawOverride);
     onChange?.({ target: { value: stock.symbol } });
-    onSelect?.({ ...stock, lotSize: lotFor(stock.symbol) });
+    onSelect?.({ ...stock, lotSize: lotFor(stock.symbol), manualLotSize: Number.isInteger(manualLotSize) && manualLotSize > 0 ? manualLotSize : null });
     setOpen(false);
   }
 

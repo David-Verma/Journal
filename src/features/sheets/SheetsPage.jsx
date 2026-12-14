@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FileSpreadsheet, Plus, Pencil, Trash2, X, RefreshCw, Share2, Download, TrendingUp, ChevronDown, ChevronUp, Target, Activity } from 'lucide-react';
+import { FileSpreadsheet, Plus, Pencil, Trash2, X, RefreshCw, Share2, Download, TrendingUp, ChevronDown, ChevronUp, Target, Activity, Wifi, WifiOff } from 'lucide-react';
 import { api } from '../../services/api.js';
 import Modal from '../../components/Modal.jsx';
 import { indiaDate } from '../../utils/trading.js';
+import { isNseHoliday } from '../../utils/nseMarketCalendar.js';
 import { calculateSheetAverageExitPrice, calculateSheetRealizedPnl } from '../../utils/calendarPerformance.js';
 import StockAutocomplete from '../../components/StockAutocomplete.jsx';
 import InvestmentQuantityInput from '../../components/InvestmentQuantityInput.jsx';
 import { wholeSharesForBudget } from '../../utils/investment.js';
-import useLiveQuotes from '../../hooks/useLiveQuotes.js';
+import useLiveQuotes, { refreshLiveQuotesNow } from '../../hooks/useLiveQuotes.js';
 import { fetchFyersQuote } from '../../services/fyers.js';
 import { saveAndOpenExport, shareProtectedExport } from '../../utils/protectedShare.js';
 import './sheets.css';
@@ -46,6 +47,12 @@ const weekStart = value => {
   date.setUTCDate(date.getUTCDate() - weekday);
   return date.toISOString().slice(0, 10);
 };
+const isMarketOpenNow = () => {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  const minutes = Number(values.hour) * 60 + Number(values.minute);
+  return !['Sat', 'Sun'].includes(values.weekday) && !isNseHoliday(`${values.year}-${values.month}-${values.day}`) && minutes >= 555 && minutes < 930;
+};
 
 export default function SheetsPage({ initialEditId = '', onInitialEditHandled = () => {} }) {
   const [entries, setEntries] = useState([]);
@@ -74,6 +81,10 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
   const [performanceMetricIndex, setPerformanceMetricIndex] = useState(0);
   const [selectedRotatingStat, setSelectedRotatingStat] = useState(null);
   const [handledEditRequestId, setHandledEditRequestId] = useState('');
+  const [fyersConnection, setFyersConnection] = useState({ loading: true, connected: false, message: '' });
+  const [quotePoll, setQuotePoll] = useState({ state: 'idle', at: 0, message: '' });
+  const [refreshingQuotes, setRefreshingQuotes] = useState(false);
+  const [pollCountdown, setPollCountdown] = useState(10);
   const selectedSymbol = useRef('');
   const dailyPriceRequest = useRef(0);
   const autoResultIds = useRef(new Set());
@@ -91,7 +102,51 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
     }
   }
 
+  async function refreshFyersData() {
+    setRefreshingQuotes(true);
+    try {
+      const [quoteUpdated, status] = await Promise.all([
+        refreshLiveQuotesNow(),
+        api('/fyers/status')
+      ]);
+      setFyersConnection({ ...status, loading: false });
+      if (!status.connected) setNotice(status.message || 'FYERS is not connected. Connect it in Settings to load current prices.');
+      else if (!isMarketOpenNow()) setNotice('FYERS is connected. Live quote refresh resumes during NSE market hours.');
+      else if (!quoteUpdated && !pendingCount) setNotice('FYERS is connected. Add an open Sheet position to fetch its live price.');
+      else setNotice('FYERS live quotes refreshed.');
+    } catch (refreshError) {
+      setFyersConnection(current => ({ ...current, loading: false, connected: false, message: refreshError.message || 'FYERS refresh failed.' }));
+      setNotice(refreshError.message || 'Could not refresh FYERS data.');
+    } finally { setRefreshingQuotes(false); }
+  }
+
   useEffect(() => { loadEntries(); }, []);
+  useEffect(() => {
+    let alive = true;
+    const checkConnection = async () => {
+      try {
+        const status = await api('/fyers/status');
+        if (alive) setFyersConnection({ ...status, loading: false });
+      } catch (statusError) {
+        if (alive) setFyersConnection({ loading: false, connected: false, message: statusError.message || 'Could not check the FYERS connection.' });
+      }
+    };
+    const handlePoll = event => {
+      const detail = event.detail || {};
+      setQuotePoll({ state: detail.state || 'idle', at: detail.at || Date.now(), message: detail.message || '' });
+    };
+    checkConnection();
+    const interval = window.setInterval(checkConnection, 60000);
+    window.addEventListener('record:fyers-poll-status', handlePoll);
+    return () => { alive = false; window.clearInterval(interval); window.removeEventListener('record:fyers-poll-status', handlePoll); };
+  }, []);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const elapsed = quotePoll.at ? Math.floor((Date.now() - quotePoll.at) / 1000) : 0;
+      setPollCountdown(Math.max(0, 10 - (elapsed % 10)));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [quotePoll.at]);
   useEffect(() => {
     if (!initialEditId || loading || handledEditRequestId === initialEditId) return;
     const entry = entries.find(item => item._id === initialEditId);
@@ -552,6 +607,14 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
       <button type="button" className={`panel sheets-count-card sheets-unrealized-card ${unrealizedTotal > 0 ? 'profit' : unrealizedTotal < 0 ? 'loss' : ''}`} onClick={() => setPnlDetailsType('unrealized')} aria-label={`Unrealized Sheet P&L ${money(unrealizedTotal)}. View stock details`}>
         <span className="sheets-unrealized-icon"><TrendingUp size={19}/></span><div><small>Unrealized P&amp;L</small><strong>{unrealizedKnownCount ? money(unrealizedTotal) : '—'}</strong><small>Profit {money(unrealizedProfit)} · Loss {money(unrealizedLoss)}</small><small>{unrealizedKnownCount} of {pendingCount} priced · View details</small></div>
       </button>
+      <article className={`panel sheets-count-card sheets-fyers-status-card${fyersConnection.connected ? ' connected' : ''}`}>
+        <span className="sheets-fyers-status-icon">{fyersConnection.connected ? <Wifi size={19}/> : <WifiOff size={19}/>}</span>
+        <div><small>FYERS connection</small><strong>{fyersConnection.loading ? 'Checking…' : fyersConnection.connected ? 'Connected' : 'Not connected'}</strong>
+          <small>{!fyersConnection.connected ? (fyersConnection.message || 'Connect FYERS in Settings') : !isMarketOpenNow() ? 'Quotes resume during NSE market hours' : quotePoll.state === 'error' ? (quotePoll.message || 'Quote request failed') : pendingCount ? `Auto-refresh in ${String(pollCountdown).padStart(2, '0')}s · every 10s` : 'Connected · no open positions to refresh'}</small>
+          {quotePoll.at > 0 && <small>Last quote refresh {new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(quotePoll.at)}</small>}
+        </div>
+        <button className="sheets-fyers-refresh" type="button" onClick={refreshFyersData} disabled={refreshingQuotes} aria-label="Refresh FYERS connection and quotes" title="Refresh FYERS connection and live quotes"><RefreshCw size={16} className={refreshingQuotes ? 'spin' : ''}/><span>{refreshingQuotes ? 'Fetching…' : 'Fetch now'}</span></button>
+      </article>
       <button type="button" className={`panel sheets-count-card sheets-rotating-stat ${activeRotatingStat.tone}`} aria-label={`${activeRotatingStat.title}: ${activeRotatingStat.value}. Open details`} onClick={() => setSelectedRotatingStat(activeRotatingStat)} onMouseEnter={() => setRotatingStatPaused(true)} onMouseLeave={() => setRotatingStatPaused(false)} onFocus={() => setRotatingStatPaused(true)} onBlur={() => setRotatingStatPaused(false)}>
         <span className="sheets-rotating-icon"><RotatingStatIcon size={20}/></span><div className="sheets-rotating-copy"><small>{activeRotatingStat.title}</small><strong>{activeRotatingStat.value}</strong><small className="sheets-rotating-subtitle">{activeRotatingStat.subtitle}</small></div><span className="sheets-rotating-position">{rotatingStatIndex + 1}/5</span>
       </button>

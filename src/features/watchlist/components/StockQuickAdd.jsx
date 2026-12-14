@@ -9,7 +9,7 @@ export default function StockQuickAdd({ onAdd, busy }) {
   const inputRef = useRef(null);
 
   function queueStock(stock) {
-    const normalized = { symbol: String(stock.symbol).trim().toUpperCase(), stockName: stock.name || stock.stockName || '' };
+    const normalized = { symbol: String(stock.symbol).trim().toUpperCase(), stockName: stock.name || stock.stockName || '', quantity: Number(stock.manualLotSize) > 0 ? Number(stock.manualLotSize) : '' };
     if (!normalized.symbol) return;
     setQueue(current => current.some(item => item.symbol === normalized.symbol) ? current : [...current, normalized]);
     setSymbol('');
@@ -34,7 +34,7 @@ export default function StockQuickAdd({ onAdd, busy }) {
     if (busy) return;
     const typed = symbol.trim();
     const entries = [...queue];
-    if (typed) entries.push({ symbol: typed.split(/\s+/)[0], stockName: typed.includes(' ') ? typed : '' });
+    if (typed) entries.push({ symbol: typed.split(/\s+/)[0], stockName: typed.includes(' ') ? typed : '', quantity: '' });
     const unique = [...new Map(entries.map(item => [item.symbol.toUpperCase(), { ...item, symbol: item.symbol.toUpperCase() }])).values()];
     if (!unique.length) return;
     const result = await onAdd(unique);

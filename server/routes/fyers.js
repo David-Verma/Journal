@@ -97,7 +97,15 @@ function expiryDateKey(value) {
 }
 
 async function nearestFuturesContracts(symbols) {
-  if (futuresMasterCache.expiresAt > Date.now()) return futuresMasterCache.contracts;
+  if (futuresMasterCache.expiresAt > Date.now()) {
+    const today = istDateKey(Date.now());
+    futuresMasterCache.contracts = new Map();
+    for (const [underlying, list] of futuresMasterCache.allContracts) {
+      const active = list.find(contract => istDateKey(contract.expiry) >= today && Number.isInteger(contract.lotSize) && contract.lotSize > 0);
+      if (active) futuresMasterCache.contracts.set(underlying, active);
+    }
+    return futuresMasterCache.contracts;
+  }
   try {
     const response = await fetch(fyersFoMasterUrl, { signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error(`FYERS symbol master returned ${response.status}`);
@@ -140,6 +148,12 @@ async function nearestFuturesContracts(symbols) {
     futuresMasterCache = { expiresAt: Date.now() + 60 * 1000, contracts: new Map(), allContracts: new Map(), optionLots: new Map() };
   }
   return futuresMasterCache.contracts;
+}
+
+export async function getNearestFuturesLots(symbols = []) {
+  await nearestFuturesContracts(symbols);
+  const normalized = (symbols || []).map(symbol => normalizedUnderlying(symbol));
+  return new Map(normalized.map(symbol => [symbol, futuresMasterCache.contracts.get(symbol) || null]));
 }
 
 async function quotePairs(symbols) {
@@ -335,7 +349,8 @@ router.get('/futures-contracts', async (req, res, next) => {
     if (!fyersSymbol(symbol)) return res.status(400).json({ error: 'Enter a valid NSE stock symbol.' });
     const contracts = await nearestFuturesContracts([]);
     const underlying = normalizedUnderlying(symbol === 'SOLARIND' ? 'SOLARINDS' : symbol);
-    const available = (futuresMasterCache.allContracts.get(underlying) || []).slice(0, 3);
+    const today = istDateKey(Date.now());
+    const available = (futuresMasterCache.allContracts.get(underlying) || []).filter(item => istDateKey(item.expiry) >= today).slice(0, 3);
     res.set('Cache-Control', 'private, max-age=300');
     res.json({ symbol: underlying, contracts: available.map(item => ({ ...item, expiryDate: istDateKey(item.expiry) })) });
   } catch (error) { next(error); }

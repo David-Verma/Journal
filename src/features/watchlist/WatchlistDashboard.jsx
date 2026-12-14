@@ -9,7 +9,8 @@ import FuturesMarginEstimate from './components/FuturesMarginEstimate.jsx';
 import WatchlistFilters from './components/WatchlistFilters.jsx';
 import { dayForDate, displayCreatedDate, displayDate, localDate, TRADING_TYPES } from './constants.js';
 import { calculateRecordedStockPnl } from '../../utils/calendarPerformance.js';
-import { indiaDate, indiaTime, nextTradingDate } from '../../utils/trading.js';
+import { exitPriceFromPnl } from '../../utils/watchlistTradeMath.js';
+import { indiaDate, nextTradingDate } from '../../utils/trading.js';
 import useLiveQuotes from '../../hooks/useLiveQuotes.js';
 import LivePrice from '../../components/LivePrice.jsx';
 import { isNativeAndroidApp } from '../../native/androidShell.js';
@@ -353,17 +354,14 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
           outcome,
           ...(actualTrade ? {
             actualEntry: Number(actualTrade.actualEntry),
-            actualExit: Number(actualTrade.actualExit),
             actualQuantity: Number(actualTrade.actualQuantity),
             actualDirection: actualTrade.actualDirection,
             actualCharges: Number(actualTrade.actualCharges || 0),
-            actualEntryTime: actualTrade.actualEntryTime,
-            actualExitTime: actualTrade.actualExitTime,
+            actualExit: exitPriceFromPnl(actualTrade) ?? Number(actualTrade.actualExit),
             actualExitFill: actualTrade.partialExitQuantity && actualTrade.partialExitPrice ? {
               quantity: Number(actualTrade.partialExitQuantity),
               price: Number(actualTrade.partialExitPrice),
-              date: actualTrade.partialExitDate || actualTrade.item?.date || actualTrade.item?.tradingDate || indiaDate(),
-              time: actualTrade.partialExitTime || indiaTime()
+              date: actualTrade.partialExitDate || actualTrade.item?.date || actualTrade.item?.tradingDate || indiaDate()
             } : null
           } : {})
         })
@@ -430,9 +428,8 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
       actualQuantity: item.actualQuantity ?? recordedTrade?.quantity ?? item.quantity ?? '',
       actualDirection: item.actualDirection || (recordedTrade?.direction === 'Short' || recordedTrade?.direction === 'Sell' ? 'Sell' : 'Buy'),
       actualCharges: item.actualCharges ?? recordedTrade?.charges ?? '0',
-      actualEntryTime: item.actualEntryTime || recordedTrade?.entryTime || item.entryTime || indiaTime(),
-      actualExitTime: item.actualExitTime || recordedTrade?.exitTime || indiaTime(),
-      partialExitQuantity: '', partialExitPrice: '', partialExitDate: workspace?.tradingDate || indiaDate(), partialExitTime: indiaTime()
+      actualPnlAmount: Math.abs(calculateRecordedStockPnl(item) ?? ((Number(recordedTrade?.exit || 0) - Number(recordedTrade?.entry || 0)) * Number(recordedTrade?.quantity || 0) * (recordedTrade?.direction === 'Sell' || recordedTrade?.direction === 'Short' ? -1 : 1) - Number(recordedTrade?.charges || 0))) || '',
+      partialExitQuantity: '', partialExitPrice: '', partialExitDate: workspace?.tradingDate || indiaDate()
     });
   }
 
@@ -448,9 +445,8 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
       actualQuantity: item.actualQuantity ?? item.quantity ?? '',
       actualDirection: item.actualDirection || 'Buy',
       actualCharges: item.actualCharges ?? '0',
-      actualEntryTime: item.actualEntryTime || item.entryTime || indiaTime(),
-      actualExitTime: item.actualExitTime || indiaTime(),
-      partialExitQuantity: '', partialExitPrice: '', partialExitDate: workspace?.tradingDate || indiaDate(), partialExitTime: indiaTime()
+      actualPnlAmount: '',
+      partialExitQuantity: '', partialExitPrice: '', partialExitDate: workspace?.tradingDate || indiaDate()
     });
   }
 
@@ -573,7 +569,7 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
     setSaving(true);
     setError('');
     try {
-      const entries = stocks.map(stock => ({ symbol: String(stock.symbol || '').trim().toUpperCase(), stockName: String(stock.stockName || '').trim() }));
+      const entries = stocks.map(stock => ({ symbol: String(stock.symbol || '').trim().toUpperCase(), stockName: String(stock.stockName || '').trim(), quantity: Number(stock.quantity) > 0 ? Number(stock.quantity) : '' }));
       const result = await api(`/watchlists/${workspace._id}/items/bulk`, { method: 'POST', body: JSON.stringify({ items: entries }) });
       await loadWorkspace(workspace._id);
       await loadWatchlists();
@@ -765,7 +761,7 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
         {isPastWorkspace && <section className="panel daily-results-list"><div className="panel-head"><div><h3>Session results</h3><p>Pending records can still be edited; final results are read only.</p></div></div><div className="session-results-summary"><div><small>Stocks</small><b>{items.length}</b></div><div><small>Total shares</small><b>{recordedShares.toLocaleString('en-IN')}</b></div><div><small>Net realized P&amp;L</small><b className={recordedNetPnl > 0 ? 'positive' : recordedNetPnl < 0 ? 'negative' : 'neutral'}>{recordedPnlItems.length ? formatRupees(recordedNetPnl) : '—'}</b></div><div className="session-result-counts"><span className="positive">{resultCounts.wins} wins</span><span className="negative">{resultCounts.losses} losses</span><span className="neutral">{resultCounts.noTrades} no trade</span><span>{resultCounts.pending} pending</span></div></div>{items.map(item => {
           const pnl = calculateRecordedStockPnl(item);
           const quantity = Number(item.actualQuantity) || Number(item.quantity) || 0;
-          return <React.Fragment key={item._id}><div className="daily-result-row session-result-row"><div><b>{item.symbol}</b><small>{item.stockName || workspace.name}{quantity ? ` \u00b7 ${quantity.toLocaleString('en-IN')} shares` : ''}{item.actualEntryTime && item.actualExitTime ? ` \u00b7 ${item.actualEntryTime}\u2013${item.actualExitTime}` : ''}</small>{item.actualEntry && item.actualExit && <small>Entry {formatRupees(Number(item.actualEntry))} &rarr; Exit {formatRupees(Number(item.actualExit))}</small>}</div><div className="session-result-value"><span className={`result-badge ${(item.outcome||'Pending').toLowerCase().replaceAll(' ','-')}`}>{outcomeLabel(item.outcome)}</span>{pnl !== null && <b className={pnl > 0 ? 'positive' : pnl < 0 ? 'negative' : 'neutral'}>{formatRupees(pnl)}</b>}{outcomeLabel(item.outcome) === 'Pending' && <div className="result-actions compact"><button type="button" className="btn subtle" onClick={() => editPendingTrade(item)}>Edit pending trade</button>{['Win','Loss','No Trade'].map(outcome => <button key={outcome} type="button" className={`result-btn ${outcome.toLowerCase().replaceAll(' ','-')}`} disabled={outcomeSaving} onClick={() => requestOutcome({ ...item, watchlistId: workspace._id }, outcome)}>{outcome}</button>)}</div>}</div></div>{outcomeEntry?.item._id === item._id && <OutcomeEntryForm entry={outcomeEntry} saving={outcomeSaving} onChange={updateOutcomeEntry} onCancel={() => setOutcomeEntry(null)} onSubmit={submitOutcomeEntry}/>}</React.Fragment>;
+          return <React.Fragment key={item._id}><div className="daily-result-row session-result-row"><div><b>{item.symbol}</b><small>{item.stockName || workspace.name}{quantity ? ` \u00b7 ${quantity.toLocaleString('en-IN')} shares` : ''}</small>{item.actualEntry && item.actualExit && <small>Entry {formatRupees(Number(item.actualEntry))} &rarr; Exit {formatRupees(Number(item.actualExit))}</small>}</div><div className="session-result-value"><span className={`result-badge ${(item.outcome||'Pending').toLowerCase().replaceAll(' ','-')}`}>{outcomeLabel(item.outcome)}</span>{pnl !== null && <b className={pnl > 0 ? 'positive' : pnl < 0 ? 'negative' : 'neutral'}>{formatRupees(pnl)}</b>}{outcomeLabel(item.outcome) === 'Pending' && <div className="result-actions compact"><button type="button" className="btn subtle" onClick={() => editPendingTrade(item)}>Edit pending trade</button>{['Win','Loss','No Trade'].map(outcome => <button key={outcome} type="button" className={`result-btn ${outcome.toLowerCase().replaceAll(' ','-')}`} disabled={outcomeSaving} onClick={() => requestOutcome({ ...item, watchlistId: workspace._id }, outcome)}>{outcome}</button>)}</div>}</div></div>{outcomeEntry?.item._id === item._id && <OutcomeEntryForm entry={outcomeEntry} saving={outcomeSaving} onChange={updateOutcomeEntry} onCancel={() => setOutcomeEntry(null)} onSubmit={submitOutcomeEntry}/>}</React.Fragment>;
         })}</section>}
         {!isTodayWorkspace && !isPastWorkspace && <><div className="stock-list-heading"><div><h2>Stocks in this workspace</h2><span>{items.length} stocks · duplicate symbols are prevented within this watchlist</span></div><label className="stock-search"><Search size={15}/><input placeholder="Filter this watchlist" onChange={event => setFilters(current => ({ ...current, workspaceSearch: event.target.value }))} /></label></div>
         {items.length ? <div className="stock-workspace-list">{items.filter(item => !filters.workspaceSearch || `${item.symbol} ${item.stockName}`.toLowerCase().includes(filters.workspaceSearch.toLowerCase())).map(item => (

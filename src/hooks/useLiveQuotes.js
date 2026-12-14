@@ -43,14 +43,14 @@ function notifySubscribers() {
 }
 
 async function refreshQuotes() {
-  if (polling || !appFocused || (typeof document !== 'undefined' && document.hidden) || !isNseMarketHours()) return;
+  if (polling || !appFocused || (typeof document !== 'undefined' && document.hidden) || !isNseMarketHours()) return false;
   const groups = new Map();
   for (const subscriber of subscribers) {
     if (!subscriber.enabled) continue;
     if (!groups.has(subscriber.instrument)) groups.set(subscriber.instrument, new Set());
     for (const symbol of subscriber.symbols) groups.get(subscriber.instrument).add(symbol);
   }
-  if (!groups.size) return;
+  if (!groups.size) return false;
 
   polling = true;
   try {
@@ -76,14 +76,20 @@ async function refreshQuotes() {
       lastPollAt = Date.now();
       notifySubscribers();
       publishPollStatus(failures.length ? 'partial' : 'ok', failures[0] || '');
+      return true;
     } else {
       publishPollStatus('error', failures[0] || 'FYERS did not return quote data.');
+      return false;
     }
   } catch {
     // Keep the last successful quote snapshot visible during brief API/network outages.
   } finally {
     polling = false;
   }
+}
+
+export async function refreshLiveQuotesNow() {
+  return refreshQuotes();
 }
 
 function startSharedPoller() {
