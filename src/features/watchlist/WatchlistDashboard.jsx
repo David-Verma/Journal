@@ -423,12 +423,12 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
       item,
       outcome,
       recordedTradeMatch: Boolean(recordedTrade),
-      actualEntry: item.actualEntry ?? recordedTrade?.entry ?? item.entry ?? todayQuotes[String(item.symbol || '').toUpperCase()]?.price ?? '',
+      actualEntry: item.actualEntry ?? recordedTrade?.entry ?? item.entry ?? '',
       actualExit: item.actualExit ?? recordedTrade?.exit ?? '',
       actualQuantity: item.actualQuantity ?? recordedTrade?.quantity ?? item.quantity ?? '',
       actualDirection: item.actualDirection || (recordedTrade?.direction === 'Short' || recordedTrade?.direction === 'Sell' ? 'Sell' : 'Buy'),
       actualCharges: item.actualCharges ?? recordedTrade?.charges ?? '0',
-      actualPnlAmount: Math.abs(calculateRecordedStockPnl(item) ?? ((Number(recordedTrade?.exit || 0) - Number(recordedTrade?.entry || 0)) * Number(recordedTrade?.quantity || 0) * (recordedTrade?.direction === 'Sell' || recordedTrade?.direction === 'Short' ? -1 : 1) - Number(recordedTrade?.charges || 0))) || '',
+      actualPnlAmount: Math.abs(calculateRecordedStockPnl(item) ?? ((Number(recordedTrade?.exit || 0) - Number(recordedTrade?.entry || 0)) * Number(recordedTrade?.quantity || 0) * (recordedTrade?.direction === 'Sell' || recordedTrade?.direction === 'Short' ? -1 : 1) - Number(recordedTrade?.charges || 0))) || (outcome === 'Win' ? '2000' : ''),
       partialExitQuantity: '', partialExitPrice: '', partialExitDate: workspace?.tradingDate || indiaDate()
     });
   }
@@ -440,7 +440,7 @@ export default function WatchlistDashboard({ pro, strategies, trades, onRecordTr
       item: resultItem,
       outcome: 'Pending',
       recordedTradeMatch: false,
-      actualEntry: item.actualEntry ?? item.entry ?? todayQuotes[String(item.symbol || '').toUpperCase()]?.price ?? '',
+      actualEntry: item.actualEntry ?? item.entry ?? '',
       actualExit: '',
       actualQuantity: item.actualQuantity ?? item.quantity ?? '',
       actualDirection: item.actualDirection || 'Buy',

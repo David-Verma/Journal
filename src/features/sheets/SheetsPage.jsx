@@ -23,6 +23,10 @@ const dateInIndia = value => value ? new Intl.DateTimeFormat('en-CA', {
 const xmlEscape = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
 const sheetPnl = calculateSheetRealizedPnl;
 const sheetAverageExit = calculateSheetAverageExitPrice;
+const targetFromDailyRange = (entry, high, low) => {
+  const base = Number(entry), dayHigh = Number(high), dayLow = Number(low);
+  return base > 0 && dayHigh >= dayLow && dayLow > 0 ? Number((base + (dayHigh - dayLow) / 2).toFixed(2)) : '';
+};
 const sheetUnrealizedPnl = (entry, quote) => {
   if (entry.result !== 'Pending') return null;
   const ltp = Number(quote?.price);
@@ -263,7 +267,9 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
   const exitQuantityPreview = form.result === 'Exit' && Number(form.exitPercent) > 0 ? Math.min(exitRemainingPreview, Math.max(1, Math.round(exitRemainingPreview * Number(form.exitPercent) / 100))) : 0;
 
   function updateForm(key, value) {
-    setForm(current => key === 'entry' ? { ...current, entry: value, dayClose: value } : { ...current, [key]: value });
+    setForm(current => key === 'entry'
+      ? { ...current, entry: value, dayClose: value, tp: targetFromDailyRange(value, current.dayHigh, current.dayLow) || current.tp }
+      : { ...current, [key]: value });
   }
 
   async function fetchAvailableFutures(symbol) {
@@ -295,12 +301,12 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
       const high = Number(data.high), low = Number(data.low), close = Number(data.close);
       if (!(high > 0 && low > 0 && close > 0 && high >= low)) throw new Error('FYERS returned invalid OHLC values; nothing was filled.');
       setForm(current => current.symbol.toUpperCase() === symbol.toUpperCase() && current.date === date
-        ? { ...current, dayHigh: String(high), dayLow: String(low), dayClose: String(close), entry: String(close) }
+        ? { ...current, dayHigh: String(high), dayLow: String(low), dayClose: String(close), entry: String(close), tp: String(targetFromDailyRange(close, high, low)), sl: String(low) }
         : current);
       setForm(current => current.symbol.toUpperCase() === symbol.toUpperCase() && current.date === date
         ? { ...current, dayInstrument: 'Futures', dayContractSymbol: data.contractSymbol || contractSymbol }
         : current);
-      setDailyPriceMessage(`Loaded ${date} futures OHLC from ${data.contractSymbol}. Entry uses the fetched close; enter target and stop loss manually.`);
+      setDailyPriceMessage(`Loaded ${date} OHLC from ${data.contractSymbol}. Entry = close ${close}; TP = close + (high − low) ÷ 2 = ${targetFromDailyRange(close, high, low)}; SL = daily low ${low}. You can edit either level.`);
     } catch (lookupError) {
       if (requestId === dailyPriceRequest.current) setDailyPriceMessage(lookupError.message || 'Could not load daily prices. Enter values manually.');
     } finally {
@@ -337,7 +343,7 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
         ...item, loading: false, error: '', contracts: contracts.length ? contracts : item.contracts,
         contractSymbol: candle.contractSymbol || selectedContract, dayInstrument: 'Futures',
         dayHigh: String(high), dayLow: String(low), dayClose: String(close), entry: String(close),
-        tp: '', sl: '',
+        tp: String(targetFromDailyRange(close, high, low)), sl: String(low),
         quantity: String(wholeSharesForBudget(item.investmentAmount, close) || '')
       } : item));
     } catch (loadError) {
@@ -363,7 +369,12 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
       const close = Number(next.entry);
       if (key === 'entry') {
         next.dayClose = value;
+        next.tp = String(targetFromDailyRange(value, next.dayHigh, next.dayLow) || next.tp);
         next.quantity = String(wholeSharesForBudget(next.investmentAmount, close) || '');
+      }
+      if (key === 'dayHigh' || key === 'dayLow') {
+        next.tp = String(targetFromDailyRange(close, next.dayHigh, next.dayLow) || next.tp);
+        if (Number(next.dayLow) > 0) next.sl = String(next.dayLow);
       }
       if (key === 'investmentAmount') next.quantity = String(wholeSharesForBudget(value, close) || '');
       return next;
@@ -618,7 +629,7 @@ export default function SheetsPage({ initialEditId = '', onInitialEditHandled = 
 
   return <div className="sheets-page">
     <header className="page-head sheets-heading">
-      <div><div className="eyebrow">METHOD B · SHEET</div><h1>Method B = See Today, Trade Today, Exit Tomorrow</h1><p>Entry, target, stop loss, and result stay under your control. Unrealized P&amp;L and automatic TP/SL monitoring use the selected FYERS futures contract.</p><small className="sheets-auto-result-note">TP/SL alerts use fresh prices for the saved futures contract during NSE market hours.</small></div>
+      <div><div className="eyebrow">METHOD B · SHEET</div><h1>Method B = See Today, Trade Today, Exit Tomorrow</h1><p>Entry is the selected futures candle close. TP uses half the daily range above entry; SL uses that candle’s low. You can edit either level.</p><small className="sheets-auto-result-note">TP = close + (daily high − daily low) ÷ 2 · SL = daily low. Automatic hit alerts use fresh prices for the saved futures contract during NSE market hours.</small></div>
       <div className="sheets-export-actions"><button className="btn primary" type="button" onClick={shareExcel} disabled={!entries.length || sharing}><Share2 size={16}/>{sharing ? 'Preparing file…' : 'Share protected'}</button><button className="btn subtle" type="button" onClick={downloadExcel} disabled={!entries.length}><Download size={16}/> Download &amp; Open</button></div>
     </header>
 

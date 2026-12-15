@@ -65,13 +65,12 @@ jobs:
       - name: Publish Android release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.45
-          name: RECORD Android v1.45
+          tag_name: android-v1.46
+          name: RECORD Android v1.46
           body: |
-            RECORD Android v1.45
-            - Sheet prices and unrealized P&L use the saved futures contract.
-            - Automatic TP/SL detection uses fresh in-session quotes for that contract and sends a notification when hit.
-            - Dashboard Open Trades shortcut now opens the Open Trades page.
+            RECORD Android v1.46
+            - Sheet TP is half the selected daily futures range above close; SL is the daily low. Both remain editable and are monitored against fresh quotes for the saved futures contract.
+            - Watchlist Win defaults to ₹2,000 profit and calculates exit using the saved futures lot size.
           files: android/app/build/outputs/apk/release/app-release.apk
           make_latest: true
 

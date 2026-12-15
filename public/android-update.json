@@ -1,6 +1,6 @@
 {
-  "versionCode": 46,
-  "versionName": "1.45",
-  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.45/app-release.apk",
-  "changelog": "Sheets monitor TP/SL against fresh quotes from the saved futures contract and notify when reached. Dashboard Open Trades shortcut now works."
+  "versionCode": 47,
+  "versionName": "1.46",
+  "apkUrl": "https://github.com/David-Verma/Journal/releases/download/android-v1.46/app-release.apk",
+  "changelog": "Sheets fill TP from half the selected daily futures range and SL from its low, with live contract-based hit monitoring. Watchlist Win results default to ₹2,000 and calculate exit from the saved futures lot size."
 }
