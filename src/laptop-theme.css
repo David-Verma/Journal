@@ -142,21 +142,21 @@
   .app:not(.native-android-app) h1,.app:not(.native-android-app) h2,.app:not(.native-android-app) h3,
   .app:not(.native-android-app) .big,.app:not(.native-android-app) .stat-card>strong {font-family:'Bricolage Grotesque',system-ui,sans-serif}
   .app.dark:not(.native-android-app) {
-    --bg:#111729;--topbar:#111729;--panel:#1a2238;--panel2:#232d49;--elevated:#293653;
+    --bg:#111729;--sidebar:#111729;--topbar:#1a2238;--panel:#1a2238;--panel2:#232d49;--elevated:#232d49;
     --input:#232d49;--border:#303b5c;--border-subtle:#303b5c;--text:#eef1fa;
-    --muted:#99a3c2;--subtle:#c7cee0;--blue:#ffb43a;--blue-hover:#ffc35e;--blue-light:#ffca70;
+    --muted:#99a3c2;--subtle:#c7cee0;--blue:#ffb43a;--blue-hover:#ffc35e;--blue-light:#ffb43a;
     --amber:#ffb43a;--green:#34d8a0;--red:#ff6b7d;--purple:#ffb43a;--shadow:0 8px 24px rgba(2,7,17,.14);
     background:var(--bg)
   }
   .app.true-dark:not(.native-android-app) {
-    --bg:#000;--topbar:#000;--panel:#0b0d12;--panel2:#151922;--elevated:#202632;
+    --bg:#000;--sidebar:#0b0d12;--topbar:#0b0d12;--panel:#0b0d12;--panel2:#151922;--elevated:#151922;
     --input:#151922;--border:#262c3a;--border-subtle:#262c3a;--text:#eef1fa;
-    --muted:#99a3c2;--subtle:#c7cee0;--blue:#ffb43a;--blue-hover:#ffc35e;--blue-light:#ffca70;
+    --muted:#99a3c2;--subtle:#c7cee0;--blue:#ffb43a;--blue-hover:#ffc35e;--blue-light:#ffb43a;
     --amber:#ffb43a;--green:#34d8a0;--red:#ff6b7d;--purple:#ffb43a;--shadow:0 8px 24px rgba(0,0,0,.3);
     background:#000
   }
   .app.light:not(.native-android-app) {
-    --bg:#eef0f6;--topbar:#eef0f6;--panel:#fff;--panel2:#f3f5fa;--elevated:#e7eaf2;
+    --bg:#eef0f6;--sidebar:#fff;--topbar:#fff;--panel:#fff;--panel2:#f3f5fa;--elevated:#f3f5fa;
     --input:#f3f5fa;--border:#d9deea;--border-subtle:#d9deea;--text:#141a2e;--muted:#5b6584;
     --subtle:#303952;--blue:#a86400;--blue-hover:#875000;--blue-light:#945900;--amber:#a86400;
     --green:#08855c;--red:#c92a45;--purple:#7547b8;--shadow:0 8px 24px rgba(25,35,60,.06);
@@ -166,6 +166,7 @@
   .app:not(.native-android-app) footer {max-width:1288px;padding-inline:24px}
   .app:not(.native-android-app) .topbar {gap:15px;padding:0 24px}
   .app:not(.native-android-app) .top-left {min-width:176px}
+  .app:not(.native-android-app) .portfolio-heading small {display:none}
   .app:not(.native-android-app) .laptop-primary-nav {gap:4px}
   .app:not(.native-android-app) .laptop-primary-nav button {gap:0;padding-inline:12px;font-size:12px}
   .app:not(.native-android-app) .laptop-primary-nav button svg {display:none}
@@ -245,9 +246,94 @@
   .app:not(.native-android-app) .laptop-dashboard>.dashboard-holiday-shortcut {display:flex;margin:0;padding:12px 16px;border:1px solid var(--border);border-radius:14px;background:var(--panel)}
   .app:not(.native-android-app) .dashboard-overview-calendar-only .dashboard-day-tooltip {border-color:var(--border);background:var(--panel);color:var(--text)}
 }
+
+/* The app has older high-specificity theme rules; keep desktop surfaces aligned to the demo tokens. */
+@media (min-width:761px) {
+  .app.true-dark:not(.native-android-app) .workspace,
+  .app.true-dark:not(.native-android-app) .panel,
+  .app.true-dark:not(.native-android-app) .stat-card,
+  .app.true-dark:not(.native-android-app) .account-settings-page .settings-card,
+  .app.true-dark:not(.native-android-app) .holiday-calendar-panel,
+  .app.true-dark:not(.native-android-app) .holiday-editor,
+  .app.true-dark:not(.native-android-app) .holiday-list-panel,
+  .app.true-dark:not(.native-android-app) .open-stock-panel,
+  .app.true-dark:not(.native-android-app) .active-positions-panel {
+    background:var(--panel);border-color:var(--border);box-shadow:var(--shadow)
+  }
+  .app.true-dark:not(.native-android-app) .sidebar,
+  .app.true-dark:not(.native-android-app) .topbar {background:var(--topbar);border-color:var(--border)}
+  .app.true-dark:not(.native-android-app) input,
+  .app.true-dark:not(.native-android-app) select,
+  .app.true-dark:not(.native-android-app) textarea {background:var(--panel2);color:var(--text)}
+  .app.true-dark:not(.native-android-app) .btn.primary {border-color:var(--blue);background:var(--blue);color:var(--bg);box-shadow:none}
+  .app.true-dark:not(.native-android-app) .brand-mark,
+  .app.true-dark:not(.native-android-app) .portfolio-logo {background:var(--blue);color:var(--bg);box-shadow:none}
+}
 @media (min-width:761px) and (max-width:1050px) {
   .app:not(.native-android-app) .laptop-dashboard-hero {grid-template-columns:minmax(220px,1fr) minmax(0,1.5fr);gap:12px}
   .app:not(.native-android-app) .laptop-dashboard-two {grid-template-columns:1fr}
   .app:not(.native-android-app) .laptop-dashboard-actions {grid-template-columns:repeat(3,minmax(0,1fr))}
   .app:not(.native-android-app) .laptop-dashboard-focus {grid-template-columns:1fr}
+}
+
+/* Apply the demo's single surface system across every desktop page. */
+@media (min-width:761px) {
+  .app:not(.native-android-app) .eyebrow,
+  .app:not(.native-android-app) .nav-label,
+  .app:not(.native-android-app) .section-label {color:var(--muted)}
+  .app:not(.native-android-app) .page-head h1 {text-shadow:none}
+  .app:not(.native-android-app) .panel,
+  .app:not(.native-android-app) .stat-card,
+  .app:not(.native-android-app) .account-settings-page .settings-card,
+  .app:not(.native-android-app) .holiday-calendar-panel,
+  .app:not(.native-android-app) .holiday-editor,
+  .app:not(.native-android-app) .holiday-list-panel,
+  .app:not(.native-android-app) .open-stock-panel,
+  .app:not(.native-android-app) .active-positions-panel {
+    background:var(--panel);border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow)
+  }
+  .app:not(.native-android-app):not(.dashboard-workspace) .watchlist-workspace-card,
+  .app:not(.native-android-app):not(.dashboard-workspace) .watch-stock-card,
+  .app:not(.native-android-app):not(.dashboard-workspace) .stock-card,
+  .app:not(.native-android-app):not(.dashboard-workspace) .open-trades-type-card,
+  .app:not(.native-android-app):not(.dashboard-workspace) .open-trades-date-card,
+  .app:not(.native-android-app):not(.dashboard-workspace) .open-trades-position-card,
+  .app:not(.native-android-app):not(.dashboard-workspace) .sheets-session-card,
+  .app:not(.native-android-app):not(.dashboard-workspace) .options-session-card,
+  .app:not(.native-android-app):not(.dashboard-workspace) .options-overview-card {
+    background:var(--panel);border-color:var(--border);box-shadow:var(--shadow)
+  }
+  .app:not(.native-android-app):not(.dashboard-workspace) .watchlist-workspace-card:nth-child(n),
+  .app:not(.native-android-app):not(.dashboard-workspace) .sheets-session-card:nth-child(n),
+  .app:not(.native-android-app):not(.dashboard-workspace) .options-session-card:nth-child(n),
+  .app:not(.native-android-app):not(.dashboard-workspace) .open-trades-type-card:nth-child(n),
+  .app:not(.native-android-app):not(.dashboard-workspace) .options-overview-card:nth-child(n) {--ui-card-accent:var(--blue)}
+  .app:not(.native-android-app):not(.dashboard-workspace) .watchlist-workspace-card.selected,
+  .app:not(.native-android-app):not(.dashboard-workspace) .open-trades-type-card.selected,
+  .app:not(.native-android-app):not(.dashboard-workspace) .open-trades-date-card.selected,
+  .app:not(.native-android-app):not(.dashboard-workspace) .options-session-card.selected,
+  .app:not(.native-android-app):not(.dashboard-workspace) .sheets-session-card.selected {
+    border-color:var(--blue);background:color-mix(in srgb,var(--blue) 10%,var(--panel));box-shadow:0 0 0 1px color-mix(in srgb,var(--blue) 25%,transparent)
+  }
+  .app:not(.native-android-app) .stat-grid>.stat-card:nth-child(n) {--ui-card-accent:var(--blue)}
+  .app:not(.native-android-app) .btn.primary {border-color:var(--blue);background:var(--blue);color:var(--bg);box-shadow:none}
+  .app:not(.native-android-app) .btn.primary:hover:not(:disabled) {border-color:var(--blue-hover);background:var(--blue-hover)}
+  .app:not(.native-android-app) .btn.subtle,
+  .app:not(.native-android-app) .icon-btn,
+  .app:not(.native-android-app) .mini-action {border-color:var(--border)}
+  .app:not(.native-android-app) input,
+  .app:not(.native-android-app) select,
+  .app:not(.native-android-app) textarea {border-color:var(--border);background:var(--panel2);color:var(--text)}
+  .app:not(.native-android-app) input:focus,
+  .app:not(.native-android-app) select:focus,
+  .app:not(.native-android-app) textarea:focus {border-color:var(--blue);box-shadow:0 0 0 2px color-mix(in srgb,var(--blue) 18%,transparent)}
+  .app:not(.native-android-app) .theme-choice.selected,
+  .app:not(.native-android-app) .theme-picker-option.selected {border-color:var(--blue);background:color-mix(in srgb,var(--blue) 10%,var(--panel2));box-shadow:none}
+  .app:not(.native-android-app) .theme-choice.selected .theme-choice-icon {background:var(--blue);color:var(--bg)}
+  .app:not(.native-android-app) table {border-collapse:collapse}
+  .app:not(.native-android-app) th {color:var(--muted);font-weight:500}
+  .app:not(.native-android-app) th,.app:not(.native-android-app) td {border-bottom-color:var(--border)}
+  .app:not(.native-android-app) :focus-visible {outline-color:color-mix(in srgb,var(--blue) 65%,transparent)}
+  .app:not(.native-android-app) .modal {background:var(--panel);border-color:var(--border)}
+  .app:not(.native-android-app) .toast {background:var(--panel);border-color:var(--border);color:var(--text)}
 }
