@@ -1,0 +1,137 @@
+/* Desktop web only. Mobile PWA and native Android keep their current layouts. */
+.desktop-record-word {display:none}
+@media (max-width: 760px) {
+  .app:not(.native-android-app) .laptop-primary-nav,
+  .app:not(.native-android-app) .laptop-market-meta {display:none}
+}
+@media (min-width: 761px) {
+  .app:not(.native-android-app):not(.true-dark):not(.light) {
+    --bg:#101727;--sidebar:#101727;--topbar:#101727;--panel:#182238;--panel2:#1d2941;
+    --elevated:#26334e;--input:#121b2d;--border:#34415e;--border-subtle:#293650;
+    --text:#edf1f8;--muted:#a5b0c3;--subtle:#ced5e2;--green:#32d7a1;--red:#ff6e7e;
+    --amber:#ffbd59;--amber-bg:rgba(255,189,89,.12);--blue:#f1ad41;--blue-hover:#ffc45e;
+    --blue-light:#ffd078;--purple:#b29aff;--shadow:0 10px 28px rgba(3,8,18,.18);
+    background:var(--bg);
+  }
+  .app:not(.native-android-app):not(.true-dark):not(.light) .sidebar,
+  .app:not(.native-android-app):not(.true-dark):not(.light) .topbar {background:var(--topbar);border-color:var(--border-subtle)}
+  .app:not(.native-android-app) .sidebar {display:none}
+  .app:not(.native-android-app) .main {width:100%;margin-left:0;min-width:0}
+  .app:not(.native-android-app) .topbar {
+    min-height:66px;height:66px;gap:14px;padding:0 22px;justify-content:initial;
+    border-bottom:1px solid var(--border-subtle);backdrop-filter:blur(16px);
+  }
+  .app:not(.native-android-app) .top-left {flex:none;gap:0;min-width:170px}
+  .app:not(.native-android-app) .portfolio-heading {gap:10px}
+  .app:not(.native-android-app) .portfolio-heading b {font:800 17px/1.1 Manrope,Inter,sans-serif;letter-spacing:.4px}
+  .app:not(.native-android-app) .portfolio-heading small {font-size:10px;margin-top:3px}
+  .app:not(.native-android-app) .portfolio-title-emoji,.app:not(.native-android-app) .desktop-user-label {display:none}
+  .app:not(.native-android-app) .desktop-record-word {display:inline}
+  .app:not(.native-android-app) .portfolio-logo {width:36px;height:36px;border-radius:10px}
+  .app:not(.native-android-app) .laptop-primary-nav {
+    display:flex;align-items:center;gap:3px;flex:1;min-width:0;overflow-x:auto;overflow-y:hidden;
+    scrollbar-width:none;white-space:nowrap;padding:5px 2px;
+  }
+  .app:not(.native-android-app) .laptop-primary-nav::-webkit-scrollbar {display:none}
+  .app:not(.native-android-app) .laptop-primary-nav button {
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;min-height:36px;
+    padding:0 9px;border:1px solid transparent;border-radius:9px;background:transparent;
+    color:var(--muted);font-size:10px;font-weight:650;transition:background .16s,color .16s,border-color .16s;
+  }
+  .app:not(.native-android-app) .laptop-primary-nav button:hover {background:var(--panel2);color:var(--text)}
+  .app:not(.native-android-app) .laptop-primary-nav button.active {background:color-mix(in srgb,var(--blue) 13%,var(--panel));border-color:color-mix(in srgb,var(--blue) 31%,var(--border));color:var(--blue-light)}
+  .app:not(.native-android-app) .laptop-primary-nav button i {display:grid;place-items:center;min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:var(--blue);color:#1c1609;font-size:9px;font-style:normal;font-weight:800}
+  .app:not(.native-android-app) .laptop-market-meta {flex:none;max-width:150px;overflow:hidden}
+  .app:not(.native-android-app) .laptop-market-meta .market-status {font-size:9px;white-space:nowrap}
+  .app:not(.native-android-app) .top-actions {flex:none;gap:6px}
+  .app:not(.native-android-app) .top-actions .icon-btn {color:var(--subtle)}
+  .app:not(.native-android-app) .top-actions .btn {min-height:36px;padding:7px 10px;font-size:10px}
+  .app:not(.native-android-app) .top-avatar {width:31px;height:31px}
+  .app:not(.native-android-app) .content {width:min(100%,1560px);max-width:1560px;padding:25px 28px 48px}
+  .app:not(.native-android-app) .page-head {gap:24px;margin-bottom:20px}
+  .app:not(.native-android-app) .page-head h1 {font-size:30px;letter-spacing:-.7px}
+  .app:not(.native-android-app) .page-head p {font-size:13px;line-height:1.5}
+  .app:not(.native-android-app) .page-head .eyebrow {color:var(--blue-light)}
+  .app:not(.native-android-app) .panel,.app:not(.native-android-app) .stat-card {
+    border-color:var(--border);border-radius:15px;background:var(--panel);box-shadow:var(--shadow);
+  }
+  .app:not(.native-android-app) .panel {padding:19px}
+  .app:not(.native-android-app) .stat-card {padding:17px 19px}
+  .app:not(.native-android-app) .btn {border-radius:9px}
+  .app:not(.native-android-app) input,.app:not(.native-android-app) select,.app:not(.native-android-app) textarea {border-radius:9px}
+  .app:not(.native-android-app) footer {max-width:1560px;margin:26px auto 0;padding:0 28px 20px}
+
+  .app:not(.native-android-app) .dashboard-home .page-head {min-height:78px;align-items:center;margin-bottom:14px;overflow:visible}
+  .app:not(.native-android-app) .dashboard-home .page-head::before,
+  .app:not(.native-android-app) .dashboard-home .page-head::after,
+  .app:not(.native-android-app) .dashboard-home .page-head h1::after {content:none}
+  .app:not(.native-android-app) .dashboard-home .dashboard-hero-chart {display:none}
+  .app:not(.native-android-app) .dashboard-home .page-head .eyebrow {color:var(--blue-light)}
+  .app:not(.native-android-app) .dashboard-home .page-head h1 {font-size:30px;letter-spacing:-.8px}
+  .app:not(.native-android-app) .dashboard-home .page-head p {color:var(--muted);font-size:12px}
+  .app:not(.native-android-app) .dashboard-home .market-wall-clock {
+    width:260px;min-width:260px;min-height:72px;gap:10px;padding:7px 12px;
+    border-color:var(--border);border-radius:13px;background:var(--panel);box-shadow:none;
+  }
+  .app:not(.native-android-app) .dashboard-home .market-wall-clock-face {width:52px;height:52px}
+  .app:not(.native-android-app) .dashboard-home .market-clock-copy {padding-left:9px}
+  .app:not(.native-android-app) .dashboard-home .market-clock-copy b {font-size:20px}
+  .app:not(.native-android-app) .dashboard-home .market-clock-copy small {font-size:9px}
+  .app:not(.native-android-app) .dashboard-session-strip {min-height:56px;margin-bottom:11px;padding:7px 13px;border-color:var(--border);border-radius:13px;background:var(--panel);box-shadow:none}
+  .app:not(.native-android-app) .dashboard-strip-date {min-width:190px;border-color:var(--border);color:var(--blue-light)}
+  .app:not(.native-android-app) .dashboard-strip-date small,.app:not(.native-android-app) .dashboard-strip-hint {color:var(--muted)}
+  .app:not(.native-android-app) .dashboard-strip-market {border-color:color-mix(in srgb,var(--green) 28%,var(--border));background:var(--green-bg);color:var(--green)}
+  .app:not(.native-android-app) .dashboard-home .dashboard-market-section {margin-bottom:13px;border-color:var(--border);border-radius:13px;background:var(--panel)}
+  .app:not(.native-android-app) .dashboard-home .dashboard-index-card {min-height:68px;padding:10px 14px}
+  .app:not(.native-android-app) .dashboard-home .dashboard-index-card+.dashboard-index-card {border-color:var(--border)}
+  .app:not(.native-android-app) .dashboard-home .dashboard-index-middle>strong {font-size:18px}
+  .app:not(.native-android-app) .dashboard-stats {grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin-bottom:14px}
+  .app:not(.native-android-app) .dashboard-stats .stat-card {min-height:112px;padding:15px 17px;border-color:var(--border);border-radius:14px;background:var(--panel);box-shadow:var(--shadow)}
+  .app:not(.native-android-app) .dashboard-stats .stat-card:nth-child(1) {--dash-accent:var(--green)}
+  .app:not(.native-android-app) .dashboard-stats .stat-card:nth-child(2) {--dash-accent:var(--purple)}
+  .app:not(.native-android-app) .dashboard-stats .stat-card:nth-child(3) {--dash-accent:var(--blue-light)}
+  .app:not(.native-android-app) .dashboard-stats .stat-top {color:var(--subtle);font-size:11px}
+  .app:not(.native-android-app) .dashboard-stats .stat-icon {border-radius:10px}
+  .app:not(.native-android-app) .dashboard-stats .stat-card>strong {margin:12px 0 5px;font-size:26px}
+  .app:not(.native-android-app) .dashboard-stats .stat-card>small {color:var(--muted);font-size:10px}
+  .app:not(.native-android-app) .dashboard-overview-grid {grid-template-columns:minmax(0,1.38fr) minmax(300px,.92fr);gap:14px;margin-bottom:14px}
+  .app:not(.native-android-app) .dashboard-performance-panel,.app:not(.native-android-app) .dashboard-calendar-preview {min-width:0;padding:17px;border-radius:14px}
+  .app:not(.native-android-app) .dashboard-widget-head h2 {font-size:16px}
+  .app:not(.native-android-app) .dashboard-performance-chart {height:205px}
+  .app:not(.native-android-app) .dashboard-calendar-preview .dashboard-days {gap:5px}
+  .app:not(.native-android-app) .dashboard-calendar-preview .dashboard-calendar-day {min-height:38px;border-radius:8px}
+  .app:not(.native-android-app) .dashboard-quick-actions {grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:0 0 14px;padding:9px;border-color:var(--border);border-radius:14px;background:var(--panel);box-shadow:none}
+  .app:not(.native-android-app) .dashboard-quick-actions button {min-height:49px;padding:7px 9px;border-color:var(--border);border-radius:9px;background:var(--panel2)}
+  .app:not(.native-android-app) .dashboard-quick-actions button>span {width:32px;height:32px;border-radius:8px}
+  .app:not(.native-android-app) .dashboard-quick-actions b {font-size:9px}
+  .app:not(.native-android-app) .dashboard-home .dashboard-focus-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 12px}
+  .app:not(.native-android-app) .dashboard-home .dashboard-action-card {min-height:0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;padding:16px;border-color:var(--border);border-radius:14px;background:var(--panel);box-shadow:none}
+  .app:not(.native-android-app) .dashboard-home .dashboard-card-icon {width:40px;height:40px;margin:0;border-radius:11px}
+  .app:not(.native-android-app) .dashboard-home .dashboard-card-copy {margin:0}
+  .app:not(.native-android-app) .dashboard-home .dashboard-card-copy .eyebrow {font-size:9px}
+  .app:not(.native-android-app) .dashboard-home .dashboard-card-copy h2 {margin:4px 0;font-size:15px}
+  .app:not(.native-android-app) .dashboard-home .dashboard-card-copy p {margin:0;color:var(--muted);font-size:10px;line-height:1.4}
+  .app:not(.native-android-app) .dashboard-home .next-session-date {margin-top:6px;font-size:9px}
+  .app:not(.native-android-app) .dashboard-home .dashboard-card-button {min-height:36px;margin:0;padding:7px 10px;font-size:10px;white-space:nowrap}
+  .app:not(.native-android-app) .dashboard-home .today-counts {gap:9px;margin:0}
+  .app:not(.native-android-app) .dashboard-home .dashboard-holiday-shortcut {display:flex;margin-top:0;padding:11px 13px;border-color:var(--border);border-radius:12px;background:var(--panel)}
+  .app:not(.native-android-app) .dashboard-home .dashboard-holiday-shortcut>div:nth-child(2) span {color:var(--muted)}
+  .app:not(.native-android-app) .dashboard-home .dashboard-holiday-shortcut .btn {min-height:34px;font-size:10px}
+  .app:not(.native-android-app) .table-panel {border-color:var(--border);border-radius:14px}
+  .app:not(.native-android-app) tbody tr:hover {background:color-mix(in srgb,var(--blue) 5%,var(--panel))}
+}
+
+@media (min-width:761px) and (max-width:1180px) {
+  .app:not(.native-android-app) .topbar {gap:8px;padding-inline:14px}
+  .app:not(.native-android-app) .top-left {min-width:145px}
+  .app:not(.native-android-app) .laptop-market-meta {display:none}
+  .app:not(.native-android-app) .laptop-primary-nav button {gap:4px;padding-inline:7px;font-size:9px}
+  .app:not(.native-android-app) .laptop-primary-nav button svg {width:13px;height:13px}
+  .app:not(.native-android-app) .top-actions .signout-btn {font-size:0;padding-inline:8px}
+  .app:not(.native-android-app) .top-actions .signout-btn svg {width:15px;height:15px}
+  .app:not(.native-android-app) .content {padding-inline:20px}
+  .app:not(.native-android-app) .dashboard-overview-grid {grid-template-columns:minmax(0,1.2fr) minmax(270px,.9fr)}
+  .app:not(.native-android-app) .dashboard-home .dashboard-action-card {grid-template-columns:auto minmax(0,1fr)}
+  .app:not(.native-android-app) .dashboard-home .dashboard-card-button {grid-column:2;justify-self:start}
+  .app:not(.native-android-app) .dashboard-home .today-counts {grid-column:2}
+}
