@@ -6,7 +6,7 @@ import './dashboard-overview.css';
 
 const dayLabel = date => new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric' }).format(new Date(date + 'T12:00:00+05:30'));
 
-export function DashboardOverview({ rows, date, holidays = [], onOpenCalendar }) {
+export function DashboardOverview({ rows, date, holidays = [], onOpenCalendar, view = 'both' }) {
   const [metric, setMetric] = useState('pnl');
   const [selectedCalendarDay, setSelectedCalendarDay] = useState(null);
   useEffect(() => {
@@ -66,7 +66,7 @@ export function DashboardOverview({ rows, date, holidays = [], onOpenCalendar })
   const dayNet = dayProfit - dayLoss;
   const selectedDateLabel = selectedCalendarDay ? new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(selectedCalendarDay.date + 'T12:00:00+05:30')) : '';
 
-  return <section className="dashboard-overview-grid" aria-label="Trading performance and calendar">
+  return <section className={`dashboard-overview-grid dashboard-overview-${view}-only`} aria-label="Trading performance and calendar">
     <article className="panel dashboard-performance-panel">
       <header className="dashboard-widget-head"><div><span className="eyebrow">PERFORMANCE OVERVIEW</span><h2>{metric === 'pnl' ? 'Cumulative realized P&L' : metric === 'win-rate' ? 'Daily win rate' : 'Completed trades per day'}</h2></div><div className="dashboard-chart-tabs" role="tablist" aria-label="Performance chart metric">{[['pnl', 'P&L'], ['win-rate', 'Win rate'], ['trades', 'Trades']].map(([key, label]) => <button type="button" role="tab" aria-selected={metric === key} className={metric === key ? 'active' : ''} key={key} onClick={() => setMetric(key)}>{label}</button>)}</div></header>
       {points.length ? <div className="dashboard-chart-wrap"><div className="dashboard-chart-legend"><span>{points.length} trading dates</span><b>{valueLabel(points.at(-1).value)}</b></div><svg className="dashboard-performance-chart" viewBox={'0 0 ' + width + ' ' + height} preserveAspectRatio="none" role="img" aria-label={'Performance trend for latest ' + points.length + ' trading dates'}><defs><linearGradient id="dashboard-performance-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="var(--green)" stopOpacity=".25"/><stop offset="100%" stopColor="var(--green)" stopOpacity="0"/></linearGradient></defs>{Array.from({ length: 5 }, (_, index) => { const y = top + index * (height - top - bottom) / 4; return <line key={index} x1={left} x2={width - right} y1={y} y2={y} className="dashboard-chart-gridline"/>; })}<path d={area} fill="url(#dashboard-performance-fill)"/><path d={path} className="dashboard-chart-path"/><circle cx={points.at(-1).x} cy={points.at(-1).y} r="4" className="dashboard-chart-point"/></svg><div className="dashboard-chart-dates"><span>{dayLabel(points[0].date)}</span><span>{dayLabel(points.at(-1).date)}</span></div></div> : <div className="dashboard-chart-empty"><ChartNoAxesCombined size={22}/><b>Performance chart will appear here</b><span>Recorded results build your daily overview.</span></div>}
