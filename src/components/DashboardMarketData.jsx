@@ -36,7 +36,7 @@ function Sparkline({ quote, candles, large = false }) {
   </svg>;
 }
 
-export default function DashboardMarketData({ onOpenSettings, onOpenChart, onOpenTrades, onOpenWinRate, nativePremium = false, openTradesCount = 0, winRate = 0, children }) {
+export default function DashboardMarketData({ onOpenSettings, onOpenChart, onOpenTrades, onOpenWinRate, nativePremium = false, desktopCompact = false, openTradesCount = 0, winRate = 0, children }) {
   const symbols = useMemo(() => indexCards.map(item => item.symbol), []);
   const quotes = useLiveQuotes(symbols);
   const [history, setHistory] = useState({});
@@ -66,6 +66,16 @@ export default function DashboardMarketData({ onOpenSettings, onOpenChart, onOpe
     const timer = window.setInterval(load, 5 * 60 * 1000);
     return () => { active = false; window.clearInterval(timer); };
   }, []);
+
+  if (desktopCompact) return <>
+    {indexCards.map(item => {
+      const quote=quotes[item.symbol],positive=Number(quote?.changePercent||0)>=0;
+      return <button type="button" key={item.symbol} className="panel laptop-demo-tile laptop-demo-market-tile" onClick={() => onOpenChart?.({symbol:item.symbol,name:item.title})} aria-label={`Open ${item.title} live chart`}>
+        <span>{item.title}</span><strong>{quote?number(quote.price):'—'}</strong>
+        <small className={quote?(positive?'positive':'negative'):''}>{quote?`${positive?'▲':'▼'} ${signed(quote.changePercent)}% · ${quoteTimeLabel(quote)}`:'Connect FYERS to load live market data'}</small>
+      </button>;
+    })}
+  </>;
 
   return <section className="dashboard-market-section" aria-label="Live market data">
     {nativePremium&&<div className="premium-market-stats" aria-label="Market and account statistics">

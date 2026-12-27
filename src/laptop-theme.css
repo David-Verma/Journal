@@ -337,3 +337,134 @@
   .app:not(.native-android-app) .modal {background:var(--panel);border-color:var(--border)}
   .app:not(.native-android-app) .toast {background:var(--panel);border-color:var(--border);color:var(--text)}
 }
+
+/* Desktop app layout copied from semi final.html; native and phone views are untouched. */
+@media (min-width:761px) {
+  .app:not(.native-android-app) .topbar {height:66px;min-height:66px;padding:0 24px;gap:16px;background:var(--bg);border-bottom:1px solid var(--border);box-shadow:none;backdrop-filter:none}
+  .app:not(.native-android-app) .top-left {min-width:170px}
+  .app:not(.native-android-app) .portfolio-heading {gap:8px}
+  .app:not(.native-android-app) .portfolio-heading b {font:800 21px/1 'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:0}
+  .app:not(.native-android-app) .portfolio-heading small,.app:not(.native-android-app) .desktop-user-label {display:none}
+  .app:not(.native-android-app) .portfolio-logo-button {width:29px;height:34px;padding:0;border:0;background:transparent;box-shadow:none}
+  .app:not(.native-android-app) .portfolio-logo {width:29px;height:29px;border-radius:0;background:transparent!important;box-shadow:none!important;color:var(--blue)!important;font:800 22px/1 'Bricolage Grotesque',system-ui,sans-serif}
+  .app:not(.native-android-app) .laptop-primary-nav {gap:4px;overflow:visible;padding:0}
+  .app:not(.native-android-app) .laptop-primary-nav button {min-height:40px;padding:0 12px;border:1px solid transparent;border-radius:10px;font-size:14px;font-weight:500}
+  .app:not(.native-android-app) .laptop-primary-nav button svg {display:none}
+  .app:not(.native-android-app) .laptop-primary-nav button.active {background:var(--panel2);border-color:var(--border);color:var(--text)}
+  .app:not(.native-android-app) .laptop-market-meta {max-width:175px}
+  .app:not(.native-android-app) .top-actions {gap:8px}
+  .app:not(.native-android-app) .top-actions .icon-btn,.app:not(.native-android-app) .top-actions .btn {min-height:40px;border:1px solid var(--border);border-radius:10px;background:var(--panel);color:var(--text);box-shadow:none}
+  .app:not(.native-android-app) .top-actions .btn {padding:8px 13px;font-size:13px}
+  .app:not(.native-android-app) .content {width:min(100%,1288px);max-width:1288px;padding:30px 24px 60px}
+  .app:not(.native-android-app) footer {max-width:1288px;padding-inline:24px}
+  .app:not(.native-android-app) .page-head {min-height:76px;align-items:center;margin:0 0 18px}
+  .app:not(.native-android-app) .page-head .eyebrow {display:none}
+  .app:not(.native-android-app) .page-head h1 {margin:0;font-size:34px;letter-spacing:-.7px}
+  .app:not(.native-android-app) .page-head p {margin-top:3px;font-size:16px}
+  .app:not(.native-android-app) .panel,
+  .app:not(.native-android-app) .stat-card,
+  .app:not(.native-android-app) .account-settings-page .settings-card,
+  .app:not(.native-android-app) .holiday-calendar-panel,
+  .app:not(.native-android-app) .holiday-editor,
+  .app:not(.native-android-app) .holiday-list-panel,
+  .app:not(.native-android-app) .open-stock-panel,
+  .app:not(.native-android-app) .active-positions-panel {border:1px solid var(--border);border-radius:18px;background:var(--panel);box-shadow:0 10px 28px rgba(3,8,18,.06)}
+  .app:not(.native-android-app) .panel {padding:22px}
+  .app:not(.native-android-app) .btn,.app:not(.native-android-app) button:not(.portfolio-logo-button) {font-family:'Instrument Sans',system-ui,sans-serif}
+  .app:not(.native-android-app) .btn.primary {border-color:var(--blue);border-radius:10px;background:var(--blue);color:var(--bg);box-shadow:none;font-weight:600}
+  .app:not(.native-android-app) input,.app:not(.native-android-app) select,.app:not(.native-android-app) textarea {border:1px solid var(--border);border-radius:10px;background:var(--panel2);color:var(--text);box-shadow:none}
+  .app:not(.native-android-app) input:focus,.app:not(.native-android-app) select:focus,.app:not(.native-android-app) textarea:focus {border-color:var(--blue);box-shadow:0 0 0 2px color-mix(in srgb,var(--blue) 22%,transparent)}
+  .app:not(.native-android-app) .laptop-dashboard>.page-head {min-height:76px;margin:0 0 18px}
+  .app:not(.native-android-app) .laptop-dashboard>.page-head .market-wall-clock {width:auto;min-width:180px;min-height:48px;padding:2px 0;border:0;border-left:1px solid var(--border);border-radius:0;background:transparent}
+  .app:not(.native-android-app) .laptop-dashboard>.page-head .market-wall-clock-face {display:none}
+  .app:not(.native-android-app) .laptop-dashboard>.page-head .market-clock-copy {padding-left:14px;text-align:right}
+  .app:not(.native-android-app) .laptop-dashboard>.page-head .market-clock-copy b {font-size:18px}
+  .app:not(.native-android-app) .laptop-dashboard>.page-head .market-clock-copy small {font-size:12px}
+  .app:not(.native-android-app) .laptop-demo-tiles {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+  .app:not(.native-android-app) .laptop-demo-tile {display:flex;min-width:0;min-height:125px;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;padding:20px 24px;text-align:left;cursor:pointer}
+  .app:not(.native-android-app) .laptop-demo-tile>span {color:var(--muted);font-size:16px}
+  .app:not(.native-android-app) .laptop-demo-tile>strong {font:800 31px/1.15 'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:-.03em}
+  .app:not(.native-android-app) .laptop-demo-tile>small {color:var(--muted);font-size:12px}
+  .app:not(.native-android-app) .laptop-demo-market-tile {width:100%;background:var(--panel)}
+  .app:not(.native-android-app) .laptop-demo-market-tile:hover,.app:not(.native-android-app) .laptop-demo-tile:hover {border-color:var(--blue);transform:translateY(-1px)}
+  .app:not(.native-android-app) .laptop-demo-actions {display:flex;gap:10px;margin:16px 0 0}
+  .app:not(.native-android-app) .laptop-demo-actions button {min-height:42px;padding:8px 16px;border:1px solid var(--border);border-radius:10px;background:var(--panel2);color:var(--text);font-size:15px}
+  .app:not(.native-android-app) .laptop-demo-actions button.primary {border-color:var(--blue);background:var(--blue);color:var(--bg);font-weight:600}
+  .app:not(.native-android-app) .laptop-dashboard-hero {grid-template-columns:minmax(340px,1fr) minmax(0,2fr);gap:16px;margin:18px 0}
+  .app:not(.native-android-app) .laptop-summary-panel {min-height:400px;justify-content:center;padding:28px}
+  .app:not(.native-android-app) .laptop-summary-label {font-size:16px}
+  .app:not(.native-android-app) .laptop-summary-value {margin:8px 0 16px;font-size:clamp(48px,5vw,64px)}
+  .app:not(.native-android-app) .laptop-summary-facts>div {padding:11px 0;font-size:15px}
+  .app:not(.native-android-app) .laptop-summary-note {margin-top:16px;font-size:12px}
+  .app:not(.native-android-app) .dashboard-overview-chart-only .dashboard-performance-panel {min-height:400px;padding:22px}
+  .app:not(.native-android-app) .dashboard-overview-chart-only .dashboard-performance-chart {height:285px}
+  .app:not(.native-android-app) .dashboard-overview-chart-only .dashboard-chart-path {stroke:var(--blue)}
+  .app:not(.native-android-app) .dashboard-overview-chart-only .dashboard-chart-point {fill:var(--blue);stroke:var(--panel)}
+  .app:not(.native-android-app) .dashboard-overview-chart-only #dashboard-performance-fill stop {stop-color:var(--blue)}
+  .app:not(.native-android-app) .dashboard-overview-chart-only .dashboard-chart-tabs button.active {background:var(--blue);color:var(--bg)}
+  .app:not(.native-android-app) .laptop-dashboard-two {grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;margin:0}
+  .app:not(.native-android-app) .dashboard-overview-calendar-only .dashboard-calendar-preview,.app:not(.native-android-app) .laptop-recent-panel {min-height:350px;padding:22px}
+  .app:not(.native-android-app) .dashboard-overview-calendar-only .dashboard-calendar-day {aspect-ratio:1.25;min-height:58px;border-radius:10px}
+  .app:not(.native-android-app) .dashboard-overview-calendar-only .dashboard-calendar-day.profit {background:color-mix(in srgb,var(--green) 20%,var(--panel2));color:var(--green)}
+  .app:not(.native-android-app) .dashboard-overview-calendar-only .dashboard-calendar-day.loss {background:color-mix(in srgb,var(--red) 20%,var(--panel2));color:var(--red)}
+  .app:not(.native-android-app) .dashboard-overview-calendar-only .dashboard-calendar-day.holiday {background:#f5c518;color:#1a1600}
+  .app:not(.native-android-app) .laptop-recent-panel table {min-width:0}
+  .app:not(.native-android-app) .laptop-recent-panel th,.app:not(.native-android-app) .laptop-recent-panel td {padding:12px 8px;font-size:14px}
+  .app:not(.native-android-app) .laptop-dashboard>.dashboard-market-section,
+  .app:not(.native-android-app) .laptop-dashboard>.dashboard-quick-actions,
+  .app:not(.native-android-app) .laptop-dashboard>.laptop-dashboard-focus,
+  .app:not(.native-android-app) .laptop-dashboard>.dashboard-holiday-shortcut {display:none}
+}
+@media (min-width:761px) and (max-width:1180px) {
+  .app:not(.native-android-app) .laptop-dashboard-hero {grid-template-columns:minmax(290px,1fr) minmax(0,1.7fr);gap:12px}
+  .app:not(.native-android-app) .laptop-summary-panel {min-height:360px;padding:22px}
+  .app:not(.native-android-app) .laptop-dashboard-two {grid-template-columns:1fr}
+  .app:not(.native-android-app) .laptop-demo-tile {min-height:110px;padding:17px}
+  .app:not(.native-android-app) .laptop-demo-tile>strong {font-size:25px}
+}
+@media (min-width:761px) {
+  .app:not(.native-android-app) .portfolio-logo {font-size:0}
+  .app:not(.native-android-app) .portfolio-logo::after {content:'●';font-size:16px;color:var(--blue)}
+  .app:not(.native-android-app) .desktop-settings-tabs {display:flex;gap:4px;width:max-content;max-width:100%;margin:4px 0 16px;padding:4px;border:1px solid var(--border);border-radius:11px;background:var(--panel2);overflow:auto}
+  .app:not(.native-android-app) .desktop-settings-tabs button {min-height:36px;padding:6px 14px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--muted);font-size:14px;white-space:nowrap}
+  .app:not(.native-android-app) .desktop-settings-tabs button:hover {border-color:var(--border);color:var(--text)}
+  .app:not(.native-android-app) .desktop-settings-tabs button.active {border-color:var(--border);background:var(--text);color:var(--bg)}
+  .app:not(.native-android-app) .desktop-settings-content {max-width:760px}
+  .app:not(.native-android-app) .desktop-settings-content .theme-settings {padding:22px}
+  .app:not(.native-android-app) .desktop-settings-content .theme-choice-list {gap:8px}
+  .app:not(.native-android-app) .desktop-account-settings-stack {display:grid;gap:16px}
+  .app:not(.native-android-app) .account-settings-page>.page-head {margin-bottom:16px}
+  .app:not(.native-android-app) .watchlist-error,.app:not(.native-android-app) .settings-success {border-radius:10px}
+}
+@media (min-width:761px) {
+  .app:not(.native-android-app) .laptop-market-meta,
+  .app:not(.native-android-app) .top-actions .quick-settings,
+  .app:not(.native-android-app) .top-actions .theme-picker,
+  .app:not(.native-android-app) .top-actions .top-avatar {display:none}
+  .app:not(.native-android-app) .laptop-nav-more {position:relative;flex:none}
+  .app:not(.native-android-app) .laptop-nav-more>button {display:inline-flex;align-items:center;gap:5px}
+  .app:not(.native-android-app) .laptop-nav-more-menu {position:absolute;z-index:20;top:calc(100% + 9px);right:0;display:grid;min-width:205px;gap:3px;padding:7px;border:1px solid var(--border);border-radius:12px;background:var(--panel);box-shadow:0 16px 36px rgba(0,0,0,.22)}
+  .app:not(.native-android-app) .laptop-nav-more-menu button {display:flex;width:100%;min-height:37px;align-items:center;justify-content:flex-start;gap:9px;padding:7px 10px;border:0;border-radius:8px;background:transparent;color:var(--text);font-size:13px;text-align:left}
+  .app:not(.native-android-app) .laptop-nav-more-menu button:hover {background:var(--panel2);border-color:transparent}
+  .app:not(.native-android-app) .laptop-nav-more-menu button i {margin-left:auto}
+  .app:not(.native-android-app) .laptop-insights-filters {display:grid;grid-template-columns:minmax(180px,1.2fr) repeat(2,minmax(150px,1fr)) auto;align-items:end;gap:12px;margin:16px 0}
+  .app:not(.native-android-app) .laptop-insights-filters label,.app:not(.native-android-app) .laptop-tools-fields label {display:grid;gap:6px;margin:0;color:var(--muted);font-size:12px}
+  .app:not(.native-android-app) .laptop-insights-filters button {min-height:40px}
+  .app:not(.native-android-app) .laptop-insights-tiles {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:16px 0}
+  .app:not(.native-android-app) .laptop-insights-tiles article {display:grid;gap:8px;min-width:0}
+  .app:not(.native-android-app) .laptop-insights-tiles article>span,.app:not(.native-android-app) .laptop-insights-tiles article>small {color:var(--muted)}
+  .app:not(.native-android-app) .laptop-insights-tiles article>strong {font:800 clamp(22px,2.3vw,31px)/1.1 'Bricolage Grotesque',system-ui,sans-serif}
+  .app:not(.native-android-app) .laptop-insights-table {margin-top:16px}
+  .app:not(.native-android-app) .laptop-tools-grid {display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);gap:18px;margin-top:16px}
+  .app:not(.native-android-app) .laptop-tools-grid h2 {font-size:20px}
+  .app:not(.native-android-app) .laptop-tools-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
+  .app:not(.native-android-app) .laptop-tools-fields label:first-child {grid-column:span 2}
+  .app:not(.native-android-app) .laptop-tools-result {display:grid;gap:10px;padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--panel2)}
+  .app:not(.native-android-app) .laptop-tools-result>strong {font:800 30px/1.15 'Bricolage Grotesque',system-ui,sans-serif}
+  .app:not(.native-android-app) .laptop-tools-result>div {display:flex;justify-content:space-between;gap:12px;padding-top:9px;border-top:1px solid var(--border)}
+  .app:not(.native-android-app) .laptop-tools-checklist {display:grid;margin-top:12px}
+  .app:not(.native-android-app) .laptop-tools-checklist label {display:flex;justify-content:space-between;align-items:center;gap:14px;margin:0;padding:14px 0;border-bottom:1px solid var(--border);color:var(--text)}
+  .app:not(.native-android-app) .laptop-tools-checklist label span {display:grid;gap:3px}
+  .app:not(.native-android-app) .laptop-tools-checklist label small {color:var(--muted)}
+  .app:not(.native-android-app) .laptop-tools-checklist input {width:20px;height:20px;accent-color:var(--blue)}
+}
