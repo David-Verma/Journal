@@ -1,5 +1,6 @@
 /* Desktop web only. Mobile PWA and native Android keep their current layouts. */
 .desktop-record-word {display:none}
+.today-session-summary,.today-session-table-wrap {display:none}
 @media (max-width: 760px) {
   .app:not(.native-android-app) .laptop-primary-nav,
   .app:not(.native-android-app) .laptop-market-meta {display:none}
@@ -150,7 +151,7 @@
   .app:not(.native-android-app) .today-session-summary article {display:grid;align-content:center;gap:8px;min-height:112px;padding:18px 20px;border:1px solid var(--line);border-radius:15px;background:var(--s2)}
   .app:not(.native-android-app) .today-session-summary article>span {color:var(--muted);font-size:15px}
   .app:not(.native-android-app) .today-session-summary article>b {font:800 31px/1.1 'Bricolage Grotesque',system-ui,sans-serif;color:var(--ink)}
-  .app:not(.native-android-app) .today-session-table-wrap {overflow-x:auto;border:1px solid var(--line);border-radius:15px;background:var(--s)}
+  .app:not(.native-android-app) .today-session-table-wrap {display:block;overflow-x:auto;border:1px solid var(--line);border-radius:15px;background:var(--s)}
   .app:not(.native-android-app) .today-session-table {width:100%;min-width:1040px;margin:0}
   .app:not(.native-android-app) .today-session-table th {padding:15px 12px;background:var(--s2);font-size:13px;text-align:left}
   .app:not(.native-android-app) .today-session-table td {padding:14px 12px;vertical-align:middle;font-size:14px}
