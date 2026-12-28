@@ -468,3 +468,85 @@
   .app:not(.native-android-app) .laptop-tools-checklist label small {color:var(--muted)}
   .app:not(.native-android-app) .laptop-tools-checklist input {width:20px;height:20px;accent-color:var(--blue)}
 }
+
+/* Final HTML demo skin: apply the same page frame and controls to every laptop route. */
+@media (min-width:761px) {
+  .app:not(.native-android-app) {font-family:'Instrument Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums;background:var(--bg);color:var(--text)}
+  .app:not(.native-android-app) h1,.app:not(.native-android-app) h2,.app:not(.native-android-app) h3,.app:not(.native-android-app) .big,.app:not(.native-android-app) .stat-card>strong {font-family:'Bricolage Grotesque',system-ui,sans-serif;line-height:1.15}
+  .app:not(.native-android-app) .sidebar {display:none}
+  .app:not(.native-android-app) .main {width:100%;min-width:0;margin-left:0}
+  .app:not(.native-android-app) .topbar {position:sticky;top:0;z-index:40;display:flex;height:66px;min-height:66px;gap:14px;padding:0 24px;border-bottom:1px solid var(--border);background:var(--bg);backdrop-filter:none}
+  .app:not(.native-android-app) .top-left {min-width:154px;flex:none;gap:0}
+  .app:not(.native-android-app) .portfolio-heading {gap:10px}
+  .app:not(.native-android-app) .portfolio-heading b {font:800 21px/1.1 'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:0}
+  .app:not(.native-android-app) .portfolio-heading small {display:none}
+  .app:not(.native-android-app) .portfolio-logo {width:34px;height:34px;border-radius:10px;background:var(--blue);color:var(--bg);box-shadow:none}
+  .app:not(.native-android-app) .laptop-nav-wrap {position:relative;display:flex;flex:1;min-width:0;align-items:center;gap:2px}
+  .app:not(.native-android-app) .laptop-primary-nav {display:flex;flex:1;min-width:0;gap:3px;align-items:center;overflow-x:auto;overflow-y:hidden;padding:3px 0;scrollbar-width:none;white-space:nowrap}
+  .app:not(.native-android-app) .laptop-primary-nav::-webkit-scrollbar {display:none}
+  .app:not(.native-android-app) .laptop-primary-nav button {min-height:40px;gap:0;padding:0 10px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--muted);font-size:13px;font-weight:500}
+  .app:not(.native-android-app) .laptop-primary-nav button svg {display:none}
+  .app:not(.native-android-app) .laptop-primary-nav button:hover {border-color:var(--line);background:var(--s2);color:var(--ink)}
+  .app:not(.native-android-app) .laptop-primary-nav button.active {border-color:var(--line);background:var(--s2);color:var(--ink)}
+  .app:not(.native-android-app) .laptop-primary-nav button i {background:var(--acc);color:var(--bg)}
+  .app:not(.native-android-app) .laptop-nav-more {position:relative;display:block;flex:none}
+  .app:not(.native-android-app) .laptop-nav-more>button {display:inline-flex;min-height:40px;align-items:center;gap:4px;padding:0 8px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--muted);font-size:12px}
+  .app:not(.native-android-app) .laptop-nav-more>button:hover,.app:not(.native-android-app) .laptop-nav-more>button.active {border-color:var(--line);background:var(--s2);color:var(--ink)}
+  .app:not(.native-android-app) .laptop-nav-more-menu {position:absolute;z-index:50;top:calc(100% + 7px);right:0;display:grid;min-width:210px;gap:3px;padding:7px;border:1px solid var(--line);border-radius:12px;background:var(--s);box-shadow:0 16px 36px rgba(0,0,0,.3)}
+  .app:not(.native-android-app) .laptop-nav-more-menu button {display:flex;align-items:center;justify-content:flex-start;gap:9px;min-height:37px;padding:7px 10px;border:0;border-radius:8px;background:transparent;color:var(--text);font-size:13px;text-align:left}
+  .app:not(.native-android-app) .laptop-nav-more-menu button:hover {background:var(--s2)}
+  .app:not(.native-android-app) .laptop-market-meta {display:none}
+  .app:not(.native-android-app) .top-actions {gap:7px;flex:none}
+  .app:not(.native-android-app) .top-actions .quick-settings {display:none}
+  .app:not(.native-android-app) .top-actions .theme-picker {display:inline-flex}
+  .app:not(.native-android-app) .top-actions .icon-btn,.app:not(.native-android-app) .top-actions .btn {min-height:40px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--ink)}
+  .app:not(.native-android-app) .top-actions .top-avatar {width:34px;height:34px}
+  .app:not(.native-android-app) .content {width:min(100%,1288px);max-width:1288px;margin:0 auto;padding:28px 24px 60px}
+  .app:not(.native-android-app) footer {max-width:1288px;margin:0 auto;padding:0 24px 24px}
+  .app:not(.native-android-app) .page-head {gap:20px;margin:0 0 18px}
+  .app:not(.native-android-app) .page-head h1 {font-size:34px;letter-spacing:-.8px}
+  .app:not(.native-android-app) .page-head p {color:var(--muted);font-size:15px}
+  .app:not(.native-android-app) .eyebrow {color:var(--muted);letter-spacing:1.2px}
+  .app:not(.native-android-app) .panel,.app:not(.native-android-app) .stat-card,.app:not(.native-android-app) .table-panel,.app:not(.native-android-app) .watchlist-card,.app:not(.native-android-app) .weekly-trade-card,.app:not(.native-android-app) .option-card,.app:not(.native-android-app) .sheet-card {border:1px solid var(--line);border-radius:18px;background:var(--s);box-shadow:none}
+  .app:not(.native-android-app) .panel {padding:22px}
+  .app:not(.native-android-app) button:not(.portfolio-logo-button) {font-family:'Instrument Sans',system-ui,sans-serif}
+  .app:not(.native-android-app) .btn {min-height:38px;border-radius:10px}
+  .app:not(.native-android-app) .btn.primary,.app:not(.native-android-app) .primary {border-color:var(--acc);background:var(--acc);color:var(--bg);font-weight:600;box-shadow:none}
+  .app:not(.native-android-app) .btn.primary:hover,.app:not(.native-android-app) .primary:hover {border-color:var(--acc);filter:brightness(1.08)}
+  .app:not(.native-android-app) input,.app:not(.native-android-app) select,.app:not(.native-android-app) textarea {border:1px solid var(--line);border-radius:10px;background:var(--s2);color:var(--ink)}
+  .app:not(.native-android-app) input:focus,.app:not(.native-android-app) select:focus,.app:not(.native-android-app) textarea:focus {border-color:var(--acc);box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 18%,transparent)}
+  .app:not(.native-android-app) table {border-collapse:collapse}
+  .app:not(.native-android-app) th {color:var(--muted);font-weight:500;letter-spacing:.02em}
+  .app:not(.native-android-app) td,.app:not(.native-android-app) th {border-bottom-color:var(--line)}
+  .app:not(.native-android-app) tbody tr:hover {background:color-mix(in srgb,var(--acc) 5%,var(--s))}
+  .app:not(.native-android-app) .positive {color:var(--up)}
+  .app:not(.native-android-app) .negative {color:var(--dn)}
+  .app:not(.native-android-app) .dashboard-overview-chart-only .dashboard-chart-path {stroke:var(--acc)}
+  .app:not(.native-android-app) .dashboard-overview-chart-only .dashboard-chart-point {fill:var(--acc);stroke:var(--s)}
+  .app:not(.native-android-app) .dashboard-overview-chart-only #dashboard-performance-fill stop {stop-color:var(--acc)}
+  .app:not(.native-android-app) .dashboard-overview-chart-only .dashboard-chart-tabs button.active {background:var(--acc);border-color:var(--acc);color:var(--bg)}
+  .app:not(.native-android-app) .dashboard-overview-calendar-only .dashboard-calendar-day.holiday {background:#f5c518;color:#1a1600}
+  .app:not(.native-android-app) .desktop-settings-tabs {margin:16px 0;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--s2)}
+  .app:not(.native-android-app) .desktop-settings-tabs button {min-height:36px;border-radius:8px;color:var(--muted)}
+  .app:not(.native-android-app) .desktop-settings-tabs button.active {background:var(--ink);color:var(--bg)}
+  .app:not(.native-android-app) .desktop-tabs-settings {display:grid;gap:16px}
+  .app:not(.native-android-app) .desktop-tab-settings {max-width:760px}
+  .app:not(.native-android-app) .desktop-tab-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;margin-top:14px}
+  .app:not(.native-android-app) .desktop-tab-options label {display:flex;min-height:48px;align-items:center;justify-content:space-between;gap:14px;margin:0;border-bottom:1px solid var(--line);color:var(--ink)}
+  .app:not(.native-android-app) .desktop-tab-options input {width:20px;height:20px;accent-color:var(--acc)}
+  .app:not(.native-android-app) .laptop-price-ticker {width:100%;overflow:hidden;border-bottom:1px solid var(--line);background:var(--bg)}
+  .app:not(.native-android-app) .laptop-price-ticker-track {display:flex;width:100%;max-width:1288px;gap:0;margin:auto;overflow-x:auto;scrollbar-width:none;white-space:nowrap}
+  .app:not(.native-android-app) .laptop-price-ticker-track::-webkit-scrollbar {display:none}
+  .app:not(.native-android-app) .laptop-price-ticker-item {display:flex;min-width:max-content;align-items:center;gap:12px;padding:9px 15px;border:0;border-right:1px solid var(--line);border-radius:0;background:transparent;text-align:left}
+  .app:not(.native-android-app) .laptop-price-ticker-item b {font-size:12px;font-weight:600}
+  .app:not(.native-android-app) .laptop-price-ticker-item strong {font:700 13px 'Bricolage Grotesque',system-ui,sans-serif}
+  .app:not(.native-android-app) .laptop-price-ticker-item span {color:var(--muted);font-size:11px}
+  .app:not(.native-android-app) .laptop-price-ticker-item:hover {background:var(--s2)}
+}
+@media (min-width:761px) and (max-width:1380px) {
+  .app:not(.native-android-app) .topbar {gap:8px;padding-inline:15px}
+  .app:not(.native-android-app) .top-left {min-width:130px}
+  .app:not(.native-android-app) .laptop-primary-nav button {padding-inline:7px;font-size:11px}
+  .app:not(.native-android-app) .top-actions .signout-btn {font-size:0;padding-inline:9px}
+  .app:not(.native-android-app) .top-actions .signout-btn svg {width:16px;height:16px}
+}
