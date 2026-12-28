@@ -535,13 +535,39 @@
   .app:not(.native-android-app) .desktop-tab-options label {display:flex;min-height:48px;align-items:center;justify-content:space-between;gap:14px;margin:0;border-bottom:1px solid var(--line);color:var(--ink)}
   .app:not(.native-android-app) .desktop-tab-options input {width:20px;height:20px;accent-color:var(--acc)}
   .app:not(.native-android-app) .laptop-price-ticker {width:100%;overflow:hidden;border-bottom:1px solid var(--line);background:var(--bg)}
-  .app:not(.native-android-app) .laptop-price-ticker-track {display:flex;width:100%;max-width:1288px;gap:0;margin:auto;overflow-x:auto;scrollbar-width:none;white-space:nowrap}
-  .app:not(.native-android-app) .laptop-price-ticker-track::-webkit-scrollbar {display:none}
+  .app:not(.native-android-app) .laptop-price-ticker-track {display:flex;width:max-content;min-width:max-content;max-width:none;gap:0;margin:0;white-space:nowrap;animation:laptop-price-marquee 34s linear infinite;will-change:transform}
+  .app:not(.native-android-app) .laptop-price-ticker-group {display:flex;flex:none;align-items:center}
+  .app:not(.native-android-app) .laptop-price-ticker:hover .laptop-price-ticker-track,
+  .app:not(.native-android-app) .laptop-price-ticker:focus-within .laptop-price-ticker-track {animation-play-state:paused}
   .app:not(.native-android-app) .laptop-price-ticker-item {display:flex;min-width:max-content;align-items:center;gap:12px;padding:9px 15px;border:0;border-right:1px solid var(--line);border-radius:0;background:transparent;text-align:left}
+  .app:not(.native-android-app) .laptop-price-ticker-group[aria-hidden="true"] .laptop-price-ticker-item {pointer-events:none}
   .app:not(.native-android-app) .laptop-price-ticker-item b {font-size:12px;font-weight:600}
   .app:not(.native-android-app) .laptop-price-ticker-item strong {font:700 13px 'Bricolage Grotesque',system-ui,sans-serif}
   .app:not(.native-android-app) .laptop-price-ticker-item span {color:var(--muted);font-size:11px}
   .app:not(.native-android-app) .laptop-price-ticker-item:hover {background:var(--s2)}
+  .app:not(.native-android-app) .laptop-recent-heading {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .app:not(.native-android-app) .laptop-recent-heading h2 {margin-right:auto}
+  .app:not(.native-android-app) .laptop-recent-limit {display:inline-flex;align-items:center;gap:7px;color:var(--muted);font-size:12px;font-weight:500;white-space:nowrap}
+  .app:not(.native-android-app) .laptop-recent-limit input {width:62px;min-height:34px;padding:5px 8px;font-variant-numeric:tabular-nums}
+  .app:not(.native-android-app) .theme-choice {grid-template-columns:34px minmax(0,1fr) 22px;min-height:68px;position:relative;overflow:hidden}
+  .app:not(.native-android-app) .theme-choice>span:nth-child(2) {min-width:0;overflow-wrap:anywhere}
+  .app:not(.native-android-app) .theme-choice>i {position:static;flex:none;width:20px;height:20px;border-radius:50%;background:transparent;color:var(--acc);font-size:12px;line-height:1}
+  .app:not(.native-android-app) .theme-choice.selected>i {border-color:var(--acc);background:color-mix(in srgb,var(--acc) 16%,var(--panel));color:var(--acc)}
+  .app:not(.native-android-app) .desktop-tab-options label {position:relative;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:52px;padding:7px 2px;color:var(--ink);cursor:pointer}
+  .app:not(.native-android-app) .desktop-tab-options label>span {flex:1;min-width:0}
+  .app:not(.native-android-app) .desktop-tab-options input[type="checkbox"] {position:relative;z-index:1;flex:none;width:19px;height:19px;margin:0;accent-color:var(--acc);cursor:pointer}
+  .app:not(.native-android-app) .watchlist-workspace-heading {border-radius:18px;background:var(--panel)}
+  .app:not(.native-android-app) .watchlist-workspace-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .app:not(.native-android-app) .watchlist-workspace-card {min-height:146px;padding:18px;border-radius:16px;border-left:4px solid var(--acc);background:var(--panel);box-shadow:var(--shadow)}
+  .app:not(.native-android-app) .watchlist-workspace-card:hover {border-color:var(--acc);transform:translateY(-2px)}
+  .app:not(.native-android-app) .watchlist-workspace-card.selected {background:color-mix(in srgb,var(--acc) 6%,var(--panel))}
+  .app:not(.native-android-app) .watchlist-card-heading h3 {font-size:15px}
+  .app:not(.native-android-app) .watchlist-card-meta,.app:not(.native-android-app) .watchlist-card-outcomes {font-size:12px}
+}
+@keyframes laptop-price-marquee {from {transform:translateX(0)} to {transform:translateX(-50%)}}
+@media (prefers-reduced-motion: reduce) {
+  .app:not(.native-android-app) .laptop-price-ticker-track {animation:none}
+  .app:not(.native-android-app) .laptop-price-ticker {overflow-x:auto}
 }
 @media (min-width:761px) and (max-width:1380px) {
   .app:not(.native-android-app) .topbar {gap:8px;padding-inline:15px}
