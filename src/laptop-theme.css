@@ -138,6 +138,40 @@
 
 /* Match the supplied demo's actual typography, palette and dashboard composition. */
 @media (min-width:761px) {
+  .app:not(.native-android-app) .watchlist-dashboard>.page-head {align-items:center;min-height:112px;margin:0 0 20px}
+  .app:not(.native-android-app) .watchlist-dashboard>.page-head h1 {font-size:36px;letter-spacing:-.8px}
+  .app:not(.native-android-app) .watchlist-dashboard>.page-head p {font-size:15px}
+  .app:not(.native-android-app) .today-stocks-panel {padding:24px 26px;border-radius:20px}
+  .app:not(.native-android-app) .today-stocks-panel>.panel-head {align-items:flex-start;margin-bottom:16px}
+  .app:not(.native-android-app) .today-stocks-panel>.panel-head h3 {font-size:23px}
+  .app:not(.native-android-app) .today-stocks-panel>.panel-head p {font-size:14px}
+  .app:not(.native-android-app) .today-result-counts {display:none}
+  .app:not(.native-android-app) .today-session-summary {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:16px 0 22px}
+  .app:not(.native-android-app) .today-session-summary article {display:grid;align-content:center;gap:8px;min-height:112px;padding:18px 20px;border:1px solid var(--line);border-radius:15px;background:var(--s2)}
+  .app:not(.native-android-app) .today-session-summary article>span {color:var(--muted);font-size:15px}
+  .app:not(.native-android-app) .today-session-summary article>b {font:800 31px/1.1 'Bricolage Grotesque',system-ui,sans-serif;color:var(--ink)}
+  .app:not(.native-android-app) .today-session-table-wrap {overflow-x:auto;border:1px solid var(--line);border-radius:15px;background:var(--s)}
+  .app:not(.native-android-app) .today-session-table {width:100%;min-width:1040px;margin:0}
+  .app:not(.native-android-app) .today-session-table th {padding:15px 12px;background:var(--s2);font-size:13px;text-align:left}
+  .app:not(.native-android-app) .today-session-table td {padding:14px 12px;vertical-align:middle;font-size:14px}
+  .app:not(.native-android-app) .today-session-table td:first-child {min-width:140px}
+  .app:not(.native-android-app) .today-session-table td:first-child>b {display:block;font-size:16px}
+  .app:not(.native-android-app) .today-session-table td:first-child>small {display:block;margin-top:4px;color:var(--muted);font-size:11px}
+  .app:not(.native-android-app) .today-session-table td:nth-child(2) {min-width:330px}
+  .app:not(.native-android-app) .today-session-result-actions {display:flex;align-items:center;gap:6px;margin-top:8px}
+  .app:not(.native-android-app) .today-session-result-actions .result-btn {min-height:34px;padding:6px 11px;border:1px solid var(--line);border-radius:9px;background:var(--s2);font-size:13px}
+  .app:not(.native-android-app) .today-session-result-actions .result-btn.win {color:var(--up)}
+  .app:not(.native-android-app) .today-session-result-actions .result-btn.loss {color:var(--dn)}
+  .app:not(.native-android-app) .today-session-result-actions .result-btn.no-trade {color:var(--acc)}
+  .app:not(.native-android-app) .today-session-result-actions .result-btn.selected.win {background:var(--up);border-color:var(--up);color:var(--bg)}
+  .app:not(.native-android-app) .today-session-result-actions .result-btn.selected.loss {background:var(--dn);border-color:var(--dn);color:var(--bg)}
+  .app:not(.native-android-app) .today-session-result-actions .result-btn.selected.no-trade {background:var(--acc);border-color:var(--acc);color:var(--bg)}
+  .app:not(.native-android-app) .today-session-result-actions .btn {min-height:34px;padding:6px 10px;font-size:12px}
+  .app:not(.native-android-app) .today-session-margin>summary {min-width:120px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;color:var(--acc);font-size:11px;cursor:pointer;list-style:none}
+  .app:not(.native-android-app) .today-session-margin[open] {position:relative;z-index:2;min-width:270px}
+  .app:not(.native-android-app) .today-session-margin[open] .future-margin-estimate {position:absolute;right:0;top:calc(100% + 5px);width:290px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--s);box-shadow:0 14px 36px rgba(0,0,0,.28)}
+  .app:not(.native-android-app) .today-session-mobile {display:none}
+  .app:not(.native-android-app) .today-session-form-row>td {padding:14px;background:var(--s2)}
   .app:not(.native-android-app) {font-family:'Instrument Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums}
   .app:not(.native-android-app) h1,.app:not(.native-android-app) h2,.app:not(.native-android-app) h3,
   .app:not(.native-android-app) .big,.app:not(.native-android-app) .stat-card>strong {font-family:'Bricolage Grotesque',system-ui,sans-serif}
