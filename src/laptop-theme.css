@@ -423,6 +423,8 @@
   .app:not(.native-android-app) .laptop-demo-tile>strong {font-size:25px}
 }
 @media (min-width:761px) {
+  .app:not(.native-android-app) {--line:var(--border);--ink:var(--text);--acc:var(--blue);--s:var(--panel);--s2:var(--panel2);--up:var(--green);--dn:var(--red)}
+  .app.dark.dashboard-workspace:not(.native-android-app) {--bg:#111729;--sidebar:#111729;--topbar:#1a2238;--panel:#1a2238;--panel2:#232d49;--elevated:#232d49;--input:#232d49;--border:#303b5c;--border-subtle:#303b5c;--text:#eef1fa;--muted:#99a3c2;--subtle:#c7cee0;--blue:#ffb43a;--blue-hover:#ffc35e;--blue-light:#ffb43a;--amber:#ffb43a;--green:#34d8a0;--red:#ff6b7d;--purple:#ffb43a;--shadow:0 8px 24px rgba(2,7,17,.14);background:var(--bg);background-image:none}
   .app:not(.native-android-app) .portfolio-logo {font-size:0}
   .app:not(.native-android-app) .portfolio-logo::after {content:'●';font-size:16px;color:var(--blue)}
   .app:not(.native-android-app) .desktop-settings-tabs {display:flex;gap:4px;width:max-content;max-width:100%;margin:4px 0 16px;padding:4px;border:1px solid var(--border);border-radius:11px;background:var(--panel2);overflow:auto}
@@ -528,7 +530,7 @@
   .app:not(.native-android-app) .dashboard-overview-calendar-only .dashboard-calendar-day.holiday {background:#f5c518;color:#1a1600}
   .app:not(.native-android-app) .desktop-settings-tabs {margin:16px 0;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--s2)}
   .app:not(.native-android-app) .desktop-settings-tabs button {min-height:36px;border-radius:8px;color:var(--muted)}
-  .app:not(.native-android-app) .desktop-settings-tabs button.active {background:var(--ink);color:var(--bg)}
+  .app:not(.native-android-app) .desktop-settings-tabs button.active {border-color:var(--line);background:var(--ink);color:var(--bg)}
   .app:not(.native-android-app) .desktop-tabs-settings {display:grid;gap:16px}
   .app:not(.native-android-app) .desktop-tab-settings {max-width:760px}
   .app:not(.native-android-app) .desktop-tab-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;margin-top:14px}

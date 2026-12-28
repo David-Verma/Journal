@@ -218,6 +218,7 @@
 .theme-picker-swatch { width:10px; height:10px; border-radius:50%; background:linear-gradient(135deg,#9255f4,#4a58e8); box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 16%,transparent); }
 .theme-picker-swatch.light { background:linear-gradient(135deg,#fff,#cdd6ef); }
 .theme-picker-swatch.black { background:linear-gradient(135deg,#060606,#52535a); }
+.theme-picker-swatch.dark { background:linear-gradient(135deg,#111729,#303b5c); }
 
 @media(max-width:760px){.dashboard-home .dashboard-hero-chart{display:none!important}.theme-picker-menu{top:calc(100% + 8px)}}
 
